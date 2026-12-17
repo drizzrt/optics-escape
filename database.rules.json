@@ -40,7 +40,7 @@
             ".validate": "$seat.matches(/^[0-9]{2}$/) && newData.hasChildren(['name', 'sid'])",
             "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
             "sid": { ".validate": "newData.isString() && newData.val().length >= 6 && newData.val().length <= 40" },
-            "level": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6" },
+            "level": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 7" },
             "levelTimeLeft": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 400" },
             "totalTime": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000" },
             "wrongs": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 10000" },
@@ -52,7 +52,7 @@
             "lastSeen": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
             "perLevel": {
               "$n": {
-                ".validate": "$n.matches(/^[1-6]$/)",
+                ".validate": "$n.matches(/^[1-7]$/)",
                 "time": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000" },
                 "wrongs": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 10000" },
                 "hints": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 10000" },
