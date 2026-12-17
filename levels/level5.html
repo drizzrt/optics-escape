@@ -369,7 +369,8 @@ function drawPole(){
 }
 /* ---- 紙上的像：離屏畫門外（遠牆＋密碼台＋夜鴞），轉 180°、按 m 縮放、依離焦量模糊 ---- */
 const RES=2,offA=document.createElement('canvas'),offC=document.createElement('canvas'),offS=document.createElement('canvas');
-const FILTER_OK=(()=>{try{const c=document.createElement('canvas').getContext('2d');c.filter='blur(2px)';return c.filter==='blur(2px)'}catch(e){return false}})();
+// iPad Safari 會「假裝」接受 ctx.filter 卻不模糊，所以實際畫一個點看有沒有暈開
+const FILTER_OK=(()=>{try{const cv=document.createElement('canvas');cv.width=cv.height=15;const c=cv.getContext('2d');if(!('filter' in CanvasRenderingContext2D.prototype))return false;c.filter='blur(2px)';c.fillStyle='#fff';c.fillRect(7,7,1,1);return c.getImageData(3,7,1,1).data[3]>0}catch(e){return false}})();
 function sizeC(c,w,h){if(c.width!==w||c.height!==h){c.width=w;c.height=h}return c.getContext('2d')}
 function blurTo(dst,src,px,w,h){
   if(px<.35){dst.drawImage(src,0,0);return}
