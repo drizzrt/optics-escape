@@ -550,11 +550,6 @@ function drawCage(t){
     const g=ctx.createRadialGradient(cx,(top+bot)/2,10,cx,(top+bot)/2,(x1-x0));g.addColorStop(0,'rgba(140,80,255,.14)');g.addColorStop(1,'rgba(140,80,255,0)');ctx.fillStyle=g;ctx.fillRect(x0-60,top,x1-x0+120,bot-top);
     ctx.restore()}
   if(cageFade>0&&cageFade<1){ctx.save();ctx.globalCompositeOperation='lighter';for(let i=0;i<16;i++){const sx=cx+Math.sin(i*7.3+t*3)*(x1-x0)*.55,sy=bot-((t*70+i*23)%(bot-top));ctx.fillStyle=`rgba(255,230,150,${.8*(1-cageFade)})`;ctx.beginPath();ctx.arc(sx,sy,2,0,7);ctx.fill()}ctx.restore()}
-  // 三道鎖的指示燈（光牢上方的黃銅牌）
-  const px=x0+12,py=top-48;ctx.fillStyle='rgba(30,22,14,.92)';roundRect(px,py,W-8-px,34,7);ctx.fill();ctx.strokeStyle='#c79a4a';ctx.lineWidth=1.5;ctx.stroke();
-  ['聚光','散光','繞路'].forEach((n,i)=>{const lx2=px+16+i*33,on=lamps[i];ctx.fillStyle=on?'#7dffc0':'#4a2f5a';ctx.beginPath();ctx.arc(lx2,py+11,5.5,0,7);ctx.fill();
-    if(on){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(120,255,190,.35)';ctx.beginPath();ctx.arc(lx2,py+11,11,0,7);ctx.fill();ctx.restore()}
-    ctx.fillStyle='#e8d8b0';ctx.font='bold 9.5px sans-serif';ctx.textAlign='center';ctx.fillText(n,lx2,py+27);ctx.textAlign='left'});
 }
 function drawBeams(t){
   if(laserOff>0){for(const k of [-1,0,1])drawSpot(256,AY+k*OPT.BS,t,9);return}
