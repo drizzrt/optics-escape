@@ -8,7 +8,7 @@
 做法：把 prototype/src、prototype/build_levelN.py 複製到暫存資料夾（assets 用符號連結），在暫存資料夾裡跑原本的
 build 腳本，得到和試作版一模一樣的單檔，再插入：
   1. <head> 末端：嵌入模式時隱藏關卡內建登入畫面的 CSS（.emb #login）
-  2. 最後一個 </script> 前：web/tools/bridge.js（與外層 postMessage 溝通、暫停、退回規則、縮圖、隱藏測試鈕）
+  2. 最後一個 </script> 前：web/tools/audio.js（背景音樂＋配音，音檔在 web/audio/）、web/tools/bridge.js（與外層 postMessage 溝通、暫停、退回規則、縮圖、隱藏測試鈕）
 """
 import os, sys, shutil, subprocess, tempfile, re
 
@@ -48,12 +48,22 @@ def build_fast():
     return {n: open(os.path.join(PROTO, f), encoding='utf-8').read() for n, f in OUTS.items()}
 
 
+def audio_js():
+    import json
+    lines = json.load(open(os.path.join(PROTO, 'audio', 'voice', 'lines.json'), encoding='utf-8'))
+    vm = {}
+    for l in lines:
+        vm.setdefault(l['who'] + '|' + l['orig'], l['id'])
+    js = open(os.path.join(HERE, 'audio.js'), encoding='utf-8').read()
+    return js.replace('/*__VOICE_MAP__*/{}', json.dumps(vm, ensure_ascii=False))
+
+
 def inject(n, html, bridge):
     html = re.sub(r'<title>.*?</title>', f'<title>光之學徒：夜鴞封鎖｜第{n}關 {NAMES[n]}</title>', html, count=1, flags=re.S)
     i = html.index('</head>')
     html = html[:i] + HEAD_INJECT + html[i:]
     j = html.rindex('</script>')
-    return html[:j] + '\n' + bridge + '\n' + html[j:]
+    return html[:j] + '\n' + audio_js() + '\n' + bridge + '\n' + html[j:]
 
 
 def ui_assets():

@@ -1,0 +1,78 @@
+/* ===== GAME AUDIO：背景音樂＋角色配音 =====
+   由 web/tools/build_levels.py 插到各關 script 的最後（bridge 之前）。不要直接改 web/levels/*.html。
+   音檔放在 web/audio/（bgm/、voice/），關卡用相對路徑 ../audio/ 讀取。
+   VOICE_MAP 由 build_levels.py 從 prototype/audio/voice/lines.json 產生：'角色|原始台詞' → 檔名。
+   背景音樂（12-17 定案）：解謎＝sample 小聲當底；最後一分鐘疊 B 滴答＋C 心跳；夜鴞說話／時間到／被轟＝A 音樂盒；
+   過關、開門、結局淡出。配音播放時底音自動壓低；配音唸完自動下一句（點一下可跳過）；左下角靜音鍵（記在這台裝置）。
+   iOS 的 <audio> 不能調音量，所以全部用 Web Audio。 */
+(function(){
+  const VMAP=/*__VOICE_MAP__*/{};
+  const BASE='../audio/',MKEY='optics_mute';
+  const BGM={base:'bgm/sample.mp3',A:'bgm/A_musicbox.mp3',B:'bgm/B_clock.mp3',C:'bgm/C_heartbeat.mp3'};
+  const VOL={base:.2,A:.24,B:.16,C:.22};
+  let muted=false;try{muted=localStorage.getItem(MKEY)==='1'}catch(e){}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  let C,master,bgmBus,voiceBus;
+  try{C=new AC();}catch(e){return}
+  master=C.createGain();master.gain.value=muted?0:1;master.connect(C.destination);
+  bgmBus=C.createGain();bgmBus.connect(master);voiceBus=C.createGain();voiceBus.gain.value=1;voiceBus.connect(master);
+  const isPaused=()=>!!(window.__bridge&&window.__bridge.paused);
+  function load(url){return fetch(BASE+url).then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()})
+    .then(a=>new Promise((res,rej)=>C.decodeAudioData(a,res,rej)))}
+  const track={};
+  Object.keys(BGM).forEach(k=>load(BGM[k]).then(b=>{const s=C.createBufferSource();s.buffer=b;s.loop=true;
+    const g=C.createGain();g.gain.value=0;s.connect(g);g.connect(bgmBus);s.start();track[k]={s,g,v:0}}).catch(()=>{}));
+
+  /* ---------- 配音 ---------- */
+  const vbuf={};let curWho=null,curSrc=null,voicePlaying=false,seq=0,pending=null;
+  const vid=l=>l&&VMAP[l.who+'|'+l.text];
+  const vload=id=>vbuf[id]||(vbuf[id]=load('voice/'+id+'.mp3').catch(e=>{delete vbuf[id];throw e}));
+  function stopVoice(){if(curSrc){try{curSrc.onended=null;curSrc.stop()}catch(e){}curSrc=null}voicePlaying=false}
+  function dlgShown(){const d=document.getElementById('dlg');return !!(d&&d.classList.contains('show'))}
+  function playLine(l){
+    stopVoice();pending=null;curWho=l?l.who:null;const my=++seq;if(!l)return;
+    try{(typeof dlgQ!=='undefined'?dlgQ:[]).slice(0,2).forEach(n=>{const i=vid(n);if(i)vload(i).catch(()=>{})})}catch(e){}
+    const id=vid(l);if(!id||muted)return;
+    if(C.state!=='running'){pending={l,my};vload(id).catch(()=>{});return}
+    vload(id).then(b=>{if(my!==seq||muted||C.state!=='running')return;
+      const s=C.createBufferSource();s.buffer=b;s.connect(voiceBus);s.start();curSrc=s;voicePlaying=true;
+      s.onended=()=>{if(my!==seq)return;voicePlaying=false;curSrc=null;autoNext(my)}}).catch(()=>{});
+  }
+  function autoNext(my){setTimeout(()=>{if(my!==seq||muted)return;if(isPaused()||(typeof typing!=='undefined'&&typing))return autoNext(my);
+    if(dlgShown())try{nextLine()}catch(e){}},900)}
+  if(typeof nextLine==='function'){
+    const _nl=nextLine;
+    nextLine=function(){const wasTyping=typeof typing!=='undefined'&&!!typing;const peek=typeof dlgQ!=='undefined'?dlgQ[0]:null;
+      _nl.apply(this,arguments);if(wasTyping)return;playLine(dlgShown()?peek:null)};
+  }
+  try{if(typeof sfx==='object'&&sfx&&sfx.type){const t=sfx.type;sfx.type=function(){if(!voicePlaying)return t.apply(this,arguments)}}}catch(e){}
+
+  /* ---------- 解鎖（iPad 要點一下才能出聲）、暫停、混音 ---------- */
+  function unlock(){if(isPaused())return;if(C.state!=='running')C.resume().then(()=>{if(pending&&pending.my===seq){const p=pending;pending=null;seq--;playLine(p.l)}}).catch(()=>{})}
+  ['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
+  unlock();
+  function tick(){
+    if(isPaused()){if(C.state==='running')C.suspend().catch(()=>{});return}
+    let st='';try{st=typeof state!=='undefined'?state:''}catch(e){}
+    let tl=99;try{if(typeof timeLeft==='number')tl=timeLeft}catch(e){}
+    const t={base:0,A:0,B:0,C:0};
+    const owlTalk=dlgShown()&&curWho&&curWho.indexOf('owl')===0;
+    if(st==='lock'||st==='zap'||owlTalk)t.A=VOL.A;
+    else if(st==='door'||st==='win'||st==='ending'||st==='login'){}
+    else{t.base=VOL.base;
+      if((st==='play'||st==='quiz')&&tl>0&&tl<=60){const k=1-tl/60;t.B=VOL.B*(.55+.45*k);t.C=VOL.C*(.35+.65*k)}}
+    if(voicePlaying){t.base*=.5;t.B*=.5;t.C*=.5;t.A*=.6}
+    const now=C.currentTime;
+    for(const k in track){const tr=track[k];if(Math.abs(tr.v-t[k])>.001){tr.v=t[k];tr.g.gain.cancelScheduledValues(now);tr.g.gain.setTargetAtTime(t[k],now,k==='A'?.25:.6)}}
+  }
+  setInterval(tick,200);
+
+  /* ---------- 靜音鍵 ---------- */
+  const b=document.createElement('button');b.id='muteBtn';b.type='button';
+  b.style.cssText='position:fixed;left:10px;bottom:10px;z-index:99999;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,230,170,.55);background:rgba(20,16,28,.72);color:#ffe9b0;font-size:20px;line-height:40px;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent';
+  const lab=()=>{b.textContent=muted?'🔇':'🔊';b.title=muted?'開啟聲音':'靜音'};lab();
+  b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();muted=!muted;lab();try{localStorage.setItem(MKEY,muted?'1':'0')}catch(err){}
+    master.gain.setTargetAtTime(muted?0:1,C.currentTime,.05);if(muted)stopVoice();unlock()});
+  (document.body?Promise.resolve():new Promise(r=>addEventListener('DOMContentLoaded',r))).then(()=>document.body.appendChild(b));
+  window.__gameAudio={get muted(){return muted},tracks:track,ctx:C,playLine,stopVoice,map:VMAP};
+})();
