@@ -103,5 +103,13 @@ def main():
             print('ok', 'web/img/' + f, os.path.getsize(os.path.join(WEB, 'img', f)))
 
 
+def bump_version():
+    import re, time
+    ip = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'index.html')
+    s = open(ip, encoding='utf-8').read()
+    s = re.sub(r"const LV_V = '[^']*';", "const LV_V = '%s';" % time.strftime('%Y%m%d%H%M%S'), s, count=1)
+    open(ip, 'w', encoding='utf-8').write(s)
+
 if __name__ == '__main__':
     main()
+    bump_version()
