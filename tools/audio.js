@@ -45,6 +45,26 @@
     nextLine=function(){const wasTyping=typeof typing!=='undefined'&&!!typing;const peek=typeof dlgQ!=='undefined'?dlgQ[0]:null;
       _nl.apply(this,arguments);if(wasTyping)return;playLine(dlgShown()?peek:null)};
   }
+  /* ---------- 泡泡台詞配音（學生 say＝meB、夜鴞 owlSay＝owlS）：對話框配音播放中就不播；泡泡停留到唸完 ---------- */
+  let bSrc=null;
+  function playBubble(key,onDur){
+    const id=VMAP[key];if(!id||muted||voicePlaying||C.state!=='running')return;
+    vload(id).then(b=>{if(muted||voicePlaying||C.state!=='running')return;
+      if(bSrc){try{bSrc.stop()}catch(e){}}
+      const s=C.createBufferSource();s.buffer=b;s.connect(voiceBus);s.start();bSrc=s;s.onended=()=>{if(bSrc===s)bSrc=null};
+      try{onDur&&onDur(b.duration)}catch(e){}}).catch(()=>{});
+  }
+  if(typeof say==='function'){
+    const _say=say;
+    say=function(text,sec){_say.apply(this,arguments);playBubble('meB|'+text,d=>{
+      try{if(typeof bubble==='object'&&bubble&&bubble.text===text&&typeof nowS==='number')bubble.until=Math.max(bubble.until,nowS+d+.6)}catch(e){}})};
+  }
+  if(typeof owlSay==='function'){
+    const _os=owlSay;
+    owlSay=function(t,sec){_os.apply(this,arguments);playBubble('owlS|'+t,d=>{
+      try{const need=(d+.8)*1000;if(need>(sec||4)*1000&&typeof owlT!=='undefined'){clearTimeout(owlT);const el=document.getElementById('owlPop');
+        owlT=setTimeout(()=>el&&el.classList.remove('show'),need)}}catch(e){}})};
+  }
   try{if(typeof sfx==='object'&&sfx&&sfx.type){const t=sfx.type;sfx.type=function(){if(!voicePlaying)return t.apply(this,arguments)}}}catch(e){}
 
   /* ---------- 解鎖（iPad 要點一下才能出聲）、暫停、混音 ---------- */
