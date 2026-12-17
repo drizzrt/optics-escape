@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1112">
+<title>光之學徒：夜鴞封鎖｜教師端</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+body{min-height:100%}
+#main{display:none;position:relative;z-index:1;min-height:100vh;flex-direction:column}
+#main.show{display:flex}
+header{display:flex;align-items:center;gap:18px;padding:12px 20px;background:linear-gradient(#152223,#0f1819);border-bottom:2px solid rgba(201,163,90,.45);flex-wrap:wrap}
+header h1{font-size:20px;color:var(--gold2);line-height:1.25}
+header h1 small{display:block;font-size:13px;color:var(--mute);font-weight:400}
+.codebox{display:flex;align-items:center;gap:12px;background:#0c1516;border:2px solid var(--gold);border-radius:16px;padding:4px 18px;box-shadow:0 0 22px rgba(201,163,90,.25)}
+.codebox span{font-size:15px;color:#e2c487;font-weight:700;line-height:1.2}
+.codebox b{font-size:58px;letter-spacing:10px;color:var(--gold2);font-variant-numeric:tabular-nums;line-height:1.05;text-shadow:0 0 18px rgba(255,217,138,.35)}
+.status{font-size:16px;font-weight:800;padding:6px 14px;border-radius:999px;border:1.5px solid var(--gold);color:var(--gold2)}
+.status.running{border-color:#4fdc8a;color:#9ff0c0;box-shadow:0 0 12px rgba(79,220,138,.35)}
+.status.paused{border-color:#ffb347;color:#ffd08a;animation:blink 1.2s infinite}
+.status.ended{border-color:var(--red);color:#ffb0a5}
+@keyframes blink{50%{opacity:.45}}
+.ctrls{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.ctrls .btn{font-size:17px;padding:10px 16px}
+.sub{display:flex;gap:16px;align-items:center;padding:8px 20px;font-size:14px;color:#cdbf9f;flex-wrap:wrap;background:rgba(10,16,17,.7)}
+.sub code{background:#0c1516;border:1px solid rgba(201,163,90,.4);border-radius:6px;padding:2px 8px;color:var(--gold2);font-family:inherit;-webkit-user-select:all;user-select:all}
+.body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:16px 20px;min-height:0}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(206px,1fr));gap:12px;align-content:start}
+.st{background:linear-gradient(#1b2a2b,#142021);border:1.5px solid rgba(201,163,90,.5);border-radius:12px;overflow:hidden;position:relative;transition:opacity .3s,filter .3s}
+.st .th{position:relative;aspect-ratio:192/107;background:#070b0c center/cover no-repeat}
+.st .th .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6f6754;font-size:14px}
+.st .th .lab{position:absolute;left:6px;top:6px;background:rgba(8,12,13,.8);border:1px solid rgba(201,163,90,.6);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700;color:var(--gold2)}
+.st .th .tl{position:absolute;right:6px;top:6px;background:rgba(8,12,13,.85);border-radius:8px;padding:1px 7px;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;color:#f6e7c4}
+.st .th .tl.warn{color:#ff6b5a;box-shadow:0 0 8px rgba(255,60,40,.6)}
+.st .meta{padding:6px 9px 8px}
+.st .nm{display:flex;align-items:baseline;gap:6px;font-size:16px;font-weight:800}
+.st .nm .seat{color:var(--gold2);font-variant-numeric:tabular-nums}
+.st .nm .lv{margin-left:auto;font-size:14px;color:#e2c487;white-space:nowrap}
+.st .nums{display:flex;gap:10px;font-size:13px;color:#cdbf9f;margin-top:3px}
+.st .nums b{color:#ffcf9a}
+.st.off{opacity:.45;filter:grayscale(1)}
+.st.off .nm::after{content:'離線';font-size:11px;background:#444;color:#ddd;border-radius:6px;padding:0 5px;margin-left:4px}
+.st.done{border-color:#7fe3a8;box-shadow:0 0 14px rgba(127,227,168,.3)}
+.st .x{position:absolute;right:4px;bottom:4px;background:none;border:0;color:#6f6754;font-size:14px;padding:2px 6px;display:none}
+.st:hover .x{display:block}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:60px 0;font-size:18px;line-height:1.8}
+aside{background:linear-gradient(#1b2a2b,#142021);border:1.5px solid rgba(201,163,90,.5);border-radius:14px;padding:14px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+aside h2{font-size:19px;color:var(--gold2);margin-bottom:8px}
+.lb{list-style:none}
+.lb li{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid rgba(201,163,90,.18)}
+.lb .rk{font-size:18px;font-weight:900;text-align:center;color:#cdbf9f}
+.lb li:nth-child(1) .rk{color:#ffd76a}.lb li:nth-child(2) .rk{color:#d9dde2}.lb li:nth-child(3) .rk{color:#e3a06a}
+.lb .who{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .bar{display:flex;gap:3px;margin-top:3px}.lb .bar i{width:14px;height:6px;border-radius:3px;background:#2d3a3a}.lb .bar i.on{background:var(--gold)}
+.lb .tm{font-variant-numeric:tabular-nums;color:#e2c487;font-size:14px;text-align:right}
+.lb li.off{opacity:.5}
+body.cmp .body{grid-template-columns:minmax(0,1fr) 250px;gap:10px;padding:10px 12px}body.cmp aside{padding:10px}body.cmp .lb li{padding:4px 2px}
+#grid.fit{grid-template-columns:repeat(var(--cols,6),var(--tw,140px));gap:var(--gap,8px);justify-content:center}
+#grid .st.pg{display:none}
+#grid.compact .st .meta{padding:3px 6px 4px}#grid.compact .st .nm{font-size:13px}#grid.compact .st .nm .lv{font-size:12px}
+#grid.compact .st .nums{display:none}#grid.compact .st .th .lab{font-size:10px;padding:0 5px;top:3px;left:3px}#grid.compact .st .th .tl{font-size:12px;top:3px;right:3px}
+#lvPick{display:flex;gap:6px;flex-wrap:wrap}#lvPick label{margin:0;display:flex;align-items:center;gap:4px;font-weight:400;color:#e8d9b8;background:#0c1516;border:1px solid rgba(201,163,90,.45);border-radius:999px;padding:3px 10px;font-size:14px;cursor:pointer}#lvPick label.off{opacity:.45}#lvPick input{width:auto;margin:0;accent-color:#c9a35a}#lvPick.lock label{cursor:default}
+#pager{display:none;align-items:center;justify-content:center;gap:10px;margin-top:8px;color:#cdbf9f;font-size:15px}#pager.on{display:flex}#pager .btn{padding:4px 14px}
+#perPage{width:auto;margin:0;padding:3px 6px;font-size:14px;background:#0c1516;color:#f1e6cf;border:1px solid rgba(201,163,90,.5);border-radius:6px}
+.st{cursor:pointer}.st:active{transform:scale(.98)}
+#zoom .card{max-width:min(1100px,96vw);width:96vw;padding:14px 16px}
+#zoom .zimg{position:relative;width:100%;aspect-ratio:640/357;background:#070b0c center/contain no-repeat;border-radius:10px;border:1.5px solid rgba(201,163,90,.5)}
+#zoom .zimg .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6f6754;font-size:16px}
+#zoom .zhead{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+#zoom .zhead h2{margin:0;font-size:24px}#zoom .zinfo{color:#cdbf9f;font-size:16px}#zoom .zinfo b{color:#ffcf9a}
+#zoom .zbtns{margin-left:auto;display:flex;gap:8px}
+#auth .card{max-width:560px}
+.tabs{display:flex;gap:8px;margin:6px 0 4px}.tabs button{flex:1}
+.tabs .btn.on{border-color:var(--gold);color:var(--gold2);background:#2a2a1c}
+@media (max-width:1100px){.body{grid-template-columns:1fr}aside{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<div class="bgimg"></div>
+
+<div class="overlay show solid" id="auth"><div class="card">
+  <h2>🦉 教師端｜光之學徒：夜鴞封鎖</h2>
+  <p id="authIntro">開一個新房間，系統會產生 4 碼班級代碼給學生輸入。</p>
+  <div class="tabs"><button class="btn on" id="tabNew">開新房間</button><button class="btn" id="tabOld">回到既有房間</button></div>
+  <div id="paneNew">
+    <label>設定教師密碼（重新整理或換電腦時要用）<input id="pwNew" type="password" autocomplete="new-password" placeholder="至少 4 個字"></label>
+    <button class="big" id="btnCreate">開新房間</button>
+  </div>
+  <div id="paneOld" style="display:none">
+    <label>班級代碼<input id="oldCode" inputmode="numeric" maxlength="4" placeholder="例：4821"></label>
+    <label>教師密碼<input id="pwOld" type="password" autocomplete="current-password"></label>
+    <button class="big" id="btnEnter">進入房間</button>
+  </div>
+  <div class="err" id="authErr"></div>
+  <p class="help" id="authHelp"></p>
+</div></div>
+
+<div id="main">
+  <header>
+    <h1>光之學徒：夜鴞封鎖<small>教師端 <span id="demoBadge"></span></small></h1>
+    <div class="codebox"><span>班級<br>代碼</span><b id="bigCode">----</b></div>
+    <span class="status" id="stBadge">大廳</span>
+    <div class="ctrls">
+      <button class="btn gold" id="btnStart">▶ 全班開始</button>
+      <button class="btn" id="btnPause">⏸ 全班暫停</button>
+      <button class="btn red" id="btnEnd">🏁 結束結算</button>
+      <button class="btn" id="btnResults">📊 成績表</button>
+    </div>
+  </header>
+  <div class="sub">
+    <span>學生網址：<code id="stuUrl"></code></span>
+    <span>在線 <b id="cntOn">0</b> ／ 已登入 <b id="cntAll">0</b></span>
+    <span>全破 <b id="cntDone">0</b></span>
+    <label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:400;color:#cdbf9f"><input type="checkbox" id="chkThumb" checked style="width:auto;margin:0;accent-color:#c9a35a"> 傳送學生小畫面（關掉可省流量）</label>
+    <label style="margin:0;display:flex;align-items:center;gap:6px;font-weight:400;color:#cdbf9f">一頁顯示 <select id="perPage"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="6">6</option><option value="9">9</option><option value="12">12</option><option value="16">16</option><option value="20">20</option><option value="25">25</option><option value="30">30</option><option value="35">35</option><option value="0">全部</option><option value="custom">自訂…</option></select> 格</label>
+    <span class="help" style="margin:0">點任一格可放大看</span>
+    <span style="margin-left:auto"><i class="dot" id="connDot"></i> <span id="connTxt">連線中</span></span>
+  </div>
+  <div class="sub" id="lvRow"><span>本場關卡：</span><span id="lvPick"></span><span class="help" style="margin:0" id="lvHelp">開始前可勾選；學生依序只玩勾選的關卡，時間到退回上一個有勾的關。</span></div>
+  <div class="body">
+    <div class="gwrap"><div id="grid"><div class="empty">還沒有學生進來。<br>請學生打開學生網址，輸入班級代碼 <b id="emptyCode"></b>、座號與姓名。</div></div><div id="pager"><button class="btn" id="pgPrev">◀ 上一頁</button><span id="pgTxt"></span><button class="btn" id="pgNext">下一頁 ▶</button></div></div>
+    <aside><h2>🏆 即時排行榜</h2><p class="help" style="margin:0 0 6px">已破關數多者先；同關數看總用時少者先。</p><ol class="lb" id="lb"></ol></aside>
+  </div>
+</div>
+
+<div class="overlay" id="results"><div class="card wide">
+  <h2>📊 結算｜排名與每關紀錄</h2>
+  <p class="help" id="resNote" style="margin-top:0"></p>
+  <div class="tblwrap"><table class="res" id="resTbl"></table></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+    <button class="big" id="btnCSV">⬇ 下載 CSV（Excel 可開）</button>
+    <button class="big" id="btnResClose" style="background:#223334;color:#f1e6cf;border:1.5px solid #5f6f6c">關閉</button>
+  </div>
+</div></div>
+
+<div class="overlay" id="zoom"><div class="card">
+  <div class="zhead"><h2 id="zName"></h2><span class="zinfo" id="zInfo"></span>
+    <div class="zbtns"><button class="btn" id="zPrev">◀</button><button class="btn" id="zNext">▶</button><button class="btn" id="zDel" style="color:#ffb0a5">移除座號</button><button class="btn gold" id="zClose">關閉</button></div></div>
+  <div class="zimg" id="zImg"><div class="ph" id="zPh">正在向學生要清晰畫面…</div></div>
+  <p class="help" style="margin:8px 0 0">放大時這位學生每 1.5 秒傳一張清晰畫面；關閉後恢復成小畫面。</p>
+</div></div>
+
+<div class="overlay" id="confirm"><div class="card">
+  <h2 id="cfT"></h2><p id="cfM"></p>
+  <div style="display:flex;gap:10px;justify-content:flex-end"><button class="big" id="cfNo" style="background:#223334;color:#f1e6cf;border:1.5px solid #5f6f6c">取消</button><button class="big" id="cfYes">確定</button></div>
+</div></div>
+
+<script type="module">
+import { getBackend, DEMO, NOW } from './js/net.js';
+import { $, fmt, esc, LEVELS, LEVEL_NAMES, rankPlayers, clearedCount, resultRows, levelList, toCSV, download, levelStat, teacherHash } from './js/common.js';
+
+let be = null, code = '', hash = '', control = {}, players = {}, thumbs = {}, unThumbs = null;
+const STATE_LABEL = { lobby: '大廳', login: '準備中', story: '開場劇情', play: '解謎中', cam: '輸入密碼', code: '輸入密碼', quiz: '觀念題', door: '開門', ending: '過關劇情', zap: '封鎖！', lock: '封鎖！', lockShow: '封鎖！', win: '過關', finale: '大結局', finished: '全破 🏁' };
+const TIMED = ['play', 'cam', 'code', 'quiz'];
+
+if (DEMO) { $('demoBadge').innerHTML = '<span class="badge-demo">離線示範模式</span>'; $('authHelp').textContent = '離線示範模式：不連網路，資料只存在這台電腦。學生端請在同一台電腦的另一個分頁開 index.html?demo=1。'; }
+const show = (id, on = true) => $(id).classList.toggle('show', on);
+const err = t => { $('authErr').textContent = t; };
+function ask(title, msg) { return new Promise(res => { $('cfT').textContent = title; $('cfM').textContent = msg; show('confirm'); $('cfYes').onclick = () => { show('confirm', false); res(true); }; $('cfNo').onclick = () => { show('confirm', false); res(false); }; }); }
+
+$('tabNew').onclick = () => { $('tabNew').classList.add('on'); $('tabOld').classList.remove('on'); $('paneNew').style.display = ''; $('paneOld').style.display = 'none'; err(''); };
+$('tabOld').onclick = () => { $('tabOld').classList.add('on'); $('tabNew').classList.remove('on'); $('paneOld').style.display = ''; $('paneNew').style.display = 'none'; err(''); };
+
+async function backend() {
+  if (be) return be;
+  try { be = await getBackend(); return be; }
+  catch (e) { err(e.message === 'NOT_CONFIGURED' ? '還沒設定 Firebase：請先填好 firebase-config.js（試玩請在網址加 ?demo=1）' : '無法連上 Firebase：' + e.message); throw e; }
+}
+$('btnCreate').onclick = async () => {
+  const pw = $('pwNew').value; if (pw.length < 4) return err('密碼至少 4 個字');
+  $('btnCreate').disabled = true; err('建立中…');
+  try {
+    await backend();
+    for (let i = 0; i < 20; i++) {
+      const c = String(1000 + Math.floor(Math.random() * 9000)), h = await teacherHash(c, pw);
+      if (await be.createRoom(c, h)) { enter(c, h); return; }
+    }
+    err('暫時產生不了代碼，請再按一次');
+  } catch (e) { if (!$('authErr').textContent || $('authErr').textContent === '建立中…') err('建立失敗：' + e.message); }
+  finally { $('btnCreate').disabled = false; }
+};
+$('btnEnter').onclick = async () => {
+  const c = $('oldCode').value.trim(), pw = $('pwOld').value;
+  if (!/^\d{4}$/.test(c)) return err('班級代碼是 4 位數字');
+  try { await backend(); } catch (e) { return; }
+  if (!(await be.roomExists(c))) return err('找不到這個房間');
+  const h = await teacherHash(c, pw);
+  if (!(await be.verifyTeacher(c, h))) return err('密碼不對');
+  enter(c, h);
+};
+// 同一個分頁重新整理：自動回到房間
+(async () => {
+  const s = JSON.parse(sessionStorage.getItem('optics-teacher' + (DEMO ? '-demo' : '')) || 'null');
+  if (!s) return;
+  try { await backend(); if (await be.verifyTeacher(s.code, s.hash)) enter(s.code, s.hash); } catch (e) { }
+})();
+
+function enter(c, h) {
+  code = c; hash = h; sessionStorage.setItem('optics-teacher' + (DEMO ? '-demo' : ''), JSON.stringify({ code, hash }));
+  show('auth', false); $('main').classList.add('show');
+  $('bigCode').textContent = code; $('emptyCode').textContent = code;
+  const u = new URL('index.html', location.href); if (DEMO) u.search = '?demo=1'; $('stuUrl').textContent = u.href;
+  document.title = `教師端｜代碼 ${code}`;
+  be.onConnected(on => { $('connDot').className = 'dot ' + (on ? 'on' : 'off'); $('connTxt').textContent = on ? '已連線' : '連線中斷'; });
+  be.onControl(code, c => { control = c || {}; renderControl(); });
+  be.onPlayers(code, p => { players = p || {}; render(); });
+}
+function setThumbSub(on) {
+  if (on && !unThumbs) unThumbs = be.onThumbs(code, t => { thumbs = t || {}; renderThumbs(); });
+  if (!on && unThumbs) { unThumbs(); unThumbs = null; thumbs = {}; renderThumbs(); }
+}
+
+/* ---------- 控制 ---------- */
+async function setC(obj) { try { await be.setControl(code, hash, obj); } catch (e) { alert('控制失敗（密碼或網路問題）：' + e.message); } }
+$('btnStart').onclick = () => setC(control.startedAt ? { status: 'running' } : { status: 'running', startedAt: NOW });
+$('btnPause').onclick = () => setC({ status: control.status === 'paused' ? 'running' : 'paused' });
+$('btnEnd').onclick = async () => { if (await ask('結束結算？', '全班的遊戲會停止並顯示個人紀錄。結束後仍可以查看與下載成績表。')) { await setC({ status: 'ended', endedAt: NOW }); openResults(); } };
+$('btnResults').onclick = openResults;
+$('chkThumb').onchange = () => setC({ thumbs: $('chkThumb').checked });
+function renderLvPick() {
+  const L = levelList(control), lock = (control.status || 'lobby') !== 'lobby', box = $('lvPick');
+  box.classList.toggle('lock', lock);
+  box.innerHTML = Array.from({ length: LEVELS }, (_, i) => i + 1).map(n => `<label class="${L.includes(n) ? '' : 'off'}"><input type="checkbox" data-n="${n}" ${L.includes(n) ? 'checked' : ''} ${lock ? 'disabled' : ''}>${n} ${LEVEL_NAMES[n]}</label>`).join('');
+  $('lvHelp').textContent = lock ? `本場 ${L.length} 關（遊戲開始後不能改）` : '開始前可勾選；學生依序只玩勾選的關卡，時間到退回上一個有勾的關。';
+  box.querySelectorAll('input').forEach(c => c.onchange = () => {
+    const sel = [...box.querySelectorAll('input:checked')].map(x => x.dataset.n).join('');
+    if (!sel) { c.checked = true; alert('至少要留一關'); return; }
+    setC({ levels: sel });
+  });
+}
+function renderControl() {
+  renderLvPick();
+  const s = control.status || 'lobby';
+  $('stBadge').className = 'status ' + s; $('stBadge').textContent = { lobby: '大廳・等待開始', running: '進行中', paused: '已暫停', ended: '已結束' }[s] || s;
+  $('btnStart').disabled = s !== 'lobby';
+  $('btnStart').textContent = '▶ 全班開始';
+  $('btnPause').disabled = !(s === 'running' || s === 'paused');
+  $('btnPause').textContent = s === 'paused' ? '▶ 繼續' : '⏸ 全班暫停';
+  $('btnPause').className = 'btn ' + (s === 'paused' ? 'gold' : '');
+  $('btnEnd').disabled = s === 'ended' || s === 'lobby';
+  if (s === 'ended') { $('btnStart').disabled = false; $('btnStart').textContent = '▶ 重新開放'; }
+  $('chkThumb').checked = control.thumbs !== false;
+  setThumbSub(control.thumbs !== false);
+}
+
+/* ---------- 學生格狀小畫面 ---------- */
+const isOnline = p => p && p.online !== false && (be.now() - (p.lastSeen || 0) < be.staleMs);
+const cards = {};
+function render() {
+  const g = $('grid'), seats = Object.keys(players).filter(s => players[s] && players[s].name).sort((a, b) => +a - +b);
+  g.querySelector('.empty')?.classList.toggle('hide', seats.length > 0);
+  if (seats.length) g.querySelector('.empty')?.remove();
+  for (const s in cards) if (!players[s]) { cards[s].remove(); delete cards[s]; }
+  let on = 0, done = 0;
+  seats.forEach((s, i) => {
+    const p = players[s]; let c = cards[s];
+    if (!c) {
+      c = cards[s] = document.createElement('div'); c.className = 'st'; c.dataset.seat = s;
+      c.innerHTML = `<div class="th"><div class="ph">等待畫面…</div><span class="lab"></span><span class="tl"></span></div><div class="meta"><div class="nm"><span class="seat"></span><span class="name"></span><span class="lv"></span></div><div class="nums"><span>答錯 <b class="w"></b></span><span>退回 <b class="r"></b></span><span>提示 <b class="h"></b></span></div></div><button class="x" title="移除這個座號">✕</button>`;
+      c.onclick = e => { if (!e.target.closest('.x')) openZoom(s); };
+      c.querySelector('.x').onclick = async () => { if (await ask('移除座號？', `把 ${s} 號 ${p.name} 從房間移除（紀錄會刪除，學生可重新登入）。`)) be.removePlayer(code, hash, s).catch(e => alert(e.message)); };
+    }
+    if (g.children[i] !== c) g.insertBefore(c, g.children[i] || null);
+    const online = isOnline(p), fin = !!p.finishedAt; if (online) on++; if (fin) done++;
+    c.classList.toggle('off', !online); c.classList.toggle('done', fin);
+    c.querySelector('.seat').textContent = s; c.querySelector('.name').textContent = p.name;
+    c.querySelector('.lv').textContent = fin ? '全破 🏁' : `第 ${p.level || 1} 關`;
+    c.querySelector('.w').textContent = p.wrongs || 0; c.querySelector('.r').textContent = p.retreats || 0; c.querySelector('.h').textContent = p.hints || 0;
+    const st = fin ? 'finished' : (control.status === 'lobby' ? 'lobby' : p.status);
+    c.querySelector('.lab').textContent = control.status === 'paused' && !fin ? '暫停中' : (STATE_LABEL[st] || st || '');
+    const tl = c.querySelector('.tl'), timed = TIMED.includes(p.status) && !fin && control.status !== 'lobby';
+    tl.style.display = timed ? '' : 'none'; tl.textContent = fmt(p.levelTimeLeft); tl.classList.toggle('warn', timed && p.levelTimeLeft <= 60);
+  });
+  $('cntOn').textContent = on; $('cntAll').textContent = seats.length; $('cntDone').textContent = done;
+  renderLB(); renderThumbs(); fillZoom(); layoutGrid();
+  if ($('results').classList.contains('show')) fillResults();
+}
+function renderThumbs() {
+  for (const s in cards) {
+    const th = cards[s].querySelector('.th'), d = thumbs[s];
+    if (d && th.dataset.src !== d) { th.style.backgroundImage = `url("${d}")`; th.dataset.src = d; th.querySelector('.ph').style.display = 'none'; }
+    if (!d && th.dataset.src) { th.style.backgroundImage = ''; th.dataset.src = ''; th.querySelector('.ph').style.display = ''; }
+    th.querySelector('.ph').textContent = control.thumbs === false ? '小畫面已關閉' : '等待畫面…';
+  }
+}
+function renderLB() {
+  const LL = levelList(control);
+  $('lb').innerHTML = rankPlayers(players, LL).map((p, i) => `<li class="${isOnline(p) ? '' : 'off'}"><span class="rk">${i + 1}</span><div><div class="who">${esc(p.seat)} ${esc(p.name)}${p.finishedAt ? ' 🏁' : ''}</div><div class="bar">${LL.map((_, k) => `<i class="${k < p.cleared ? 'on' : ''}"></i>`).join('')}</div></div><span class="tm">${p.cleared} 關<br>${fmt(p.totalTime)}</span></li>`).join('') || '<li style="display:block;color:#a99f8a">（還沒有學生）</li>';
+}
+setInterval(() => { if (code) render(); }, 5000);   // 定期重算離線狀態
+
+/* ---------- 放大看單一學生 ---------- */
+let zSeat = '', unBig = null, bigImg = '';
+let perPage = +(localStorage.getItem('optics-perpage') ?? 35) || 0, page = 0;
+function syncPerSel() { const sel = $('perPage'), v = String(perPage); if (![...sel.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.insertBefore(o, sel.querySelector('[value="0"]')); } sel.value = v; }
+syncPerSel();
+$('perPage').onchange = () => {
+  let v = $('perPage').value;
+  if (v === 'custom') { const n = parseInt(prompt('一頁要顯示幾格？（1–60）', perPage || 35), 10); if (!(n >= 1 && n <= 60)) { syncPerSel(); return; } v = n; }
+  perPage = +v || 0; page = 0; localStorage.setItem('optics-perpage', perPage); syncPerSel(); layoutGrid();
+};
+$('pgPrev').onclick = () => { page--; layoutGrid(); }; $('pgNext').onclick = () => { page++; layoutGrid(); };
+// 依「一頁幾格」與可用空間，算出最大的格子尺寸
+function layoutGrid() {
+  const g = $('grid'), list = [...g.querySelectorAll('.st')], total = list.length;
+  const n = perPage > 0 ? perPage : Math.max(total, 1), pages = Math.max(1, Math.ceil(total / n));
+  page = Math.min(Math.max(page, 0), pages - 1);
+  list.forEach((c, i) => c.classList.toggle('pg', Math.floor(i / n) !== page));
+  $('pager').classList.toggle('on', pages > 1); $('pgTxt').textContent = `第 ${page + 1} ／ ${pages} 頁`;
+  $('pgPrev').disabled = page === 0; $('pgNext').disabled = page >= pages - 1;
+  if (!total) { g.classList.remove('fit', 'compact'); return; }
+  document.body.classList.toggle('cmp', Math.min(n, total) > 12);
+  const W = g.clientWidth || g.parentElement.clientWidth, top = g.getBoundingClientRect().top + scrollY;
+  const H = Math.max(240, innerHeight - top - 14 - (pages > 1 ? 46 : 0));
+  const shown = Math.min(n, total), gap = shown > 16 ? 7 : 12;
+  let best = { tw: 0, c: 1 };
+  for (let c = 1; c <= shown; c++) {
+    const r = Math.ceil(shown / c);
+    for (const meta of [34, 62]) {
+      const twW = (W - (c - 1) * gap) / c, twH = ((H - (r - 1) * gap) / r - meta) * 192 / 107;
+      const tw = Math.floor(Math.min(twW, twH)); const small = tw < 190;
+      if ((meta === 34) !== small) continue;
+      if (tw > best.tw) best = { tw, c };
+    }
+  }
+  const tw = Math.max(best.tw, 90);
+  g.classList.add('fit'); g.classList.toggle('compact', tw < 190);
+  g.style.setProperty('--cols', best.c); g.style.setProperty('--tw', tw + 'px'); g.style.setProperty('--gap', gap + 'px');
+}
+addEventListener('resize', () => layoutGrid());
+function seatList() { return Object.keys(players).filter(s => players[s] && players[s].name).sort((a, b) => +a - +b); }
+function openZoom(s) {
+  zSeat = s; bigImg = ''; show('zoom');
+  if (!unBig) unBig = be.onBig(code, b => { if (b && b.seat === zSeat && b.img) { bigImg = b.img; fillZoom(); } });
+  setC({ focus: s }); fillZoom();
+}
+function closeZoom() { zSeat = ''; bigImg = ''; show('zoom', false); if (unBig) { unBig(); unBig = null; } setC({ focus: '' }); }
+function fillZoom() {
+  if (!zSeat || !$('zoom').classList.contains('show')) return;
+  const p = players[zSeat]; if (!p) { closeZoom(); return; }
+  const fin = !!p.finishedAt, timed = TIMED.includes(p.status) && !fin && control.status !== 'lobby';
+  $('zName').textContent = `${zSeat} ${p.name}`;
+  $('zInfo').innerHTML = `${fin ? '全破 🏁' : `第 ${p.level || 1} 關`}${timed ? `・剩 <b>${fmt(p.levelTimeLeft)}</b>` : ''}・答錯 <b>${p.wrongs || 0}</b>・退回 <b>${p.retreats || 0}</b>・提示 <b>${p.hints || 0}</b>${isOnline(p) ? '' : '・<b>離線</b>'}`;
+  const src = bigImg || thumbs[zSeat] || '', z = $('zImg');
+  if (src && z.dataset.src !== src) { z.style.backgroundImage = `url("${src}")`; z.dataset.src = src; }
+  $('zPh').style.display = src ? 'none' : '';
+  $('zPh').textContent = control.status === 'lobby' ? '遊戲還沒開始' : '正在向學生要清晰畫面…';
+}
+function stepZoom(d) { const l = seatList(); if (!l.length) return; const i = l.indexOf(zSeat); openZoom(l[(i + d + l.length) % l.length]); }
+$('zPrev').onclick = () => stepZoom(-1); $('zNext').onclick = () => stepZoom(1); $('zClose').onclick = closeZoom;
+$('zoom').addEventListener('click', e => { if (e.target.id === 'zoom') closeZoom(); });
+$('zDel').onclick = async () => { const s = zSeat, p = players[s]; if (p && await ask('移除座號？', `把 ${s} 號 ${p.name} 從房間移除（紀錄會刪除，學生可重新登入）。`)) { closeZoom(); be.removePlayer(code, hash, s).catch(e => alert(e.message)); } };
+addEventListener('keydown', e => { if (!zSeat) return; if (e.key === 'Escape') closeZoom(); if (e.key === 'ArrowRight') stepZoom(1); if (e.key === 'ArrowLeft') stepZoom(-1); });
+
+
+/* ---------- 結算表 ---------- */
+function openResults() { fillResults(); show('results'); }
+function fillResults() {
+  const LL = levelList(control), ranked = rankPlayers(players, LL);
+  let h = '<tr><th>名次</th><th>座號</th><th>姓名</th><th>破關</th><th>總用時</th><th>答錯</th><th>提示</th><th>退回</th>';
+  for (const n of LL) h += `<th title="${LEVEL_NAMES[n]}">第${n}關<br><small>用時／錯／提示／退</small></th>`;
+  h += '</tr>';
+  ranked.forEach((p, i) => {
+    h += `<tr><td>${i + 1}</td><td>${esc(p.seat)}</td><td class="l">${esc(p.name)}</td><td>${p.cleared}／${LL.length}${p.finishedAt ? ' 🏁' : ''}</td><td>${fmt(p.totalTime)}</td><td>${p.wrongs || 0}</td><td>${p.hints || 0}</td><td>${p.retreats || 0}</td>`;
+    for (const n of LL) { const s = levelStat(p, n); h += `<td>${s.seen || s.time ? `${fmt(s.time)}／${s.wrongs}／${s.hints}／${s.retreats}` : '—'}</td>`; }
+    h += '</tr>';
+  });
+  $('resTbl').innerHTML = h;
+  $('resNote').textContent = `房間 ${code}・共 ${ranked.length} 人・${control.status === 'ended' ? '已結束' : '進行中（數字會即時更新）'}。用時只算遊戲計時進行中的時間（含被退回前花掉的時間，不含暫停）。`;
+}
+$('btnCSV').onclick = () => { const d = new Date(), stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`; download(`光學密室逃脫_${code}_${stamp}.csv`, toCSV(resultRows(players, levelList(control)))); };
+$('btnResClose').onclick = () => show('results', false);
+if (new URLSearchParams(location.search).get('debug') === '1') window.__t = () => ({ code, control, players, thumbs });
+</script>
+</body>
+</html>
