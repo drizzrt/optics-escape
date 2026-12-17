@@ -316,6 +316,7 @@ const cv=$('cv'),ctx=cv.getContext('2d');
 let L=null,prisms=[],holder={x:650,tilt:0},mirrors=[],rays=[],phase=1;
 let state='login',timeLeft=300,elapsed=0,wrongs=0,hitT=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
 let charMood='idle',bubble=null,sel=null,drag=null,alarmT=0,alarmCount=0,laserOff=0,prevEye=false;
+let hzT=0,holderGone=false,hzParts=[];
 let plateOpen=0,wallT=0,eyesT=0,lamps=[false,false,false],lit2=[false,false,false],unlockFx=0;
 let finT=-1,cageFade=0,linFree=false,eyeGold=false,qIdx=0,qWrong=0,finishedAt=0;
 
@@ -399,9 +400,27 @@ function drawRail(){
   for(const x of [x0+6,x1-6]){ctx.fillStyle='#3b2c18';ctx.fillRect(x-4,RAILY+6,8,FLOOR_VIS-RAILY-6)}
 }
 const FLOOR_VIS=516;
+function drawHolderZap(){ // 夜鴞轟掉稜鏡夾：紫光＋碎片
+  if(hzT<=0)return;const b=owlBox(),ex=b.x+b.w*.55,ey=b.y+b.h*.33;
+  if(hzT<.9){const a=hzT<.6?1:1-(hzT-.6)/.3;ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    for(const [w,c] of [[22,`rgba(150,60,255,${.35*a})`],[10,`rgba(200,120,255,${.8*a})`],[3,`rgba(255,240,255,${a})`]]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(hzParts.cx,hzParts.cy);ctx.stroke()}
+    const g=ctx.createRadialGradient(hzParts.cx,hzParts.cy,0,hzParts.cx,hzParts.cy,90);g.addColorStop(0,`rgba(255,220,255,${a})`);g.addColorStop(1,'rgba(150,60,255,0)');ctx.fillStyle=g;ctx.fillRect(hzParts.cx-90,hzParts.cy-90,180,180);ctx.restore()}
+  for(const q of hzParts){if(q.life<=0)continue;ctx.save();ctx.globalAlpha=Math.min(1,q.life);ctx.translate(q.x,q.y);ctx.rotate(q.r);ctx.fillStyle=q.c;ctx.fillRect(-q.s/2,-q.s/4,q.s,q.s/2);ctx.restore()}
+}
+function zapHolder(done){ // 對話中間的小動畫：充能→紫光→夾子炸開→稜鏡彈回架上
+  hzT=0.001;hzParts=[];hzParts.cx=holder.x;hzParts.cy=AY;sfx.owl();tone(200,.5,'sawtooth',.12,0,1600);
+  setTimeout(()=>{tone(1400,.5,'sawtooth',.16,0,90);noise(.7,.4,900);shake=16;holderGone=true;sel=null;
+    const cols=['#c79a4a','#8a6a35','#ffd98a','#5a4325','#d8c6ff'];
+    for(let i=0;i<46;i++){const a=Math.random()*Math.PI*2,v=120+Math.random()*320;const y0=AY+(Math.random()-.5)*(OPT.PH*2);
+      hzParts.push({x:holder.x+(Math.random()-.5)*30,y:i<10?RAILY:y0,vx:Math.cos(a)*v,vy:Math.sin(a)*v-160,r:Math.random()*6,vr:(Math.random()-.5)*14,s:5+Math.random()*12,c:cols[i%cols.length],life:1.6+Math.random()*.8})}
+    prisms.forEach(p=>{p.where='shelf'});const used=new Set();prisms.forEach(p=>{if(used.has(p.slot))p.slot=[0,1,2,3].find(i=>!used.has(i));used.add(p.slot)});prisms.forEach(p=>p.fa=1);
+    setTimeout(()=>sfx.glass(),350)},550);
+  setTimeout(done,2000);
+}
 function holderXY(lx,ly){const a=holder.tilt*D2R7,c=Math.cos(a),s=Math.sin(a);return {x:holder.x+lx*c-ly*s,y:AY+lx*s+ly*c}}
 function tiltKnob(){return holderXY(0,-OPT.PH-30)}
 function drawHolder(t){
+  if(holderGone){drawHolderZap();return}
   const H2=OPT.PH+OPT.GAP/2,b=OPT.PB/2+8,isSel=sel==='holder',hp=inHolder();
   const dim=phase>=3&&!hp.u&&!hp.l&&!isSel;if(dim){ctx.save();ctx.globalAlpha=.4}
   // 立柱與滑塊
@@ -432,7 +451,7 @@ function drawHolder(t){
   if(dim)ctx.restore();
 }
 function nudgeBtns(){ // 選到夾具時：左右微調、傾角微調（觸控用）
-  if(sel==='holder'){const kn=tiltKnob();return [{x:holder.x-58,y:RAILY,t:'◀',f:()=>moveHolder(holder.x-1)},{x:holder.x+58,y:RAILY,t:'▶',f:()=>moveHolder(holder.x+1)},
+  if(sel==='holder'&&!holderGone){const kn=tiltKnob();return [{x:holder.x-58,y:RAILY,t:'◀',f:()=>moveHolder(holder.x-1)},{x:holder.x+58,y:RAILY,t:'▶',f:()=>moveHolder(holder.x+1)},
     {x:kn.x-38,y:kn.y,t:'↺',f:()=>setTilt(holder.tilt-1)},{x:kn.x+38,y:kn.y,t:'↻',f:()=>setTilt(holder.tilt+1)}]}
   if(sel&&sel.room){const m=sel,dy=m.y>420?-56:56;return [{x:m.x-28,y:m.y+dy,t:'↺',f:()=>{m.a-=D2R7;snapM(m)}},{x:m.x+28,y:m.y+dy,t:'↻',f:()=>{m.a+=D2R7;snapM(m)}}]}
   return [];
@@ -637,9 +656,13 @@ const PROLOGUE=[
 ];
 const MIDDLE=[
   {who:'owl',text:'散光鎖也開了？……可惡！那就換這招——鐵壁，升起！',fx:()=>{wallT=0.001;sfx.wall();shake=8}},
-  {who:'owl',text:'主鎖現在在牆後面。稜鏡我收回架上了，鏡子櫃就賞你打開吧。'},
+  {who:'owl',text:'還有那個稜鏡夾……就是它害我連輸兩道！給我消失！'},
+];
+const MIDDLE2=[
+  {who:'me',text:'啊！稜鏡夾被轟碎了！……沒關係，我還有鏡子！'},
+  {who:'owl',text:'主鎖現在在牆後面。鏡子櫃就賞你打開吧，反正你也繞不過去。'},
   {who:'owl',text:'對了，空中那三顆紫色的是我的眼睛。雷射碰到它們，警報就會響。呵呵呵。'},
-  {who:'me',text:'牆擋在主鎖前面……一定有辦法讓光過去！'},
+  {who:'me',text:'牆擋在主鎖前面……用鏡子一定有辦法讓光繞過去！'},
 ];
 const ENDING=[
   {who:'sys',text:'紫色的光柵一根一根熄滅，光牢消失了。主鎖的光沿著光路射進稜鏡之心，再照進夜鴞的眼睛。'},
@@ -659,7 +682,7 @@ function inTri(x,y,v,pad){const c={x:(v[0].x+v[1].x+v[2].x)/3,y:(v[0].y+v[1].y+v
   let s=0;for(let i=0;i<3;i++){const a=vv[i],b=vv[(i+1)%3];const cr=(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x);s+=cr>0?1:-1}return Math.abs(s)===3}
 function distSeg(x,y,m){const c=Math.cos(m.a),s=Math.sin(m.a);let t=(x-m.x)*c+(y-m.y)*s;t=Math.max(-OPT.ML,Math.min(OPT.ML,t));return Math.hypot(x-(m.x+c*t),y-(m.y+s*t))}
 function pickPrism(x,y){
-  const hp=inHolder(),polys=holderPolys(holder,hp);
+  const hp=inHolder(),polys=holderGone?[]:holderPolys(holder,hp);
   for(const P of polys){const p=hp[P.slot];if(inTri(x,y,P.v,10))return p}
   for(const p of prisms)if(p.where==='shelf'){const s=shelfPos(p);if(Math.abs(x-s.x)<36&&Math.abs(y-s.y)<30)return p}
   return null;
@@ -671,7 +694,7 @@ cv.addEventListener('pointerdown',e=>{
   for(const b of nudgeBtns())if(Math.hypot(x-b.x,y-b.y)<20){b.f();sfx.tick();return}
   const cap=()=>cv.setPointerCapture(e.pointerId);
   if(sel&&sel.room){const k=mKnob(sel);if(Math.hypot(x-k.x,y-k.y)<24){drag={type:'mrot',obj:sel,moved:true};cap();return}}
-  {const kn=tiltKnob();if(Math.hypot(x-kn.x,y-kn.y)<22){sel='holder';drag={type:'tilt',moved:true};cap();sfx.click();return}}
+  if(!holderGone){const kn=tiltKnob();if(Math.hypot(x-kn.x,y-kn.y)<22){sel='holder';drag={type:'tilt',moved:true};cap();sfx.click();return}}
   const p=pickPrism(x,y);
   if(p){drag={type:'prism',obj:p,sx:x,sy:y,px:x,py:y,moved:false};cap();sfx.click();return}
   if(phase>=3){
@@ -681,7 +704,7 @@ cv.addEventListener('pointerdown',e=>{
   }else if(x>MSLOT[0]-38&&x<MSLOT[1]+38&&y>SHELF.y){say('鏡子櫃鎖著……',2.5);return}
   // 夾具：滑塊或框
   const loc=(()=>{const a=-holder.tilt*D2R7,dx=x-holder.x,dy=y-AY;return {x:dx*Math.cos(a)-dy*Math.sin(a),y:dx*Math.sin(a)+dy*Math.cos(a)}})();
-  if((Math.abs(x-holder.x)<30&&Math.abs(y-RAILY)<22)||(Math.abs(loc.x)<OPT.PB/2+14&&Math.abs(loc.y)<OPT.PH+16)){drag={type:'holder',sx:x,sy:y,hx:holder.x,moved:false};cap();sfx.click();return}
+  if(!holderGone&&(Math.abs(x-holder.x)<30&&Math.abs(y-RAILY)<22)||!holderGone&&(Math.abs(loc.x)<OPT.PB/2+14&&Math.abs(loc.y)<OPT.PH+16)){drag={type:'holder',sx:x,sy:y,hx:holder.x,moved:false};cap();sfx.click();return}
   sel=null;
 });
 cv.addEventListener('pointermove',e=>{
@@ -698,7 +721,7 @@ function endDrag(e){
   if(d.type==='prism'){const p=d.obj;
     if(!d.moved){p.up=!p.up;p.fa=1;sfx.glass();if(p.where!=='shelf')sel='holder';return}
     const loc=(()=>{const a=-holder.tilt*D2R7,dx=d.px-holder.x,dy=d.py-AY;return {x:dx*Math.cos(a)-dy*Math.sin(a),y:dx*Math.sin(a)+dy*Math.cos(a)}})();
-    if(Math.abs(loc.x)<OPT.PB/2+30&&Math.abs(loc.y)<OPT.PH+40&&d.py<SHELF.y){
+    if(!holderGone&&Math.abs(loc.x)<OPT.PB/2+30&&Math.abs(loc.y)<OPT.PH+40&&d.py<SHELF.y){
       const slot=loc.y<0?'u':'l',occ=prisms.find(q=>q.where===slot&&q!==p);
       if(occ){occ.where=p.where;if(p.where==='shelf')occ.slot=p.slot}
       if(p.where==='shelf'){} p.where=slot;sel='holder';sfx.glass();
@@ -794,7 +817,7 @@ const OWL_ALARM=['警報！我看見你的光了。','又碰到我的眼睛了�
 function triggerAlarm(){alarmT=1.6;laserOff=1.6;shake=6;sfx.siren();if(alarmCount<OWL_ALARM.length)owlSay(OWL_ALARM[alarmCount],2.6);alarmCount++;if(alarmCount===1)say('哇！警報響了！',2.5)}
 function startLevel(){
   timeLeft=300;elapsed=0;wrongs=0;hitT=0;hintReady=false;panicSaid=false;charMood='idle';sel=null;drag=null;phase=1;qIdx=0;
-  plateOpen=0;wallT=0;eyesT=0;lamps=[false,false,false];lit2=[false,false,false];unlockFx=0;alarmT=0;laserOff=0;alarmCount=0;prevEye=false;
+  plateOpen=0;wallT=0;eyesT=0;hzT=0;holderGone=false;hzParts=[];lamps=[false,false,false];lit2=[false,false,false];unlockFx=0;alarmT=0;laserOff=0;alarmCount=0;prevEye=false;
   finT=-1;cageFade=0;linFree=false;eyeGold=false;
   $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
   startedAt=performance.now();state='play';setTimeout(()=>say('第一道：讓三條光都鑽進那個小孔！',5),600);
@@ -804,9 +827,9 @@ function solvedLock(k){
   if(k===0){phase=1.5;say('聚光鎖開了！',3);setTimeout(()=>owlSay('……運氣不錯。下一道你一定過不了。',3),300);
     setTimeout(()=>{phase=2;say('第二道：上中下三個感應器要一起亮！',5)},1400)}
   if(k===1){phase=2.5;say('三個感應器都亮了！',3);
-    setTimeout(()=>{state='story';playDialog(MIDDLE,()=>{
+    setTimeout(()=>{state='story';playDialog(MIDDLE,()=>zapHolder(()=>playDialog(MIDDLE2,()=>{
       prisms.forEach((p,i)=>{if(p.where!=='shelf'){p.where='shelf'}});const used=new Set();prisms.forEach(p=>{if(used.has(p.slot))p.slot=[0,1,2,3].find(i=>!used.has(i));used.add(p.slot)});
-      holder.x=OPT.HX0;holder.tilt=0;phase=3;eyesT=0.001;state='play';say('用鏡子讓光繞過鐵壁！',4)})},1500)}
+      phase=3;eyesT=0.001;state='play';say('用鏡子讓光繞過鐵壁！',4)})))},1500)}
   if(k===2){phase=4;say('主鎖亮了！',3);setTimeout(()=>owlSay('不……光牢的控制台還有最後一關！',3),300);setTimeout(showQuiz,1500)}
 }
 $('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
@@ -849,6 +872,7 @@ function loop(now){
       if(st.exit&&!st.eye&&!holding){hitT+=dt;if(hitT>.9)solvedLock(2)}else hitT=0}
   }
   if(phase>=1.5&&plateOpen<1)plateOpen=Math.min(1,plateOpen+dt*1.5);
+  if(hzT>0){hzT+=dt;for(const q of hzParts){q.vy+=900*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.r+=q.vr*dt;if(q.y>FLOOR_VIS){q.y=FLOOR_VIS;q.vy*=-.3;q.vx*=.6;q.vr*=.5}q.life-=dt*.6}}
   if(wallT>0&&wallT<1)wallT=Math.min(1,wallT+dt*.9);
   if(eyesT>0&&eyesT<1&&finT<0)eyesT=Math.min(1,eyesT+dt*1.5);
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}
