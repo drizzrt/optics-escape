@@ -260,7 +260,7 @@ const LK={XS:880,COLT:78,RS:12,RH:4.5,PLR:30,WX:770,WT:175,EXR:14,EYER:15,HEART:
 function scene7(phase,L,holder,inHolder,roomMirrors){
   const segs=[],circles=[{x:LK.HEART.x,y:LK.HEART.y,r:LK.HEART.r,kind:'heart'}];
   if(phase===1)segs.push({a:{x:L.Xh,y:OPT.AY-LK.PLR},b:{x:L.Xh,y:OPT.AY+LK.PLR},kind:'plate'});
-  if(phase===3){segs.push({a:{x:LK.WX,y:LK.WT},b:{x:LK.WX,y:OPT.FLOOR},kind:'wall'});
+  if(phase===3){segs.push({a:{x:LK.WX,y:LK.WT-3},b:{x:LK.WX,y:OPT.FLOOR},kind:'wall'},{a:{x:LK.WX,y:LK.WT-3},b:{x:LK.WX+22,y:LK.WT-3},kind:'wall'},{a:{x:LK.WX+22,y:LK.WT-3},b:{x:LK.WX+22,y:OPT.FLOOR},kind:'wall'}); // 鐵壁有厚度（畫面上寬 22），光不能穿過柱頂
     circles.push({x:LK.XS,y:OPT.AY,r:LK.EXR,kind:'exit'});L.eyes.forEach(e=>circles.push({x:e.x,y:e.y,r:LK.EYER,kind:'eye'}))}
   segs.push({a:{x:LK.XS,y:LK.COLT},b:{x:LK.XS,y:OPT.FLOOR},kind:'col'});
   return {polys:holderPolys(holder,inHolder),mirrors:roomMirrors||[],segs,circles};
