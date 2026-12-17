@@ -106,6 +106,7 @@ body.cmp .body{grid-template-columns:minmax(0,1fr) 250px;gap:10px;padding:10px 1
       <button class="btn" id="btnPause">⏸ 全班暫停</button>
       <button class="btn red" id="btnEnd">🏁 結束結算</button>
       <button class="btn" id="btnResults">📊 成績表</button>
+      <button class="btn" id="btnClear" style="color:#ffb0a5">🧹 清空紀錄</button>
     </div>
   </header>
   <div class="sub">
@@ -214,6 +215,14 @@ function setThumbSub(on) {
 /* ---------- 控制 ---------- */
 async function setC(obj) { try { await be.setControl(code, hash, obj); } catch (e) { alert('控制失敗（密碼或網路問題）：' + e.message); } }
 $('btnStart').onclick = () => setC(control.startedAt ? { status: 'running' } : { status: 'running', startedAt: NOW });
+$('btnClear').onclick = async () => {
+  const seats = Object.keys(players || {});
+  if (!await ask('清空全部紀錄？', `會刪除這個房間所有學生（${seats.length} 人）的登入與成績，並回到大廳等待開始。刪除後無法復原，需要的話請先在成績表下載 CSV。請先讓學生關掉遊戲網頁，還開著的會自動重新登入。`)) return;
+  try {
+    await Promise.all(seats.map(st => be.removePlayer(code, hash, st)));
+    await be.setControl(code, hash, { status: 'lobby', startedAt: null, endedAt: null, focus: '' });
+  } catch (e) { alert('清空失敗（密碼或網路問題）：' + e.message); }
+};
 $('btnPause').onclick = () => setC({ status: control.status === 'paused' ? 'running' : 'paused' });
 $('btnEnd').onclick = async () => { if (await ask('結束結算？', '全班的遊戲會停止並顯示個人紀錄。結束後仍可以查看與下載成績表。')) { await setC({ status: 'ended', endedAt: NOW }); openResults(); } };
 $('btnResults').onclick = openResults;
@@ -239,6 +248,7 @@ function renderControl() {
   $('btnPause').textContent = s === 'paused' ? '▶ 繼續' : '⏸ 全班暫停';
   $('btnPause').className = 'btn ' + (s === 'paused' ? 'gold' : '');
   $('btnEnd').disabled = s === 'ended' || s === 'lobby';
+  $('btnClear').disabled = s === 'running' || s === 'paused';
   if (s === 'ended') { $('btnStart').disabled = false; $('btnStart').textContent = '▶ 重新開放'; }
   $('chkThumb').checked = control.thumbs !== false;
   setThumbSub(control.thumbs !== false);
