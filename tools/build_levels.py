@@ -105,10 +105,13 @@ def main():
 
 def bump_version():
     import re, time
-    ip = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'index.html')
-    s = open(ip, encoding='utf-8').read()
-    s = re.sub(r"const LV_V = '[^']*';", "const LV_V = '%s';" % time.strftime('%Y%m%d%H%M%S'), s, count=1)
-    open(ip, 'w', encoding='utf-8').write(s)
+    v = time.strftime('%Y%m%d%H%M%S')
+    for fn in ('index.html', 'solo.html'):
+        ip = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), fn)
+        if not os.path.exists(ip): continue
+        s = open(ip, encoding='utf-8').read()
+        s = re.sub(r"const LV_V = '[^']*';", "const LV_V = '%s';" % v, s, count=1)
+        open(ip, 'w', encoding='utf-8').write(s)
 
 if __name__ == '__main__':
     main()

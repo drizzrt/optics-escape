@@ -1122,6 +1122,7 @@ function zapDraw(){
     el('seat').value=SEAT||'00';el('name').value=NAME||'學徒';
     if(!FIRST){const pd=playDialog;playDialog=function(lines,done){playDialog=pd;if(done)done()}}
     el('btnLogin').click();
+    if(SEAT==='00'&&el('who'))el('who').textContent=NAME||'學徒';   // 單機版：不顯示座號
   }
 
   /* 6) 封鎖畫面：改成線上版規則（退回上一關／第 1 關重來），8 秒後自動執行 */

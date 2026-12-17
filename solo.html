@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b1112">
+<title>光之學徒：夜鴞封鎖｜單機試玩</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+#gameArea{position:fixed;left:0;right:0;top:0;bottom:34px;z-index:1;background:var(--bg)}
+#gameArea iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:var(--bg)}
+#bar{position:fixed;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;gap:14px;padding:0 14px calc(env(safe-area-inset-bottom)*0);font-size:14px;color:#d8caa8;background:linear-gradient(#111a1b,#0b1112);border-top:1px solid rgba(201,163,90,.35);z-index:2;white-space:nowrap;overflow:hidden}
+#bar b{color:var(--gold2)}
+#bar .sp{flex:1}
+#bar .lvdots{display:inline-flex;gap:5px;margin-left:4px}#bar .lvdots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--gold);display:block}
+#bar .lvdots i.done{background:var(--gold)}#bar .lvdots i.cur{background:var(--gold2);box-shadow:0 0 6px var(--gold2)}
+#dbg{position:fixed;right:8px;bottom:40px;z-index:30;display:none;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+#dbg button{font-size:13px;padding:6px 10px;background:#152224;color:#e8d9b8;border:1.5px solid #5a4a33;border-radius:999px}
+.hero{display:flex;gap:18px;align-items:center}.hero img{height:120px;flex:none;filter:drop-shadow(0 0 12px rgba(150,100,255,.5))}
+#lobby .card,#pause .card{text-align:center}
+.wait{display:inline-flex;gap:6px;margin-top:10px}.wait i{width:10px;height:10px;border-radius:50%;background:var(--gold);animation:bob 1.2s infinite}.wait i:nth-child(2){animation-delay:.2s}.wait i:nth-child(3){animation-delay:.4s}
+@keyframes bob{50%{transform:translateY(-8px);opacity:.4}}
+#lobby{background:rgba(4,8,9,.86)}
+#pause{z-index:45;background:rgba(4,8,9,.82)}
+#pause h2{font-size:40px}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,32,33,.95);border:1.5px solid var(--gold);border-radius:12px;padding:8px 16px;z-index:60;display:none;font-weight:700}
+
+.lvpick{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:6px 0 10px;text-align:left}
+.lvpick label{display:flex;align-items:center;gap:8px;font-size:16px;margin:0;cursor:pointer}
+.lvpick input{width:20px;height:20px;margin:0;flex:none}
+#bar button{font-size:13px;padding:3px 10px;background:#152224;color:#e8d9b8;border:1.5px solid #5a4a33;border-radius:999px}
+</style>
+</head>
+<body class="app">
+<div class="bgimg" id="bgimg"></div>
+<div id="gameArea"></div>
+<div id="bar">
+  <span class="badge-demo">單機試玩</span>
+  <span id="bWho">—</span>
+  <span>第 <b id="bLv">1</b> 關<span class="lvdots" id="bDots"></span></span>
+  <span>累計用時 <b id="bTime">0:00</b></span>
+  <span class="sp"></span>
+  <button id="btnPause">⏸ 暫停</button>
+  <button id="btnQuit">↩ 回首頁</button>
+</div>
+<div id="toast"></div>
+
+<div class="overlay show solid" id="login"><div class="card">
+  <div class="hero"><img src="img/owl.webp" alt=""><div>
+    <h2>🔦 光之學徒：夜鴞封鎖</h2>
+    <p>單機試玩版：不用班級代碼，填個名字、勾想玩的關卡就能開始。</p>
+  </div></div>
+  <label>你的名字<input id="inName" maxlength="8" autocomplete="off" placeholder="例：王小明"></label>
+  <div style="font-size:15px;color:#d8caa8;margin-top:6px">要玩的關卡 <a href="#" id="pickAll" style="color:var(--gold2);margin-left:8px">全選</a></div>
+  <div class="lvpick" id="lvPick"></div>
+  <div class="err" id="loginErr"></div>
+  <button class="big" id="btnStart">開始闖關</button>
+  <p class="help">每關限時 5 分鐘；觀念題答錯扣 20 秒；時間到會被傳送回上一關。勾到第 7 關才能救出林博士。建議用平板橫放，記得開聲音。</p>
+</div></div>
+
+<div class="overlay" id="pause"><div class="card" style="text-align:center">
+  <h2>⏸ 暫停</h2>
+  <p>計時已經停止。</p>
+  <button class="big" id="btnResume">繼續</button>
+</div></div>
+
+<div class="overlay" id="ended"><div class="card wide">
+  <h2 id="endTitle">🏁 遊戲結束</h2>
+  <p id="endMsg"></p>
+  <p id="endStory" style="display:none;margin:4px 0 12px;padding:12px 14px;border-left:3px solid #c9a35a;background:rgba(201,163,90,.08);border-radius:8px;line-height:1.7;color:#e8d9b8"></p>
+  <div class="stat" id="endStat"></div>
+  <div class="tblwrap"><table class="res" id="endTbl"></table></div>
+  <div style="text-align:right"><button class="big" id="btnAgain">再玩一次</button></div>
+</div></div>
+
+<script type="module">
+import { $, fmt, LEVELS, LEVEL_NAMES } from './js/common.js';
+const LV_V = '20261217102145';   // build_levels.py 會自動更新
+const pre = JSON.parse(localStorage.getItem('optics-solo') || '{}');
+let name = '', LL = [], curLv = 0, frame = null, frameReady = false, paused = false, prog = null, attempt = null;
+const nextOf = lv => LL.find(n => n > lv) || 0, prevOf = lv => [...LL].reverse().find(n => n < lv) || 0;
+const isLast = lv => nextOf(lv) === 0;
+const show = (id, on = true) => $(id).classList.toggle('show', on);
+function toast(t, ms = 2500) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', ms); }
+const picked = new Set(pre.levels || [1,2,3,4,5,6,7]);
+for (let n = 1; n <= LEVELS; n++) $('lvPick').insertAdjacentHTML('beforeend', `<label><input type="checkbox" value="${n}" ${picked.has(n) ? 'checked' : ''}>第 ${n} 關 ${LEVEL_NAMES[n]}</label>`);
+$('inName').value = pre.name || '';
+$('pickAll').onclick = e => { e.preventDefault(); $('lvPick').querySelectorAll('input').forEach(i => i.checked = true); };
+
+const PL = n => (prog.perLevel[n] ||= { time: 0, wrongs: 0, hints: 0, retreats: 0 });
+const openAttempt = () => attempt && !attempt.closed;
+function totals() { let t = 0; for (const k in prog.perLevel) t += prog.perLevel[k].time; return t + (openAttempt() ? attempt.elapsed : 0); }
+function commit() { if (!openAttempt()) return; const p = PL(attempt.lv); p.time += attempt.elapsed; p.wrongs += attempt.wrongs; p.hints += attempt.hints; prog.wrongs += attempt.wrongs; attempt.closed = true; }
+const r1 = x => Math.round((x || 0) * 10) / 10;
+function buildDots() { $('bDots').innerHTML = ''; LL.forEach(() => $('bDots').appendChild(document.createElement('i'))); }
+function updateBar() {
+  if (!prog) return; $('bLv').textContent = prog.done ? '✔' : curLv;
+  const ci = LL.indexOf(curLv); [...$('bDots').children].forEach((d, i) => d.className = (prog.done || i < ci) ? 'done' : (i === ci ? 'cur' : ''));
+  $('bTime').textContent = fmt(totals());
+}
+setInterval(updateBar, 500);
+function toFrame(m) { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ __optics: 1, ...m }, '*'); }
+function loadLevel(lv) {
+  curLv = lv; const p = PL(lv), first = !p.seen; p.seen = true;
+  attempt = { lv, elapsed: 0, wrongs: 0, hints: 0, closed: false };
+  const h = new URLSearchParams({ lv, seat: '00', name, first: first ? 1 : 0, hold: 1, next: nextOf(lv), prev: prevOf(lv) });
+  if (!nextOf(lv)) { h.set('prevTime', r1(totals())); h.set('prevWrong', prog.wrongs); }
+  if (frame) frame.remove();
+  frame = document.createElement('iframe'); frameReady = false;
+  frame.setAttribute('allow', 'autoplay'); frame.setAttribute('scrolling', 'no'); frame.title = `第 ${lv} 關`;
+  frame.src = `levels/level${lv}.html?v=${LV_V}#${h}`;
+  $('gameArea').appendChild(frame);
+  if (nextOf(lv)) { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = `levels/level${nextOf(lv)}.html?v=${LV_V}`; document.head.appendChild(l); }
+  updateBar();
+}
+addEventListener('message', e => {
+  if (!frame || e.source !== frame.contentWindow) return;
+  const m = e.data || {}; if (!m.__optics || m.lv !== curLv) return;
+  if (m.type === 'ready') { frameReady = true; toFrame({ type: 'go' }); toFrame({ type: 'pause', on: paused }); }
+  else if (m.type === 'status') { if (openAttempt()) Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); }
+  else if (m.type === 'cleared') { if (!openAttempt()) return; Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); commit(); if (isLast(curLv)) prog.done = true; }
+  else if (m.type === 'next') { if (isLast(curLv)) showSummary(); else loadLevel(nextOf(curLv)); }
+  else if (m.type === 'retreat') {
+    if (!openAttempt()) return; Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); commit();
+    PL(curLv).retreats++; prog.retreats++; const back = prevOf(curLv);
+    toast(back ? `被夜鴞傳送回第 ${back} 關！` : '本關重來！'); loadLevel(back || curLv);
+  }
+});
+function setPause(on) { paused = on; show('pause', on); toFrame({ type: 'pause', on }); }
+$('btnPause').onclick = () => setPause(true);
+$('btnResume').onclick = () => setPause(false);
+$('btnQuit').onclick = () => { if (confirm('回首頁會放棄這一輪，確定嗎？')) location.reload(); };
+$('btnAgain').onclick = () => location.reload();
+function showSummary() {
+  const lastLv = LL[LL.length - 1], rescued = lastLv === 7, sb = $('endStory');
+  if (!rescued) {
+    $('endTitle').textContent = '🌙 本場任務完成！';
+    $('endMsg').textContent = `${name}，你闖過了第 ${lastLv} 關「${LEVEL_NAMES[lastLv]}」！`;
+    sb.textContent = `夜鴞從光塔頂探出頭來：「哼，${name}，算你有兩下子。不過林博士還在我手上，稜鏡之心也是！等你下次再來拯救博士、拿回稜鏡之心吧！」`; sb.style.display = '';
+  } else { $('endTitle').textContent = '🏅 全部破關！'; $('endMsg').textContent = `恭喜 ${name}，你救出了林博士！`; sb.style.display = 'none'; }
+  $('endStat').innerHTML = `<span>破關 <b>${LL.length}</b> / ${LL.length}</span><span>總用時 <b>${fmt(totals())}</b></span><span>答錯 <b>${prog.wrongs}</b></span><span>被退回 <b>${prog.retreats}</b></span>`;
+  let h = '<tr><th>關卡</th><th>用時</th><th>答錯</th><th>看提示</th><th>被退回</th></tr>';
+  for (const n of LL) { const p = prog.perLevel[n]; h += `<tr><td class="l">第 ${n} 關 ${LEVEL_NAMES[n]}</td><td>${p ? fmt(p.time) : '—'}</td><td>${p ? p.wrongs : '—'}</td><td>${p ? p.hints : '—'}</td><td>${p ? p.retreats : '—'}</td></tr>`; }
+  $('endTbl').innerHTML = h; show('ended');
+}
+$('btnStart').onclick = () => {
+  const n = $('inName').value.trim(); LL = [...$('lvPick').querySelectorAll('input:checked')].map(i => +i.value);
+  if (!n) { $('loginErr').textContent = '請填名字'; return; }
+  if (!LL.length) { $('loginErr').textContent = '至少勾一關'; return; }
+  name = n.slice(0, 8); localStorage.setItem('optics-solo', JSON.stringify({ name, levels: LL }));
+  prog = { wrongs: 0, retreats: 0, perLevel: {}, done: false };
+  $('bWho').textContent = name; buildDots(); show('login', false); $('bgimg').style.display = 'none';
+  loadLevel(LL[0]);
+};
+$('inName').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnStart').click(); });
+</script>
+</body>
+</html>
