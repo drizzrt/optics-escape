@@ -1,0 +1,40 @@
+# 重建第6關單檔：python3 build_level6.py（CSS 沿用 level1 template 的 <head>）
+from PIL import Image, ImageFilter
+import base64,io,json,os,colorsys
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+A='assets/';out={}
+def b64(img,fmt,q):
+    b=io.BytesIO();img.save(b,fmt,quality=q);return f'data:image/{fmt.lower()};base64,'+base64.b64encode(b.getvalue()).decode()
+bg=Image.open(A+'bg_tower.png').convert('RGB')
+out['bg']=b64(bg,'JPEG',82)
+def prep(f,erode=False):
+    i=Image.open(A+f).convert('RGBA')
+    if erode:
+        a=i.getchannel('A').filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(.8));i.putalpha(a)
+    return i.crop(i.getchannel('A').getbbox())
+def fit(i,target,by='w'):
+    return i.resize((target,round(i.height*target/i.width)) if by=='w' else (round(i.width*target/i.height),target),Image.LANCZOS)
+def spr(name,f,target,by='w',erode=False):
+    out[name]=b64(fit(prep(f,erode),target,by),'WEBP',86)
+# 夜鴞：原圖（紫眼）＋重開機後的金眼版（只改兩個眼睛圓內、偏紫/青的像素）
+owl=prep('chr_owl.png')                 # 580x721
+gold=owl.copy();px=gold.load()
+EYES=[(190,290,50),(405,282,64)]        # 在裁切後原圖上的眼睛圓心與半徑
+for (cx,cy,r) in EYES:
+    for y in range(cy-r,cy+r):
+        for x in range(cx-r,cx+r):
+            if (x-cx)**2+(y-cy)**2>r*r: continue
+            R,G,B,Al=px[x,y];h,s,v=colorsys.rgb_to_hsv(R/255,G/255,B/255)
+            if s>.18 and (h>.42 or h<.02) and v>.25:     # 紫、藍、青色的發光部分
+                L=min(1,v*1.08);nr,ng,nb=colorsys.hsv_to_rgb(.115,min(1,s*1.1+.15),L)
+                px[x,y]=(int(nr*255),int(ng*255),int(nb*255),Al)
+out['owl']=b64(fit(owl,260,'h'),'WEBP',88);out['owlGold']=b64(fit(gold,260,'h'),'WEBP',88)
+spr('lin','chr_drlin_cut.png',320,'h',erode=True);spr('linS','chr_drlin_scared_cut.png',320,'h',erode=True)
+for c in ['idle','panic','cheer']: spr(c,'chr_'+c+'.png',480,'h')
+head=open('src/level1.template.html').read().split('</head>')[0]+'</head>\n'
+head=head.replace('第1關 地下暗房','第6關 彩虹門')
+body=open('src/level6.body.html').read()
+open('level6-rainbow.html','w').write(head+body.replace('/*__ASSETS__*/','const ASSETS='+json.dumps(out)+';\n'))
+print('ok',os.path.getsize('level6-rainbow.html'))
+if __name__=='__main__' and os.environ.get('DUMP_OWL'):
+    w=Image.new('RGBA',(owl.width*2,owl.height),(40,40,40,255));w.alpha_composite(owl,(0,0));w.alpha_composite(gold,(owl.width,0));w.convert('RGB').save('../work/owl_gold_check.png')

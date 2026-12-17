@@ -1,0 +1,1 @@
+meB 28 {'total_tokens': 2600, 'total_input_tokens': 333, 'input_tokens_by_modality': [{'modality': 'text', 'tokens': 333}], 'total_cached_tokens': 0, 'total_output_tokens': 2267, 'output_tokens_by_modality': [{'modality': 'audio', 'tokens': 2267}], 'total_tool_use_tokens': 0, 'total_thought_tokens': 0, 'initial_input_tokens': 333}

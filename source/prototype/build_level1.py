@@ -1,0 +1,22 @@
+# 重建第1關單檔：python3 build_level1.py
+from PIL import Image, ImageFilter
+import base64,io,json,os
+A='assets/';out={}
+def b64(img,fmt,q):
+    b=io.BytesIO();img.save(b,fmt,quality=q);return f'data:image/{fmt.lower()};base64,'+base64.b64encode(b.getvalue()).decode()
+bg=Image.open(A+'bg_darkroom_nocannon.png').convert('RGB')
+out['bg']=b64(bg,'JPEG',82)
+out['door']=b64(bg.crop((1118,112,1352,648)),'JPEG',85)
+def spr(name,f,target,by='w',erode=False):
+    i=Image.open(A+f).convert('RGBA')
+    if erode:
+        a=i.getchannel('A').filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(.8));i.putalpha(a)
+    i=i.crop(i.getchannel('A').getbbox())
+    i=i.resize((target,round(i.height*target/i.width)) if by=='w' else (round(i.width*target/i.height),target),Image.LANCZOS)
+    out[name]=b64(i,'WEBP',86)
+spr('card','spr_card.png',150);spr('owl','chr_owl.png',220,'h');spr('lin','chr_drlin_cut.png',320,'h',erode=True);spr('linS','chr_drlin_scared_cut.png',320,'h',erode=True)
+for c in ['idle','panic','cheer']: spr(c,'chr_'+c+'.png',480,'h')
+spr('cannon','spr_cannon.png',380)
+s=open('src/level1.template.html').read()
+open('level1-darkroom.html','w').write(s.replace('/*__ASSETS__*/','const ASSETS='+json.dumps(out)+';\n'))
+print('ok',os.path.getsize('level1-darkroom.html'))
