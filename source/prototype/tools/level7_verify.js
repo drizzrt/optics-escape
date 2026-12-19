@@ -1,54 +1,66 @@
 // 第7關「稜鏡工坊」可解性驗證：node prototype/tools/level7_verify.js  → 印出結果並寫 prototype/level7-solvability.txt
 // 用的是遊戲裡同一份光學核心與隨機佈局（src/level7.physics.js）。
-// 雙稜鏡夾的狀態空間是離散的（遊戲裡 x 取整數像素、傾角取整數度），所以聚光鎖、散光鎖是「窮舉」驗證，不是抽樣：
-//   x = HX0..HX1（113 種）× 傾角 -15..15°（31 種）× 上格 5 種 × 下格 5 種（空／普通玻璃尖朝上／尖朝下／重火石尖朝上／尖朝下）。
+// 縮光鎖（2026-12-19 起取代聚光鎖＋散光鎖）：稜鏡夾四格（前排上/下、後排上/下），夾子只能左右滑動（整數像素 HX0..HX1）。
+// 窮舉：每格 5 種（空／甲尖朝上／甲尖朝下／乙尖朝上／乙尖朝下，甲乙各最多 2 片）× 夾子每個 x 位置。
 const path=require('path'),fs=require('fs');
-const C=require(path.join(__dirname,'../src/level7.physics.js'));const {OPT,LK}=C;
-function rng(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+const C=require(path.join(__dirname,'../src/level7.physics.js'));const {OPT,LK,SLOTS7}=C;
+function rng(seed){let s=Math.imul(seed,2654435761)>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
 const OPTS=[null,{mat:'c',up:true},{mat:'c',up:false},{mat:'f',up:true},{mat:'f',up:false}];
-const lab=p=>p?(p.mat==='c'?'普通':'重火石')+(p.up?'↑':'↓'):'空';
-const comboName=(ui,li)=>`上格${lab(OPTS[ui])}／下格${lab(OPTS[li])}`;
-// 窮舉快取：每個夾子狀態下三條光的折線（還沒放任何鎖）
-const cache=[];
-for(let ui=0;ui<5;ui++)for(let li=0;li<5;li++)for(let x=OPT.HX0;x<=OPT.HX1;x++)for(let t=-OPT.TILT;t<=OPT.TILT;t++){
-  const rs=C.traceBeams7({polys:C.holderPolys({x,tilt:t},{u:OPTS[ui],l:OPTS[li]}),mirrors:[],segs:[],circles:[]});
-  cache.push({ui,li,x,t,pl:rs.map(r=>r.pts)});
-}
-// 光線第一次越過 x=X 時的 y（越過鎖的位置之前不會碰到別的東西；所以「越過時在容許範圍內」是能解開的必要條件）
-function cross(pts,X){for(let i=0;i<pts.length-1;i++){const [x1,y1]=pts[i],[x2,y2]=pts[i+1];if(x1<X&&x2>=X)return y1+(y2-y1)*(X-x1)/(x2-x1)}return null}
-const kind=(ui,li)=>{const u=OPTS[ui],l=OPTS[li];if(!u||!l)return '少放一個';if(u.mat!==l.mat)return '混搭（1.50 配 1.70）';
-  const m=u.mat==='c'?'普通玻璃一對':'重火石一對';if(u.up&&!l.up)return m+'・底對底';if(!u.up&&l.up)return m+'・尖對尖';return m+'・同向疊放'};
+const NAME={c:'甲',f:'乙'};
+// 所有合法擺法
+const PL=[];
+for(const a of OPTS)for(const b of OPTS)for(const c of OPTS)for(const d of OPTS){
+  const P={fu:a,fl:b,bu:c,bl:d},arr=[a,b,c,d].filter(Boolean);
+  if(arr.filter(p=>p.mat==='c').length>2||arr.filter(p=>p.mat==='f').length>2)continue;PL.push(P)}
+// 一邊的分類：inward＝前排底朝光軸、後排同玻璃尖朝光軸
+function sideKind(P,s){const F=P['f'+s],B=P['b'+s];if(!F||!B)return 'missing';if(F.mat!==B.mat)return 'mixed';
+  const fIn=s==='u'?F.up:!F.up,bOut=s==='u'?!B.up:B.up;return (fIn&&bOut)?'in:'+F.mat:'dir'}
+function category(P,L){const u=sideKind(P,'u'),l=sideKind(P,'l');
+  if(u==='missing'||l==='missing')return '少放（有一邊不到兩片）';
+  if(u==='mixed'||l==='mixed')return '混用玻璃（同一邊前後不同玻璃）';
+  if(u==='dir'||l==='dir')return '方向不對（同一邊同玻璃，但不是前聚後散）';
+  const want=L.fTop?['in:f','in:c']:['in:c','in:f'];if(u===want[0]&&l===want[1])return '正解';return '甲乙放反邊（結構對，玻璃上下對調）'}
+// 快取：每個 (D, 擺法, x) 的三條光終點
+const cache={};
+function rays(D,pi,x){const k=D+'|'+pi+'|'+x;let v=cache[k];if(!v){const rs=C.traceBeams7(C.scene7(1,null,{x,d:D},PL[pi],[]));v=cache[k]=rs.map(r=>({end:r.end,y:r.hit.y,a:C.endAngle7(r)}))}return v}
 const N=200,lines=[];const log=s=>{console.log(s);lines.push(s)};
-const L1={},L2={},M1={},M2={};let l3ok=0,l3min=1e9,genFail=0,oneMirror=0,oneMirrorChecked=0;
+const stat={};let genFail=0,solAll=0,solAtLayoutX=0,solMaxDy=0,solMaxA=0,l3ok=0,l3min=1e9,oneMirror=0,oneMirrorChecked=0,fTopN=0;const Dn={};
 for(let i=0;i<N;i++){
   const L=C.genLayout7(rng(1000+i));if(!L.sol){genFail++;continue}
-  // 聚光鎖
-  const ok1=new Set(),best1={};
-  for(const c of cache){const ys=c.pl.map(p=>cross(p,L.Xh));const k=kind(c.ui,c.li);
-    const dev=ys.some(y=>y===null)?99:Math.max(...ys.map(y=>Math.abs(y-OPT.AY)));best1[k]=Math.min(best1[k]??99,dev);
-    if(dev<=LK.RH&&!ok1.has(k)){ // 用完整場景再確認一次
-      const rs=C.traceBeams7(C.scene7(1,L,{x:c.x,tilt:c.t},{u:OPTS[c.ui],l:OPTS[c.li]},[]));if(C.lock1Ok(rs,L))ok1.add(k)}}
-  for(const k in best1){L1[k]=(L1[k]||0)+(ok1.has(k)?1:0);M1[k]=Math.min(M1[k]??99,best1[k])}
-  // 散光鎖
-  const ok2=new Set(),best2={},S=C.sensors7(L);
-  for(const c of cache){const ys=c.pl.map(p=>cross(p,LK.XS)).filter(y=>y!==null);const k=kind(c.ui,c.li);
-    const dev=ys.length?Math.max(...S.map(sy=>Math.min(...ys.map(y=>Math.abs(y-sy))))):99;best2[k]=Math.min(best2[k]??99,dev);
-    if(dev<=LK.RS&&!ok2.has(k)){const rs=C.traceBeams7(C.scene7(2,L,{x:c.x,tilt:c.t},{u:OPTS[c.ui],l:OPTS[c.li]},[]));if(C.lock2Lit(rs,L).every(Boolean))ok2.add(k)}}
-  for(const k in best2){L2[k]=(L2[k]||0)+(ok2.has(k)?1:0);M2[k]=Math.min(M2[k]??99,best2[k])}
+  if(L.fTop)fTopN++;Dn[L.D]=(Dn[L.D]||0)+1;const S=C.sensors7(L);
+  // 正解在佈局給的夾子位置（完整場景＋遊戲的判定函式）
+  if(C.lock1Ok(C.traceBeams7(C.scene7(1,L,{x:L.holderX,d:L.D},C.solution7(L),[])),L))solAtLayoutX++;
+  for(let pi=0;pi<PL.length;pi++){
+    const cat=category(PL[pi],L);const st=stat[cat]=stat[cat]||{n:0,lit:0,layoutsLit:0,best:99};
+    let anyLit=false,allX=true;
+    for(let x=OPT.HX0;x<=OPT.HX1;x++){
+      const R=rays(L.D,pi,x);
+      // 每個感應器的「最小誤差」：位置差/容許 與 角度差/容許 取大者（≤1 才亮）
+      const err=Math.max(...S.map(sy=>Math.min(...R.map(r=>r.end==='col'?Math.max(Math.abs(r.y-sy)/LK.RS,Math.abs(r.a)/LK.ANG):99))));
+      st.best=Math.min(st.best,err);
+      if(err<=1){
+        // 用遊戲的判定函式在完整場景再確認一次
+        const ok=C.lock1Ok(C.traceBeams7(C.scene7(1,L,{x,d:L.D},PL[pi],[])),L);if(ok){anyLit=true;st.lit++}else allX=false}
+      else allX=false;
+      if(cat==='正解')for(const sy of S){const r=R.reduce((b,r)=>Math.abs(r.y-sy)<Math.abs(b.y-sy)?r:b);solMaxDy=Math.max(solMaxDy,Math.abs(r.y-sy));solMaxA=Math.max(solMaxA,Math.abs(r.a))}
+    }
+    st.n++;if(anyLit)st.layoutsLit++;if(cat==='正解'&&allX)solAll++;
+  }
   // 繞路鎖：佈局產生器挑的那組兩面鏡解，用完整場景重追一次
-  const rs=C.traceBeams7(C.scene7(3,L,{x:OPT.HX0,tilt:0},{u:null,l:null},L.sol));const st=C.lock3State(rs);
-  if(st.exit&&!st.eye)l3ok++;l3min=Math.min(l3min,L.nSol);
-  // 只用一面鏡子：前 10 個佈局抽樣（位置每 6 像素、角度每 2°），應該都到不了牆後的主鎖
-  if(i<10){for(let x=280;x<=LK.WX-12;x+=6)for(let y=64;y<=500;y+=6)for(let a=0;a<360;a+=2){
-      const r2=C.traceBeams7(C.scene7(3,L,{x:OPT.HX0,tilt:0},{u:null,l:null},[{x,y,a:a*Math.PI/180}]));oneMirrorChecked++;if(C.lock3State(r2).exit)oneMirror++}}
+  const rs=C.traceBeams7(C.scene7(3,L,{x:OPT.HX0,d:L.D},C.EMPTY7,L.sol));const st3=C.lock3State(rs);
+  if(st3.exit&&!st3.eye)l3ok++;l3min=Math.min(l3min,L.nSol);
+  if(i<3){for(let x=280;x<=LK.WX-12;x+=6)for(let y=64;y<=500;y+=6)for(let a=0;a<360;a+=2){
+      const r2=C.traceBeams7(C.scene7(3,L,{x:OPT.HX0,d:L.D},C.EMPTY7,[{x,y,a:a*Math.PI/180}]));oneMirrorChecked++;if(C.lock3State(r2).exit)oneMirror++}}
 }
 log(`第7關 稜鏡工坊　可解性驗證（${N} 個隨機佈局，種子 1000..${999+N}）`);
-log(`參數：頂角 ${OPT.PA}°、稜鏡高 ${OPT.PH}、n=${OPT.N.c}/${OPT.N.f}、三條光間距 ${OPT.BS}、光具座 x=${OPT.HX0}..${OPT.HX1}、傾角 ±${OPT.TILT}°、小孔半徑 ${LK.RH}、感應器半徑 ${LK.RS}`);
-log(`佈局產生失敗：${genFail}`);
-log('\n【聚光鎖】三條光都要穿過小孔（窮舉所有夾子狀態）');
-for(const k of Object.keys(L1).sort())log(`  ${k}：可解 ${L1[k]}/${N}　最接近時的最大偏差 ${M1[k].toFixed(2)}（容許 ${LK.RH}）`);
-log('\n【散光鎖】上中下三個感應器同時亮（窮舉所有夾子狀態）');
-for(const k of Object.keys(L2).sort())log(`  ${k}：可解 ${L2[k]}/${N}　最接近時離感應器中心 ${M2[k].toFixed(2)}（容許 ${LK.RS}）`);
+log(`參數：頂角 ${OPT.PA}°、稜鏡高 ${OPT.PH}、甲 n=${OPT.N.c}（光速 20 萬 km/s）/ 乙 n=${OPT.N.f}（光速約 17.6 萬 km/s）、三條光間距 ${OPT.BS}、`);
+log(`　　　前後排中心距 D=${OPT.D0}..${OPT.D1}（本次分布 ${JSON.stringify(Dn)}）、夾子 x=${OPT.HX0}..${OPT.HX1}（不能傾斜）、感應器容許 ±${LK.RS} px 且光要幾乎水平（±${LK.ANG}°）`);
+log(`佈局產生失敗：${genFail}；乙玻璃那一邊在上方的佈局 ${fTopN}/${N}`);
+log('\n【縮光鎖】三個感應器同時亮（窮舉 '+PL.length+' 種擺法 × '+(OPT.HX1-OPT.HX0+1)+' 個夾子位置）');
+log(`  正解在佈局給的夾子位置：全亮 ${solAtLayoutX}/${N}`);
+log(`  正解在夾子每一個位置都全亮的佈局：${solAll}/${N}（最大落點誤差 ${solMaxDy.toFixed(3)} px、最大角度 ${solMaxA.toFixed(4)}°）`);
+for(const k of ['正解','甲乙放反邊（結構對，玻璃上下對調）','混用玻璃（同一邊前後不同玻璃）','方向不對（同一邊同玻璃，但不是前聚後散）','少放（有一邊不到兩片）']){const st=stat[k];if(!st)continue;
+  log(`  ${k}：擺法×佈局 ${st.n} 組，有任何位置全亮的 ${st.layoutsLit} 組；最接近時的誤差倍數 ${st.best.toFixed(2)}（≤1 才算亮）`)}
 log('\n【繞路鎖】');
 log(`  兩面鏡子：產生器給的解重追後成功 ${l3ok}/${N}；每個佈局在搜尋網格裡至少有 ${l3min} 組解（避開三顆夜鴞之眼）`);
 log(`  只用一面鏡子：抽樣 ${oneMirrorChecked} 種擺法，碰到主鎖 ${oneMirror} 次（主鎖比牆頂低，一次反射的直線越不過牆）`);

@@ -31,7 +31,7 @@
 <div class="overlay" id="hintBox"><div class="card">
   <h2>📜 光之筆記・第 4 頁</h2>
   <canvas id="hintCv" width="580" height="220"></canvas>
-  <p>沙漠或夏天柏油路上看到的「水」，其實是天空的光。貼近地面的空氣很熱、密度小；上方空氣較冷、密度大。光經過時，會往<b>較冷、密度較大</b>的那一側偏折。</p>
+  <p>沙漠或夏天柏油路上看到的「水」，其實是天空的光。貼近地面的空氣很熱，光在裡面<b>跑得比較快</b>；上方空氣較冷，光<b>跑得比較慢</b>。光經過時，會往<b>跑得慢（較冷）</b>的那一側彎。</p>
   <p class="help">— 林曜光</p>
   <button class="big" id="btnHintClose">收起筆記</button>
 </div></div>
@@ -40,7 +40,7 @@
   <h2>🔓 最後一道鎖</h2>
   <p id="qtext"></p>
   <div id="opts"></div>
-  <div class="qhint" id="qhint">📜 光總是往比較冷、密度比較大的空氣那一側彎。</div>
+  <div class="qhint" id="qhint">📜 熱空氣中光跑得比較快、冷空氣中比較慢，光總是往跑得慢（比較冷）的那一側彎。</div>
 </div></div>
 
 <div class="overlay" id="lock"><div class="card">
@@ -299,7 +299,7 @@ function drawDensity(){
     ctx.fillStyle=d<0?`rgba(255,90,40,${Math.min(.4,-d*1.1)})`:`rgba(60,140,255,${Math.min(.4,d*.55)})`;ctx.fillRect(x,y,st,st);
   }
   ctx.font='bold 14px sans-serif';ctx.fillStyle='rgba(10,18,19,.8)';roundRect(330,62,364,26,13);ctx.fill();
-  ctx.fillStyle='#f1e6cf';ctx.fillText('紅＝熱空氣（密度小）　藍＝冷空氣（密度大）',346,80);
+  ctx.fillStyle='#f1e6cf';ctx.fillText('紅＝熱空氣（光跑得快）　藍＝冷空氣（光跑得慢）',346,80);
 }
 function drawMood(t){
   const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
@@ -359,7 +359,7 @@ const PROLOGUE=[
   {who:'me',text:'讓光轉彎……軌道上有火焰槍和液態氮槍。把空氣變熱、變冷，說不定光就會彎過這面牆！'},
 ];
 const ENDING=[
-  {who:'lin',text:'光之筆記・第 4 頁：「熱空氣密度小，冷空氣密度大，光會往密度大（冷）的一邊彎。海市蜃樓就是這樣來的。」'},
+  {who:'lin',text:'光之筆記・第 4 頁：「光在熱空氣裡跑得比較快，在冷空氣裡跑得比較慢，所以光會往慢（冷）的一邊彎。海市蜃樓就是這樣來的。」'},
   {who:'owl',text:'哼，算你會變魔術。下一層是光具座放映室，那裡的影像可沒那麼容易看清楚。'},
   {who:'me',text:'光具座……要用透鏡把影像投出來嗎？走吧，林博士還在上面等著！'},
 ];
@@ -393,15 +393,15 @@ function drawHintArt(){
   c.strokeStyle='#e0261f';c.lineWidth=3;c.beginPath();c.moveTo(560,40);c.quadraticCurveTo(300,250,78,128);c.stroke();
   c.setLineDash([6,6]);c.strokeStyle='rgba(224,38,31,.6)';c.beginPath();c.moveTo(78,128);c.lineTo(420,178);c.stroke();c.setLineDash([]);
   c.fillStyle='#fff';c.font='bold 15px sans-serif';
-  c.fillText('較冷、密度大',430,40);c.fillText('熱空氣、密度小',380,155);c.fillStyle='#1b2a44';c.fillText('看到的「水」其實是天空',300,205);
+  c.fillText('較冷：光跑得慢',430,40);c.fillText('熱空氣：光跑得快',380,155);c.fillStyle='#1b2a44';c.fillText('看到的「水」其實是天空',300,205);
 }
 
 /* ========== 觀念題 ========== */
 const Q={text:'火焰槍把下方空氣加熱後，雷射光往<b>上</b>彎。這是為什麼？',opts:[
   ['熱空氣把光往上吹走了',false],
-  ['熱空氣密度小、冷空氣密度大，光會往密度大（較冷）的那一側偏折',true],
+  ['熱空氣中光跑得比較快、冷空氣中比較慢，光會往跑得慢（較冷）的那一側偏折',true],
   ['光遇到熱會變輕，所以往上飄',false],
-  ['熱空氣密度大，光會往密度大的那一側偏折',false]]};
+  ['熱空氣中光跑得比較慢，光會往熱的那一側偏折',false]]};
 let qWrong=0;
 function showQuiz(){
   state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').innerHTML=Q.text;const box=$('opts');box.innerHTML='';
