@@ -658,8 +658,8 @@ function lensHit(x,y){ // 回傳點到的那片透鏡（離得最近的）
 }
 cv.addEventListener('pointerdown',e=>{
   au();const [x,y]=pos(e);
-  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
-  if(state!=='play')return;
+  const onPoster=hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25;
+  if(state!=='play'){if(onPoster)openHint();return}
   const hl=lensHit(x,y);
   if(hl){
     if(hl.mode==='mounted'){hl.x=LX;hl.y=AXY;sfx.clank()}          // 從氣窗取下：長桿勾住吊環拉出來
@@ -668,7 +668,7 @@ cv.addEventListener('pointerdown',e=>{
   }
   else if(crateOpen===0&&crateT<0&&inCrate(x,y)){openCrate();return}  // 點木箱：打開
   else if(phase==='A'&&Math.abs(x-SX)<30&&y>RAILY-14&&y<AXY+SCR_H/2+32){drag='scr';grabDX=SX-x}
-  else return;
+  else{if(onPoster)openHint();return} // 筆記放最後：透鏡疊在筆記上時先抓透鏡
   cv.setPointerCapture(e.pointerId);sfx.click();
 });
 cv.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=pos(e);

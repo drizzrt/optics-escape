@@ -385,10 +385,11 @@ let drag=null,dragOff=0,dragAim=false,aimY0=0,aim0=0;
 function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
 cv.addEventListener('pointerdown',e=>{
   au();const [x,y]=pos(e);
-  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
-  if(state!=='play'||stageB)return;
+  const onPoster=hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25;
+  if(state!=='play'||stageB){if(onPoster)openHint();return}
   if(x>30&&x<300&&y>220&&y<400){dragAim=true;aimY0=y;aim0=aim;cv.setPointerCapture(e.pointerId);sfx.click();return}
-  for(const c of cards){const top=c.hy-CARD_H*HOLE_FY;if(Math.abs(x-c.x)<CARD_W/2+22&&y>top-26&&y<top+CARD_H+26){drag=c;dragOff=c.hy-y;cv.setPointerCapture(e.pointerId);sfx.click();break}}
+  for(const c of cards){const top=c.hy-CARD_H*HOLE_FY;if(Math.abs(x-c.x)<CARD_W/2+22&&y>top-26&&y<top+CARD_H+26){drag=c;dragOff=c.hy-y;cv.setPointerCapture(e.pointerId);sfx.click();return}}
+  if(onPoster)openHint(); // 筆記放最後：卡片疊在筆記上時先抓卡片
 });
 cv.addEventListener('pointermove',e=>{const [,y]=pos(e);
   if(dragAim){aim=Math.max(AIM0-AIM_RANGE,Math.min(AIM0+AIM_RANGE,aim0+(y-aimY0)*0.0022));return}
