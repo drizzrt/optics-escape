@@ -718,8 +718,8 @@ function pickPrism(x,y){
 }
 cv.addEventListener('pointerdown',e=>{
   au();const [x,y]=pos(e);
-  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
-  if(state!=='play')return;
+  const onPoster=hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25;
+  if(state!=='play'){if(onPoster)openHint();return}
   for(const b of nudgeBtns())if(Math.hypot(x-b.x,y-b.y)<20){b.f();sfx.tick();return}
   const cap=()=>cv.setPointerCapture(e.pointerId);
   if(sel&&sel.room){const k=mKnob(sel);if(Math.hypot(x-k.x,y-k.y)<24){drag={type:'mrot',obj:sel,moved:true};cap();return}}
@@ -733,6 +733,7 @@ cv.addEventListener('pointerdown',e=>{
   // 夾具：滑塊或框
   const lx=x-holder.x,ly=y-AY;
   if(!holderGone&&((Math.abs(lx)<30&&Math.abs(y-RAILY)<22)||(Math.abs(lx)<holder.d/2+OPT.PB/2+14&&Math.abs(ly)<OPT.PH+16))){drag={type:'holder',sx:x,sy:y,hx:holder.x,moved:false};cap();sfx.click();return}
+  if(onPoster){openHint();return} // 筆記放最後判斷：鏡子／稜鏡疊在筆記上時，先抓得到器材
   sel=null;
 });
 cv.addEventListener('pointermove',e=>{
