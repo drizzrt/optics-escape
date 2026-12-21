@@ -993,6 +993,7 @@ function zapDraw(){
     if(!FIRST){const pd=playDialog;playDialog=function(lines,done){playDialog=pd;if(done)done()}}
     el('btnLogin').click();
     if(SEAT==='00'&&el('who'))el('who').textContent=NAME||'學徒';   // 單機版：不顯示座號
+    requestAnimationFrame(()=>requestAnimationFrame(()=>post({type:'shown'})));   // 版面排好、開場已畫出 → 外層拉開換關黑幕
   }
 
   /* 6) 封鎖畫面：改成線上版規則（退回上一關／第 1 關重來），8 秒後自動執行 */

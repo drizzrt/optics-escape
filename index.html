@@ -25,11 +25,13 @@
 #pause{z-index:45;background:rgba(4,8,9,.82)}
 #pause h2{font-size:40px}
 #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,32,33,.95);border:1.5px solid var(--gold);border-radius:12px;padding:8px 16px;z-index:60;display:none;font-weight:700}
+#curtain{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:center;color:var(--gold2);font-size:30px;font-weight:700;letter-spacing:.2em;opacity:0;pointer-events:none;transition:opacity .35s}
+#curtain.on{opacity:1;pointer-events:auto;transition:none}
 </style>
 </head>
 <body class="app">
 <div class="bgimg" id="bgimg"></div>
-<div id="gameArea"></div>
+<div id="gameArea"><div id="curtain"></div></div>
 <div id="bar">
   <span id="bDemo"></span>
   <span>房間 <b id="bCode">—</b></span>
@@ -104,7 +106,7 @@ let dirty = true, lastWrite = 0, lastThumb = '', endShown = false, finalOpen = f
 
 if (DEMO) { $('bDemo').innerHTML = '<span class="badge-demo">離線示範模式</span>'; $('loginHelp').textContent = '離線示範模式：資料只存在這台電腦，請在另一個分頁開 teacher.html?demo=1 當教師端。'; }
 if (DEBUG) { $('dbg').style.display = 'flex'; $('dbg').querySelectorAll('button').forEach(b => b.onclick = () => toFrame({ type: 'debug', cmd: b.dataset.cmd })); }
-const LV_V = '20261220094825';   // 關卡版本號：build_levels.py 每次重建時自動更新，避免 iPad 讀到快取的舊關卡
+const LV_V = '20261221015057';   // 關卡版本號：build_levels.py 每次重建時自動更新，避免 iPad 讀到快取的舊關卡
 const pre = JSON.parse(localStorage.getItem('optics-student') || '{}');
 $('inCode').value = QS.get('code') || pre.code || ''; $('inSeat').value = pre.seat || ''; $('inName').value = pre.name || '';
 let LL = levelList(null);                     // 本場關卡（老師勾選）
@@ -183,7 +185,9 @@ function updateBar() {
 
 /* ---------- 關卡 iframe ---------- */
 function toFrame(m) { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ __optics: 1, ...m }, '*'); }
+function curtain(on, txt) { const c = $('curtain'); if (!c) return; clearTimeout(curtain.t); if (on) { c.textContent = txt || ''; c.classList.add('on'); curtain.t = setTimeout(() => c.classList.remove('on'), 8000); } else c.classList.remove('on'); }
 function loadLevel(lv) {
+  curtain(true, `第 ${lv} 關`);
   curLv = lv; prog.level = lv;
   const p = PL(lv), first = !p.seen; p.seen = true;
   attempt = { lv, elapsed: 0, wrongs: 0, hints: 0, closed: false };
@@ -203,7 +207,8 @@ function loadLevel(lv) {
 addEventListener('message', e => {
   if (!frame || e.source !== frame.contentWindow) return;
   const m = e.data || {}; if (!m.__optics || m.lv !== curLv) return;
-  if (m.type === 'ready') { frameReady = true; syncFrame(); }
+  if (m.type === 'shown') curtain(false);
+  else if (m.type === 'ready') { frameReady = true; syncFrame(); }
   else if (m.type === 'status') {
     live = { state: m.state, timeLeft: m.timeLeft, label: m.label };
     if (openAttempt()) { if (m.elapsed !== attempt.elapsed || m.wrongs !== attempt.wrongs || m.hints !== attempt.hints) dirty = true; attempt.elapsed = m.elapsed; attempt.wrongs = m.wrongs; attempt.hints = m.hints; }
@@ -241,6 +246,7 @@ function syncFrame() {          // 依老師的控制狀態決定關卡要不要
   if (!frameReady) return;
   const st = control.status;
   if (st === 'running' || st === 'paused' || prog.finishedAt) toFrame({ type: 'go' });
+  else curtain(false);          // 還在大廳：有大廳遮罩，不用黑幕
   toFrame({ type: 'pause', on: st === 'paused' || st === 'ended' });
 }
 

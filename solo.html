@@ -30,11 +30,13 @@
 .lvpick label{display:flex;align-items:center;gap:8px;font-size:16px;margin:0;cursor:pointer}
 .lvpick input{width:20px;height:20px;margin:0;flex:none}
 #bar button{font-size:13px;padding:3px 10px;background:#152224;color:#e8d9b8;border:1.5px solid #5a4a33;border-radius:999px}
+#curtain{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:center;color:var(--gold2);font-size:30px;font-weight:700;letter-spacing:.2em;opacity:0;pointer-events:none;transition:opacity .35s}
+#curtain.on{opacity:1;pointer-events:auto;transition:none}
 </style>
 </head>
 <body class="app">
 <div class="bgimg" id="bgimg"></div>
-<div id="gameArea"></div>
+<div id="gameArea"><div id="curtain"></div></div>
 <div id="bar">
   <span class="badge-demo">單機試玩</span>
   <span id="bWho">—</span>
@@ -76,7 +78,7 @@
 
 <script type="module">
 import { $, fmt, LEVELS, LEVEL_NAMES } from './js/common.js';
-const LV_V = '20261220094825';   // build_levels.py 會自動更新
+const LV_V = '20261221015057';   // build_levels.py 會自動更新
 const pre = JSON.parse(localStorage.getItem('optics-solo') || '{}');
 let name = '', LL = [], curLv = 0, frame = null, frameReady = false, paused = false, prog = null, attempt = null;
 const nextOf = lv => LL.find(n => n > lv) || 0, prevOf = lv => [...LL].reverse().find(n => n < lv) || 0;
@@ -101,7 +103,9 @@ function updateBar() {
 }
 setInterval(updateBar, 500);
 function toFrame(m) { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ __optics: 1, ...m }, '*'); }
+function curtain(on, txt) { const c = $('curtain'); if (!c) return; clearTimeout(curtain.t); if (on) { c.textContent = txt || ''; c.classList.add('on'); curtain.t = setTimeout(() => c.classList.remove('on'), 8000); } else c.classList.remove('on'); }
 function loadLevel(lv) {
+  curtain(true, `第 ${lv} 關`);
   curLv = lv; const p = PL(lv), first = !p.seen; p.seen = true;
   attempt = { lv, elapsed: 0, wrongs: 0, hints: 0, closed: false };
   const h = new URLSearchParams({ lv, seat: '00', name, first: first ? 1 : 0, hold: 1, next: nextOf(lv), prev: prevOf(lv) });
@@ -117,7 +121,8 @@ function loadLevel(lv) {
 addEventListener('message', e => {
   if (!frame || e.source !== frame.contentWindow) return;
   const m = e.data || {}; if (!m.__optics || m.lv !== curLv) return;
-  if (m.type === 'ready') { frameReady = true; toFrame({ type: 'go' }); toFrame({ type: 'pause', on: paused }); }
+  if (m.type === 'shown') curtain(false);
+  else if (m.type === 'ready') { frameReady = true; toFrame({ type: 'go' }); toFrame({ type: 'pause', on: paused }); }
   else if (m.type === 'status') { if (openAttempt()) Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); }
   else if (m.type === 'cleared') { if (!openAttempt()) return; Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); commit(); if (isLast(curLv)) prog.done = true; }
   else if (m.type === 'next') { if (isLast(curLv)) showSummary(); else loadLevel(nextOf(curLv)); }
