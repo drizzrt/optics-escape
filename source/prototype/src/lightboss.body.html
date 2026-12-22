@@ -222,13 +222,16 @@ function p2State(){   // 光點大小與熱度
 }
 
 /* ========== 第三階段：色光（紅綠藍合成白光） ==========
-   四座色光燈（插入色片才會亮）；色片：紅、綠、藍、黃。照到第 3 片透鏡的色光相加（加法混色），三色相等＝白光。
-   隨機：燈的位置、一顆紫晶擋住其中一座燈到透鏡的直線。保證另外三座都看得到透鏡（紅綠藍一定湊得出白光）。 */
-const CHIPS=[{k:'R',name:'紅',c:[1,0,0],col:'#ff4a3a'},{k:'G',name:'綠',c:[0,1,0],col:'#3dff6a'},{k:'B',name:'藍',c:[0,0,1],col:'#3a7bff'},{k:'Y',name:'黃',c:[1,1,0],col:'#ffe03a'}];
+   四座色光燈（插入色片才會亮），每座燈有強度 1～3（燈下的 －／＋）；色片：紅、綠、藍、黃（黃只是干擾項）。
+   照到第 3 片透鏡的色光依強度相加（加法混色）；只有「紅、綠、藍都到齊，而且強度 1：1：1（任何相同等級）」＝白光。
+   隨機：燈的位置、一顆紫晶擋住其中一座燈到透鏡的直線、各燈的起始強度（看得到透鏡的三座一定不全相等）。
+   保證另外三座都看得到透鏡，強度可調 1～3 → 紅綠藍一定湊得出 1：1：1。 */
+const CHIPS=[{k:'R',name:'紅',c:[1,0,0],col:'#ff4a3a'},{k:'G',name:'綠',c:[0,1,0],col:'#3dff6a'},{k:'B',name:'藍',c:[0,0,1],col:'#3a7bff'},{k:'Y',name:'黃',c:[1,.8,0],col:'#ffe03a'}];
+const LV_MAX=3,CTL_Y=555;   // 強度控制：燈座下方一排 －▮▮▮＋
 let P3=null,stands=[],chips=[],whiteT=0;
 function genP3(){
   for(let tries=0;tries<300;tries++){
-    const xs=[372,462,552,642].map(x=>x+rnd(-12,12)),T=LENS[2];
+    const base=[392,478,564,650],xs=base.map(x=>x+rnd(-8,8)),T=LENS[2];   // 強度控制固定在 base 位置，彼此不重疊
     const st=xs.map(x=>({x,y:488}));
     const clear=s=>{const [dx,dy]=norm(T.x-s.x,T.y-s.y);return castRay(s.x+dx*18,s.y+dy*18,dx,dy,{target:T}).end==='target'};
     if(!st.every(clear))continue;
@@ -236,13 +239,14 @@ function genP3(){
     if(st.some((q,i)=>i!==k&&distSeg(c.x,c.y,q.x,q.y,T.x,T.y)<c.r+10))continue;
     const cr=[c],ok=st.map(q=>{const [dx,dy]=norm(T.x-q.x,T.y-q.y);return castRay(q.x+dx*18,q.y+dy*18,dx,dy,{target:T,crystals:cr}).end==='target'});
     if(ok.filter(Boolean).length!==3||ok[k])continue;
-    return {stands:st,crystals:cr,blocked:k,tries};
+    let lv;do{lv=st.map(()=>1+Math.floor(Math.random()*LV_MAX))}while(ok.every((o,i)=>!o||lv[i]===lv[ok.indexOf(true)]));   // 看得到透鏡的三座不全相等
+    return {stands:st,base,crystals:cr,blocked:k,lv,tries};
   }
   return null;
 }
 function setupP3(){
   P3=genP3();whiteT=0;
-  stands=P3.stands.map(s=>({x:s.x,y:s.y,ang:-62*D2R+rnd(-8,8)*D2R,chip:null}));
+  stands=P3.stands.map((s,i)=>({x:s.x,y:s.y,cx:P3.base[i],ang:-62*D2R+rnd(-8,8)*D2R,chip:null,lv:P3.lv[i]}));
   chips=CHIPS.map((c,i)=>({...c,home:{x:172+i*44,y:SHELF.y+16},x:172+i*44,y:SHELF.y+16,at:null,drag:null}));
 }
 function p3Beams(){
@@ -250,12 +254,26 @@ function p3Beams(){
   stands.forEach((s,i)=>{if(s.chip==null)return;const ch=chips[s.chip];if(ch.drag)return;
     const dx=Math.cos(s.ang),dy=Math.sin(s.ang),r=castRay(s.x+dx*20,s.y+dy*20,dx,dy,{target:T,crystals:P3.crystals});
     out.push({i,ch,r})});
-  const mix=[0,0,0];out.filter(b=>b.r.end==='target').forEach(b=>{for(let k=0;k<3;k++)mix[k]+=b.ch.c[k]});
-  return {beams:out,mix};
+  const hit=out.filter(b=>b.r.end==='target'),mix=[0,0,0];hit.forEach(b=>{const lv=stands[b.i].lv;for(let k=0;k<3;k++)mix[k]+=b.ch.c[k]*lv});
+  const got={};hit.forEach(b=>got[b.ch.k]=stands[b.i].lv);
+  const white=!got.Y&&got.R>0&&got.R===got.G&&got.G===got.B;   // 只有紅綠藍到齊、強度相同才算白光（黃＋藍不算）
+  return {beams:out,mix,got,white};
 }
+function tintName(got,mix){       // 依強度描述混出來的顏色
+  const ks=['R','G','B'].filter(k=>got[k]>0);
+  if(got.Y)return mixName(mix)==='白'?'看起來偏白，但不是白光':mixName(mix);
+  if(ks.length===3){const v=ks.map(k=>got[k]),mx=Math.max(...v),top=ks.filter(k=>got[k]===mx);
+    if(top.length===3)return '白';
+    if(top.length===1)return {R:'偏紅（粉紅）',G:'偏綠（淡綠）',B:'偏藍（淡藍）'}[top[0]];
+    return {RG:'偏黃（淡黃）',GB:'偏青（淡青）',RB:'偏洋紅（淡紫紅）'}[top.join('')]}
+  return mixName(mix);
+}
+function p3Label(){const {got,mix}=p3Beams(),ks=['R','G','B','Y'].filter(k=>got[k]>0);if(!ks.length)return '';
+  const nm=CHIPS.reduce((o,c)=>(o[c.k]=c.name,o),{}),t=tintName(got,mix);
+  return ks.map(k=>nm[k]+got[k]).join('：')+' → '+(t==='白'?'白光！':(/[）色光]$/.test(t)?t:t+'光'))+(got.Y?'（黃不是三原色）':'')}
 function mixName(m){const mx=Math.max(...m);if(mx<=0)return '';const q=m.map(v=>Math.round(v/mx*2)/2).join(',');
   return {'1,1,1':'白','1,0,0':'紅','0,1,0':'綠','0,0,1':'藍','1,1,0':'黃','0,1,1':'青','1,0,1':'洋紅','1,0.5,0':'橙','0.5,1,0':'黃綠','1,0.5,0.5':'粉紅','0.5,1,0.5':'淡綠','0.5,0.5,1':'淡藍','1,1,0.5':'淡黃','0,0.5,1':'天藍','0,1,0.5':'青綠','1,0,0.5':'桃紅','0.5,0,1':'紫'}[q]||'混色'}
-const isWhite=m=>m[0]>0&&m[0]===m[1]&&m[1]===m[2];
+const isWhite=m=>m[0]>0&&Math.abs(m[0]-m[1])<1e-9&&Math.abs(m[1]-m[2])<1e-9;   // 只看光量（舊介面）；過關判定用 p3Beams().white
 
 /* ========== 狀態 ========== */
 let phase=1,state='login',timeLeft=TOTAL,elapsed=0,wrongs=0,phaseT=0,hintReady=false,hintsOpened=0;
@@ -466,20 +484,29 @@ function drawStand(s,i,t){
   ctx.fillStyle=g;roundRect(-12,-10,32,20,5);ctx.fill();ctx.fillStyle=s.chip!=null&&!chips[s.chip].drag?chips[s.chip].col:'#222';ctx.beginPath();ctx.ellipse(20,0,3,9,0,0,7);ctx.fill();
   ctx.restore();
 }
+function ctlBtns(s){return [{d:-1,x:s.cx-26,y:CTL_Y},{d:1,x:s.cx+26,y:CTL_Y}]}
+function drawCtl(s){             // 強度控制：－ 強度▮▮▮ ＋
+  const col=s.chip!=null&&!chips[s.chip].drag?chips[s.chip].col:'#e2c487';ctx.save();
+  ctx.fillStyle='rgba(14,10,6,.86)';roundRect(s.cx-40,CTL_Y-15,80,30,8);ctx.fill();ctx.strokeStyle='#a8814a';ctx.lineWidth=1.2;ctx.stroke();
+  ctlBtns(s).forEach(b=>{const dis=b.d<0?s.lv<=1:s.lv>=LV_MAX;ctx.fillStyle=dis?'#3a3024':'#c9a35a';roundRect(b.x-12,b.y-11,24,22,6);ctx.fill();
+    ctx.fillStyle=dis?'#6a5a40':'#1a1208';ctx.font=`bold 18px ${FONT}`;ctx.textAlign='center';ctx.fillText(b.d<0?'－':'＋',b.x,b.y+6)});
+  ctx.fillStyle='rgba(255,230,180,.8)';ctx.font=`bold 9px ${FONT}`;ctx.textAlign='center';ctx.fillText('強度',s.cx,CTL_Y-4);
+  for(let k=0;k<LV_MAX;k++){const h=4+k*2.5,x=s.cx-8+k*8;ctx.fillStyle=k<s.lv?col:'rgba(255,255,255,.15)';ctx.fillRect(x-2.5,CTL_Y+12-h,5,h)}
+  ctx.textAlign='left';ctx.restore()}
 function drawChip(c,x,y,hi){ctx.save();ctx.shadowColor=c.col;ctx.shadowBlur=hi?16:6;ctx.fillStyle=c.col;roundRect(x-14,y-10,28,20,4);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#fff8';ctx.lineWidth=1.2;ctx.stroke();
   ctx.fillStyle='#111';ctx.font=`bold 12px ${FONT}`;ctx.textAlign='center';ctx.fillText(c.name,x,y+4);ctx.textAlign='left';ctx.restore()}
 function drawP3(t){
   if(!P3)return;
   P3.crystals.forEach(c=>drawCrystal(c,t));
-  const {beams,mix}=p3Beams();
-  beams.forEach(b=>beam(b.r.path,b.ch.col,4,`rgba(${b.ch.c.map(v=>v*255|0).join(',')},`));
-  stands.forEach((s,i)=>drawStand(s,i,t));
+  const {beams,mix,white}=p3Beams();
+  beams.forEach(b=>{const lv=stands[b.i].lv;ctx.save();ctx.globalAlpha=.4+.2*lv;beam(b.r.path,b.ch.col,1.5+1.5*lv,`rgba(${b.ch.c.map(v=>v*255|0).join(',')},`);ctx.restore()});
+  stands.forEach((s,i)=>{drawStand(s,i,t);drawCtl(s)});
   chips.forEach(c=>{if(c.drag||c.at==null)drawChip(c,c.x,c.y,!!c.drag)});
   const T=LENS[2],nm=mixName(mix);
   if(nm){ctx.save();ctx.globalCompositeOperation='lighter';const col=`rgba(${mix.map(v=>Math.round(v/Math.max(...mix)*255)).join(',')},`;
     const g=ctx.createRadialGradient(T.x,T.y,1,T.x,T.y,40);g.addColorStop(0,col+'.95)');g.addColorStop(1,col+'0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(T.x,T.y,40,0,7);ctx.fill();ctx.restore();
-    if(state==='play'){const parts=beams.filter(b=>b.r.end==='target').map(b=>b.ch.name);label(`${parts.join('＋')} → ${nm}光`,T.x-30,T.y-30,isWhite(mix)?'#ffffff':'#ffe08a',undefined,13)}}
-  if(state==='play'){if(isWhite(mix)){whiteT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(T.x,T.y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,whiteT/.8)*Math.PI*2);ctx.stroke();ctx.restore()}else whiteT=0}
+    if(state==='play')label(p3Label(),T.x-60,T.y-30,white?'#ffffff':'#ffe08a',undefined,13)}
+  if(state==='play'){if(white){whiteT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(T.x,T.y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,whiteT/.8)*Math.PI*2);ctx.stroke();ctx.restore()}else whiteT=0}
   if(state==='play'&&!stands.some(s=>s.chip!=null)){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);roundRect(SHELF.x0+6,SHELF.y,186,30,6);ctx.stroke();ctx.restore()}
 }
 function drawChar(t){
@@ -583,8 +610,8 @@ const TRANS1=[
 const TRANS2=[
   {who:'sys',text:'鎖頭熔成一灘紫色的液體，鎖鏈嘩啦啦散落一地。第二片透鏡裂開了。'},
   {who:'keep',text:'這片月光……我好像，在哪裡看過……不！答案才是一切！',fx:()=>{flick=.8;phase=3;setupP3()}},
-  {who:'linS',signal:true,text:'最後一片了！燈塔原本的光是白色的……可是色片架上沒有白色。'},
-  {who:'me',text:'把色片插進色光燈，讓幾種顏色的光一起照到第三片透鏡……要湊出白光！'},
+  {who:'linS',signal:true,text:'最後一片了！燈塔原本的光是白色的……可是色片架上沒有白色。還有，每盞色光燈的亮度都被他調亂了。'},
+  {who:'me',text:'把色片插進色光燈、調好每盞燈的強度，讓光一起照到第三片透鏡……要湊出白光！'},
 ];
 const ENDING=[
   {who:'sys',text:'白光穿過最後一片透鏡。紫色像碎玻璃一樣從守燈人身上剝落——燈塔的大燈，重新亮了起來。'},
@@ -618,6 +645,7 @@ cv.addEventListener('pointerdown',e=>{
     for(const L of lenses){const c=L.u!=null?railPt(L.u):[L.x,L.y];if(Math.hypot(x-c[0],y-c[1])<LENS_HALF+8){drag={kind:'lens',L,ox:c[0]-x,oy:c[1]-y};L.drag=true;L.x=c[0];L.y=c[1];cv.setPointerCapture(e.pointerId);sfx.click();return}}
   }
   if(phase===3){
+    for(const s of stands)for(const b of ctlBtns(s)){if(Math.abs(x-b.x)<17&&Math.abs(y-b.y)<19){const v=Math.max(1,Math.min(LV_MAX,s.lv+b.d));if(v!==s.lv){s.lv=v;sfx.tick();sfx.click()}lvAdj=true;return}}
     for(const s of stands){if(s.chip!=null&&Math.hypot(x-s.x,y-(s.y+26))<16){const c=chips[s.chip];s.chip=null;c.at=null;c.drag=true;c.x=x;c.y=y;drag={kind:'chip',c};cv.setPointerCapture(e.pointerId);sfx.click();return}}
     for(const c of chips){if(c.at==null&&Math.abs(x-c.x)<18&&Math.abs(y-c.y)<14){c.drag=true;drag={kind:'chip',c};cv.setPointerCapture(e.pointerId);sfx.click();return}}
     for(const s of stands){if(Math.hypot(x-s.x,y-s.y)<34){drag={kind:'aim',s};aimTo(s,x,y);cv.setPointerCapture(e.pointerId);sfx.click();return}}
@@ -641,17 +669,17 @@ function endDrag(){if(!drag)return;const d=drag;drag=null;
       if(L.kind==='concave'&&!concaveSaid){concaveSaid=true;setTimeout(()=>popSay('keep','哈！光散開了。這片透鏡只會讓光越來越散。',4),500)}}
     else{L.u=null;L.x=L.home.x;L.y=L.home.y}}
   if(d.kind==='chip'){const c=d.c;c.drag=false;let bs=null,bd=40;stands.forEach(s=>{const dd=Math.hypot(s.x-c.x,s.y+20-c.y);if(dd<bd){bd=dd;bs=s}});
-    if(bs){if(bs.chip!=null){const o=chips[bs.chip];o.at=null;o.x=o.home.x;o.y=o.home.y}bs.chip=chips.indexOf(c);c.at=stands.indexOf(bs);sfx.clink();if(!aimSaid){aimSaid=true;say('拖燈頭，讓光照向第三片透鏡！',4)}}
+    if(bs){if(bs.chip!=null){const o=chips[bs.chip];o.at=null;o.x=o.home.x;o.y=o.home.y}bs.chip=chips.indexOf(c);c.at=stands.indexOf(bs);sfx.clink();if(!aimSaid){aimSaid=true;say('拖燈頭，讓光照向第三片透鏡！燈下的＋－調強度。',5)}}
     else{c.at=null;c.x=c.home.x;c.y=c.home.y}}
 }
-let rotSaid=false,aimSaid=false;
+let rotSaid=false,aimSaid=false,lvAdj=false,unevenT=0,unevenSaid=0,yellowSaid=false;
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 
 /* ========== 筆記（每階段一頁；進入階段 70 秒後解鎖） ========== */
 const NOTES={
   1:{h:'📜 林博士的筆記・反射',body:'<p><b>入射角＝反射角</b>：兩個角都是和「法線」（垂直鏡面的虛線）的夾角。</p><p>光走的路可以倒過來走。一面鏡子被紫晶擋住，就用<b>兩面鏡子</b>讓光轉兩次彎。鏡子背面是黃銅，打到背面光就沒了。</p>'},
   2:{h:'📜 林博士的筆記・透鏡',body:'<p><b>凸透鏡</b>（中間厚、邊緣薄）把平行光<b>會聚</b>到一點＝焦點；<b>凹透鏡</b>（中間薄、邊緣厚）讓光<b>發散</b>。</p><p>月光是平行光。沿著導軌移動透鏡：光點最小、最亮的地方剛好落在鎖頭上，這時「透鏡到鎖頭的距離」就是焦距。</p>'},
-  3:{h:'📜 林博士的筆記・色光',body:'<p>色光三原色：<b>紅、綠、藍</b>。色光疊在一起會<b>越加越亮</b>：</p><p>紅＋綠＝黃　綠＋藍＝青　紅＋藍＝洋紅　<b>紅＋綠＋藍＝白</b></p><p class="help">（顏料混合才會越混越暗，和色光不一樣。）</p>'},
+  3:{h:'📜 林博士的筆記・色光',body:'<p>色光三原色：<b>紅、綠、藍</b>。色光疊在一起會越加越亮：紅＋綠＝黃　綠＋藍＝青　紅＋藍＝洋紅。</p><p><b>白光＝紅：綠：藍＝1：1：1</b>——三種光都要有，而且<b>一樣亮</b>（都 1、都 2、都 3 都可以）。哪一種比較亮，白光就會偏那個顏色，例如 紅2：綠1：藍1 → 偏紅（粉紅）。</p><p class="help">（黃色不是色光三原色。顏料混合才會越混越暗，和色光不一樣。）</p>'},
 };
 function openHint(){if(!hintReady)return;hintsOpened++;const N=NOTES[phase];$('hintH').textContent=N.h;$('hintBody').innerHTML=N.body;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
 $('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
@@ -667,9 +695,10 @@ function drawHintArt(){
     c.strokeStyle='#d4a017';c.lineWidth=2;for(const o of [-55,-30,0,30,55]){c.beginPath();c.moveTo(ax,my+o);c.lineTo(cx,my+o);c.lineTo(F,my);c.lineTo(F+(F-cx)*.6,my-o*.6);c.stroke()}
     c.fillStyle='#c22';c.beginPath();c.arc(F,my,6,0,7);c.fill();c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText('焦點',F,my+28);c.fillText('平行光（月光）',ax+40,my-70);
     c.strokeStyle='#333';c.lineWidth=1.2;c.beginPath();c.moveTo(cx,my+90);c.lineTo(F,my+90);c.stroke();c.fillText('焦距',(cx+F)/2,my+86);c.font='bold 17px sans-serif';c.fillText('凸透鏡：平行光會聚在焦點',300,22)}
-  if(phase===3){c.fillStyle='#14161a';c.fillRect(150,20,300,190);c.globalCompositeOperation='lighter';
-    for(const [x,y,col] of [[260,90,'rgba(255,0,0,.95)'],[340,90,'rgba(0,255,0,.95)'],[300,155,'rgba(0,80,255,.95)']]){c.fillStyle=col;c.beginPath();c.arc(x,y,62,0,7);c.fill()}
-    c.globalCompositeOperation='source-over';c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText('紅',90,70);c.fillText('綠',510,70);c.fillText('藍',510,180);c.fillText('中間＝白',90,180)}
+  if(phase===3){for(const [ox,lv,cap,res] of [[20,[1,1,1],'紅1：綠1：藍1','中間＝白光'],[310,[2,1,1],'紅2：綠1：藍1','中間＝偏紅（粉紅）']]){
+      c.fillStyle='#14161a';c.fillRect(ox,30,270,150);c.globalCompositeOperation='lighter';const m=Math.max(...lv);
+      for(const [x,y,k] of [[ox+105,85,0],[ox+165,85,1],[ox+135,135,2]]){const v=Math.round(255*lv[k]/m);c.fillStyle=['rgb('+v+',0,0)','rgb(0,'+v+',0)','rgb(0,0,'+v+')'][k];c.beginPath();c.arc(x,y,50,0,7);c.fill()}
+      c.globalCompositeOperation='source-over';c.fillStyle='#3a2a18';c.font='bold 16px sans-serif';c.fillText(cap,ox+135,22);c.fillText(res,ox+135,205)}}
   c.textAlign='left';
 }
 
@@ -679,8 +708,8 @@ const QS3={
     hint:'📜 入射角、反射角都是和「法線」（垂直鏡面的線）的夾角，不是和鏡面。90° − 30° ＝ ？',bad:{'30°':'30°？那是和鏡面的夾角，不是和法線。'}},
   2:{text:'平行光穿過凸透鏡後會聚成一個最小、最亮的點。這個點叫做什麼？從透鏡中心到這個點的距離叫做什麼？',opts:[['焦點；焦距',true],['光心；焦距',false],['焦點；像距',false],['實像；物距',false]],
     hint:'📜 平行光經凸透鏡「會聚」的那一點＝焦點；焦點到透鏡中心的距離＝焦距。',bad:{'焦點；像距':'像距？這裡沒有物體，只有平行光。'}},
-  3:{text:'舞台上，一盞紅光燈和一盞綠光燈同時照在白牆的同一處。重疊的地方會看到什麼顏色？',opts:[['黃色',true],['咖啡色',false],['白色',false],['藍色',false]],
-    hint:'📜 色光越加越亮：紅＋綠＝黃。顏料混合才會越混越暗（像咖啡色）。',bad:{'咖啡色':'咖啡色？你把色光當成顏料在混了。','白色':'白色要三種色光都到齊。'}}
+  3:{text:'舞台上幾盞色光燈照在白牆的同一處（數字＝燈的強度）。哪一組重疊的地方會是白光？',opts:[['紅1：綠1：藍1',true],['紅2：綠1：藍1',false],['紅2：綠2：藍1',false],['紅1：綠1',false]],
+    hint:'📜 白光＝紅：綠：藍＝1：1：1。三原色都要有，而且三種光一樣亮。',bad:{'紅2：綠1：藍1':'紅光比較亮，會偏紅（粉紅），不是白光。','紅2：綠2：藍1':'紅綠比較亮，會偏黃，不是白光。','紅1：綠1':'少了藍光，紅＋綠只會是黃光。'}}
 };
 let qWrong=0;
 function drawQuizArt(){
@@ -693,10 +722,10 @@ function drawQuizArt(){
     c.strokeStyle='#dfe9ff';c.lineWidth=1.8;for(const o of [-50,-25,0,25,50]){c.beginPath();c.moveTo(40,my+o);c.lineTo(cx,my+o);c.lineTo(400,my);c.lineTo(480,my-o*.57);c.stroke()}
     c.fillStyle='#fff6c0';c.beginPath();c.arc(400,my,7,0,7);c.fill();c.fillStyle='#ffd27a';c.font='bold 16px sans-serif';c.fillText('？',400,my+30);c.fillText('？',330,my+78);
     c.strokeStyle='#ffd27a';c.beginPath();c.moveTo(cx,my+70);c.lineTo(400,my+70);c.stroke()}
-  if(phase===3){c.fillStyle='#e9e4da';c.fillRect(330,20,200,160);c.globalCompositeOperation='multiply';c.globalCompositeOperation='source-over';
-    c.fillStyle='rgba(255,40,40,.75)';c.beginPath();c.moveTo(60,50);c.lineTo(400,70);c.lineTo(420,130);c.closePath();c.fill();
-    c.fillStyle='rgba(40,255,60,.75)';c.beginPath();c.moveTo(60,160);c.lineTo(400,70);c.lineTo(420,130);c.closePath();c.fill();
-    c.fillStyle='#ffd27a';c.font='bold 26px sans-serif';c.fillText('？',430,110);c.fillStyle='#ccc';c.font='bold 14px sans-serif';c.fillText('紅光燈',60,40);c.fillText('綠光燈',60,185);c.fillText('白牆',500,170)}
+  if(phase===3){c.fillStyle='#e9e4da';c.fillRect(400,20,130,160);c.globalCompositeOperation='lighter';
+    for(const [y,col,nm] of [[40,'rgba(255,40,40,.7)','紅光燈'],[100,'rgba(40,255,60,.7)','綠光燈'],[160,'rgba(60,110,255,.7)','藍光燈']]){c.fillStyle=col;c.beginPath();c.moveTo(70,y-8);c.lineTo(70,y+8);c.lineTo(455,112);c.lineTo(455,88);c.closePath();c.fill()}
+    c.globalCompositeOperation='source-over';c.font='bold 14px sans-serif';[[40,'紅光燈 強度？'],[100,'綠光燈 強度？'],[160,'藍光燈 強度？']].forEach(([y,t])=>{c.fillStyle='#ddd';c.fillText(t,70,y-14<14?y+26:y-14)});
+    c.fillStyle='#3a2a18';c.font='bold 26px sans-serif';c.fillText('？',465,108);c.font='bold 14px sans-serif';c.fillText('白牆',465,170)}
   c.textAlign='left';
 }
 function showQuiz(){
@@ -734,7 +763,7 @@ function startPhase(){
 }
 function startLevel(){
   timeLeft=TOTAL;elapsed=0;wrongs=0;phase=1;cracked=[0,0,0];crackT=[-9,-9,-9];purT=-1;owlFly=-1;panicSaid=false;charMood='idle';clearedSent=false;hintsOpened=0;
-  backSaid=crySaid=concaveSaid=rotSaid=aimSaid=false;
+  backSaid=crySaid=concaveSaid=rotSaid=aimSaid=lvAdj=yellowSaid=false;unevenT=0;unevenSaid=0;
   $('wrongs').textContent=0;$('timerPill').classList.remove('danger');startedAt=performance.now();
   setupP1();startPhase();
 }
@@ -765,14 +794,14 @@ function autoSolve(){if(state!=='play')return false;drag=null;
   if(phase===1){const s=P1.sol;mirrors[0].mount=0;mirrors[0].a=s.aA;mirrors[1].mount=s.j;mirrors[1].a=s.aB;mirrors.forEach(m=>{m.drag=false;m.x=P1.mounts[m.mount].x;m.y=P1.mounts[m.mount].y})}
   if(phase===2){lenses.forEach(l=>{l.drag=false;if(l.kind==='convex')l.u=Math.round(P2.uStar);else{l.u=null;l.x=l.home.x;l.y=l.home.y}})}
   if(phase===3){const ok=[0,1,2,3].filter(i=>i!==P3.blocked),T=LENS[2];stands.forEach(s=>s.chip=null);chips.forEach(c=>{c.at=null;c.drag=false;c.x=c.home.x;c.y=c.home.y});
-    ok.forEach((si,k)=>{const s=stands[si];s.chip=k;chips[k].at=si;s.ang=Math.atan2(T.y-s.y,T.x-s.x)})}
+    const L=Math.max(...ok.map(si=>stands[si].lv));ok.forEach((si,k)=>{const s=stands[si];s.chip=k;chips[k].at=si;s.ang=Math.atan2(T.y-s.y,T.x-s.x);s.lv=L})}
   return true}
 $('btnSolve').onclick=autoSolve;
 $('btnWin').onclick=()=>{if(!['play','quiz','hitfx'].includes(state))return;$('quiz').classList.remove('show');phase=3;if(!P3)setupP3();cracked=[1,1,0];startPurify()};
 // 給自動測試用
 window.__lb={get state(){return state},get phase(){return phase},get P1(){return P1},get P2(){return P2},get P3(){return P3},genP1,genP2,genP3,castRay,p1Trace,p2State,p3Beams,
   autoSolve,LENS,mirrors:()=>mirrors,lenses:()=>lenses,stands:()=>stands,chips:()=>chips,railPt,get timeLeft(){return timeLeft},set timeLeft(v){timeLeft=v},get heat(){return heat},
-  setupP1,setupP2,setupP3,isWhite,mixName};
+  setupP1,setupP2,setupP3,isWhite,mixName,tintName,p3Label,ctlBtns,LV_MAX};
 
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
@@ -789,6 +818,12 @@ function loop(now){
     if(phase===1&&hitT>=.6)phaseSolved();
     if(phase===2&&P2){const st=p2State();if(st.lens&&st.lens.kind==='convex'&&st.spot<=4.5){heat=Math.min(1,heat+dt/2)}else heat=Math.max(0,heat-dt*.6);if(heat>=1)phaseSolved()}
     if(phase===3&&whiteT>=.8)phaseSolved();
+    if(phase===3&&P3&&state==='play'){const b=p3Beams(),g=b.got;
+      if(g.Y&&!yellowSaid){yellowSaid=true;popSay('keep','黃色片？黃光又不是色光三原色。這樣的光，淨化不了我。',4)}
+      if(g.R&&g.G&&g.B&&!b.white){unevenT+=dt;
+        if(unevenSaid===0&&unevenT>.8){unevenSaid=1;popSay('keep','紅、綠、藍都到了，還是不白吧？放棄，直接問我答案。',4)}
+        if(unevenSaid===1&&unevenT>7){unevenSaid=2;say('白光不只要紅綠藍，三種光還要一樣亮！',5)}}
+      else unevenT=0}
   }
   if(state==='hitfx'){hitfxT+=dt;if(chainBreak>=0)chainBreak+=dt;if(lockMelt>=0)lockMelt=Math.min(1,lockMelt+dt);
     if(hitfxT>1.6){if(timeLeft>60)charMood='idle';showQuiz()}}
