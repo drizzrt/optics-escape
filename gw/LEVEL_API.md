@@ -114,3 +114,11 @@ g=Image.composite(Image.new('RGB',c.size,(18,16,20)),g,ov.filter(ImageFilter.Gau
 ## 10. 登入與開場（12-22）
 - 登入：key art `img/keyart.webp`（灰階群島＋學生背影＋遠方夜鴞，原圖 design/map/login_keyart.png）、霧飄移、金光閃爍、紫色像素雜訊、標題金屬字＋偶發紫色故障；登入卡＝黃銅／羊皮紙「格物者識別證」。
 - 開場：背景＝灰階地圖（慢推鏡＋霧＋雜訊）；學生先慌張（`stu_panic`，抖動）→ 最後下定決心（`stu`，思考姿勢）；`stu_cheer` 只留給過關。台詞 `who:'@me'` 會顯示「你（姓名）」。台詞都是草稿。
+
+## 11. 區域魔王關（12-22：光域魔王「燈塔頂・守燈人」）
+- 檔案：`web/boss/lightboss.html`（原始檔 `prototype/src/lightboss.body.html`＋`prototype/build_lightboss.py`；CSS 沿用 level1 template 的 head，結尾插入 `src/zapfx.js`）。圖：`prototype/assets/lightboss_bg.png`、`keeper_corrupt.png`、`keeper_pure.png`（build 時左右翻轉）。
+- levels.js 的 `boss`：`{id:'light-boss', title, url:'../boss/lightboss.html', status:'ready', level:'lightboss', sage:'keeper'}`。`level`＝關卡 postMessage 用的代號，`sage`＝淨化後得到的智者協助卡。開啟條件不變（區域完成，或 dev／教師 forcedBoss）。
+- 魔王關一樣用 `type:'gw-level'`：`cleared` 的 data 多 `sage:'keeper'`、`fragment:'燈塔的光'`；`timeout`、`wrong`、`progress`（每階段 step 1–3）、`exit`（過關/時間到卡片上的「返回地圖」）。
+- 外殼（index.html）：`cur.kind==='boss'` 也收訊息 → `onBossBeaten(b,data)` 記 `prog.bossBeaten[b.id]`，並在 `prog.sages[sage]={at,from,used:null}` 記一張智者協助卡（使用流程尚未做）；`timeout` 記 attempts 並回地圖。`status:'ready'` 的魔王不顯示「標記過關（測試）」（devFlags.mark 時才顯示）。
+- 測試按鈕：單獨開檔（沒有 gw=1）、網址 `#…&debug=1`／`?debug=1`、或外殼網址有 `?dev=1` 時出現（筆記出現、剩 65 秒、自動解開這一段、直接淨化、直接時間到）。自動測試介面 `window.__lb`。
+- 三階段（8 分鐘）：反射（兩面鏡子把杖頭紫光反射回燈罩冠右片透鏡；隨機佈局保證 1 面鏡子打不到、2 面打得到）→ 透鏡（凸/凹兩片不標名，凸透鏡沿月光導軌移到「透鏡到鎖頭＝焦距」熔掉鎖）→ 色光（四座色光燈、色片紅綠藍黃，照到左片透鏡的色光相加三色相等＝白光；一座被紫晶擋住）。每階段後法則宣告（錯 −20 秒、錯兩次出提示）。

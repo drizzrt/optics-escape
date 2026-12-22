@@ -1,0 +1,809 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">8:00</span><span class="dots" id="lensDots"><i class="cur"></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+    <button class="tbtn" id="btnWin">⏩ 測試：直接淨化</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>🗼 格物境：光域魔王</h2>
+  <p>燈塔頂・守燈人。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">登上燈塔頂</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2 id="hintH">📜 林博士的筆記</h2>
+  <canvas id="hintCv" width="600" height="220"></canvas>
+  <div id="hintBody"></div>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2 id="qH">⚖️ 法則宣告</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="sageCard"><div class="card sage">
+  <div class="sgIc">🗼</div>
+  <h2>獲得・智者協助卡</h2>
+  <p class="sgName">守燈人</p>
+  <p>在任一<b>普通失序點</b>使用一次：守燈人會替你完成操作的部分。<br>法則宣告（觀念題）仍要你自己回答，成績會標示「智者協助」。<br><span class="help">魔王戰不能使用。</span></p>
+  <button class="big" id="btnSage">收下</button>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 格式化！</h2>
+  <p>夜鴞：「時間到。燈塔頂的這段記憶……格式化。」</p>
+  <p class="help" id="lockHelp">你被打散成像素碎片，重組回世界地圖。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>✦ 光域魔王・守燈人 淨化！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">🗼</span><p>智者協助卡「<b>守燈人</b>」　＋　記憶碎片「<b>燈塔的光</b>」</p></div>
+  <p>燈塔重新亮起，光域恢復了光的法則。夜鴞逃往下一座島了……</p>
+  <button class="big" id="btnAgain">返回地圖 ▶</button>
+</div></div>
+
+<style>
+#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}
+#dlg.keep #dlgBox{border-color:#b07bff;box-shadow:0 0 18px rgba(160,90,255,.35)}#dlg.keep #dlgName{color:#d2b3ff}
+#dlg.gold #dlgBox{border-color:#ffd27a;box-shadow:0 0 22px rgba(255,210,122,.45)}#dlg.gold #dlgName{color:#ffe08a}
+.dots i.x{background:#2a1838;border-color:#7a5a9a;position:relative}
+.dots i.x::after{content:'';position:absolute;inset:-2px;background:linear-gradient(45deg,transparent 45%,#e9ddff 47%,#e9ddff 53%,transparent 55%)}
+.dots i{border-color:#b07bff}.dots i.cur{background:#b07bff;box-shadow:0 0 10px #b07bff}
+.card.sage{text-align:center;border-color:#ffd27a;background:radial-gradient(circle at 50% 0,#4a3a1a,#1b2a2b 60%);max-width:520px}
+.sgIc{font-size:64px;filter:drop-shadow(0 0 18px #ffd27a);animation:glow 1.6s infinite}
+.sgName{font-size:30px!important;font-weight:900;color:#ffe08a!important;letter-spacing:6px;margin:4px 0 8px}
+#hintBody p{margin-top:6px}
+#owlPop{right:auto;left:1.6%;flex-direction:row;transform:translateX(-30px)}#owlPop.show{transform:none}#owlPop div{order:0}
+#owlPop.keep img{filter:drop-shadow(0 0 10px rgba(180,110,255,.7))}#owlPop.keep div{border-color:#b07bff}
+</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+const D2R=Math.PI/180;
+const HP0=new URLSearchParams(location.hash.slice(1)),QS=new URLSearchParams(location.search);
+const GW=HP0.get('gw')==='1';
+let DEVP=false;try{DEVP=window.parent!==window&&new URLSearchParams(parent.location.search).get('dev')==='1'}catch(e){}
+const DEBUG=!GW||HP0.get('debug')==='1'||QS.get('debug')==='1'||QS.get('dev')==='1'||DEVP;
+if(!DEBUG)$('tools').style.display='none';
+
+/* ========== 場景（背景 lightboss_bg.png 1376×768 → 1024×571：燈塔頂的玻璃燈室，夜晚） ==========
+   大燈（菲涅耳燈罩）在左邊；月亮在左上窗外；守燈人站在右邊。 */
+const W=1024,H=571;
+const LAMP={c:[220,171],house:[148,72,292,268],ped:[132,268,316,525]};   // 大燈：燈罩、燈座（擋光）
+const MOON=[365,176];
+const CEIL=18,FLOOR=540;
+/* 守燈人立繪（已左右翻轉：杖在畫面左側）。原圖 656×1581，以下座標都是翻轉後的原圖像素 */
+const KH=470,KY=92,KS=KH/1581,KX0=850-656*KS/2;
+const kp=(sx,sy)=>[KX0+sx*KS,KY+sy*KS];
+const LENS=[kp(443,172),kp(370,167),kp(300,171)].map(p=>({x:p[0],y:p[1]}));   // 燈罩冠三片透鏡＝血條；第 i 階段打第 i 片（右→左：右邊那片只有從上方斜斜射進來才打得到，留給可以掛高鏡座的反射階段）
+const STAFF=(()=>{const p=kp(121,288);return {x:p[0],y:p[1],r:95*KS}})();     // 杖頭旋轉透鏡（紫光發射點）
+const HEAD=(()=>{const p=kp(366,350);return {x:p[0],y:p[1],r:70*KS}})();
+const BODY=[[290,405],[190,490],[160,570],[129,650],[104,970],[73,1130],[36,1290],[60,1581],[600,1581],[656,1290],[611,810],[560,490],[470,405]].map(p=>kp(p[0],p[1]));   // 斗篷輪廓（擋光；杖不擋）
+const TARGET_R=13,ML=34;
+const CHX=70,CHB=566,CHH=175;                 // 學生（左下）
+const SHELF={x0:146,x1:340,y:530};            // 大燈前的工具台
+const HINT_AT=70,TOTAL=480;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 幾何工具 ========== */
+function segHit(px,py,dx,dy,ax,ay,bx,by){
+  const ex=bx-ax,ey=by-ay,den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)return null;
+  const t=((ax-px)*ey-(ay-py)*ex)/den,u=((ax-px)*dy-(ay-py)*dx)/den;
+  return (t>1e-6&&u>=0&&u<=1)?t:null;
+}
+function circHit(px,py,dx,dy,cx,cy,r){
+  const fx=px-cx,fy=py-cy,b=fx*dx+fy*dy,c=fx*fx+fy*fy-r*r,disc=b*b-c;if(disc<0)return null;
+  const s=Math.sqrt(disc),t1=-b-s,t2=-b+s;return t1>1e-6?t1:(t2>1e-6&&c<0?1e-6:null);
+}
+function rectHit(px,py,dx,dy,R){let best=null;const [x0,y0,x1,y1]=R;
+  for(const s of [[x0,y0,x1,y0],[x1,y0,x1,y1],[x1,y1,x0,y1],[x0,y1,x0,y0]]){const t=segHit(px,py,dx,dy,...s);if(t!==null&&(best===null||t<best))best=t}return best}
+const inRect=(x,y,R,m=0)=>x>R[0]-m&&x<R[2]+m&&y>R[1]-m&&y<R[3]+m;
+function distSeg(px,py,ax,ay,bx,by){const ex=bx-ax,ey=by-ay,l=ex*ex+ey*ey,u=l?Math.max(0,Math.min(1,((px-ax)*ex+(py-ay)*ey)/l)):0;return Math.hypot(px-ax-u*ex,py-ay-u*ey)}
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+/* 一道光往前走：撞到鏡子（正面反射、背面擋住）、紫晶、大燈、守燈人身體、房間邊界、目標透鏡 */
+function castRay(px,py,dx,dy,o){
+  const path=[[px,py]],hits=[];let skip=-1,end='wall';
+  for(let b=0;b<10;b++){
+    let best=1e9,kind='wall',idx=-1;
+    (o.mirrors||[]).forEach((m,i)=>{if(i===skip)return;const sx=-Math.sin(m.a)*ML,sy=Math.cos(m.a)*ML;
+      const t=segHit(px,py,dx,dy,m.x-sx,m.y-sy,m.x+sx,m.y+sy);if(t!==null&&t<best){best=t;kind='mirror';idx=i}});
+    (o.crystals||[]).forEach((c,i)=>{const t=circHit(px,py,dx,dy,c.x,c.y,c.r);if(t!==null&&t<best){best=t;kind='crystal';idx=i}});
+    for(const R of [LAMP.house,LAMP.ped]){const t=rectHit(px,py,dx,dy,R);if(t!==null&&t<best){best=t;kind='block'}}
+    for(let i=0;i<BODY.length;i++){const a=BODY[i],b=BODY[(i+1)%BODY.length],t=segHit(px,py,dx,dy,a[0],a[1],b[0],b[1]);if(t!==null&&t<best){best=t;kind='block'}}
+    {const t=circHit(px,py,dx,dy,HEAD.x,HEAD.y,HEAD.r);if(t!==null&&t<best){best=t;kind='block'}}
+    if(o.target){const t=circHit(px,py,dx,dy,o.target.x,o.target.y,o.tr||TARGET_R);if(t!==null&&t<best){best=t;kind='target'}}
+    for(const t of [dx>0?(W-4-px)/dx:dx<0?(4-px)/dx:1e9,dy>0?(FLOOR-py)/dy:dy<0?(CEIL-py)/dy:1e9])if(t>1e-6&&t<best){best=t;kind='wall'}
+    const hx=px+dx*best,hy=py+dy*best;path.push([hx,hy]);
+    if(kind!=='mirror'){end=kind;return {path,end,hits,idx}}
+    const m=o.mirrors[idx],nx=Math.cos(m.a),ny=Math.sin(m.a),dn=dx*nx+dy*ny;
+    if(dn>=0){end='back';return {path,end,hits,idx}}
+    hits.push({x:hx,y:hy,nx,ny,inc:Math.acos(Math.min(1,-dn))/D2R,i:idx});
+    dx=dx-2*dn*nx;dy=dy-2*dn*ny;px=hx;py=hy;skip=idx;
+  }
+  return {path,end:'lost',hits,idx:-1};
+}
+const bisect=(ix,iy,ox,oy)=>Math.atan2(oy-iy,ox-ix);   // 讓入射方向 i 反射成 o 的鏡面法線角（法線 ∥ o−i）
+const norm=(x,y)=>{const l=Math.hypot(x,y)||1;return [x/l,y/l]};
+
+/* ========== 第一階段：反射（紫光反射回燈罩冠第 1 片透鏡） ==========
+   隨機佈局：杖頭射出方向 θ、5 個鏡座（其中一個在紫光路徑上）、1–2 顆紫晶。
+   保證：只用 1 面鏡子打不到（掃過鏡座上 0.25° 一格的所有角度）、2 面鏡子打得到（實際光線追跡）。 */
+let P1=null;
+function p1Src(th){return [STAFF.x+Math.cos(th)*(STAFF.r-2),STAFF.y+Math.sin(th)*(STAFF.r-2)]}
+function genP1(){
+  for(let tries=0;tries<600;tries++){
+    const th=rnd(172,196)*D2R,dx=Math.cos(th),dy=Math.sin(th),[sx,sy]=p1Src(th);
+    const u0=rnd(240,420),M0={x:sx+dx*u0,y:sy+dy*u0};
+    if(M0.x<350||M0.x>680||M0.y<70||M0.y>480)continue;
+    const mounts=[M0],cands=[];
+    for(let x=360;x<=700;x+=34)for(let y=70;y<=495;y+=34){const q={x:x+rnd(-8,8),y:y+rnd(-8,8)};
+      if(inRect(q.x,q.y,LAMP.house,46)||inRect(q.x,q.y,LAMP.ped,46)||q.x>720)continue;
+      if(distSeg(q.x,q.y,sx,sy,sx+dx*1400,sy+dy*1400)<ML+16)continue;cands.push(q)}
+    cands.sort(()=>Math.random()-.5);
+    for(const q of cands){if(mounts.length>=5)break;if(mounts.every(m=>Math.hypot(m.x-q.x,m.y-q.y)>92))mounts.push(q)}
+    if(mounts.length<5)continue;
+    const T=LENS[0],crystals=[];
+    {const f=rnd(.35,.62),[nx,ny]=norm(T.y-M0.y,-(T.x-M0.x)),o=rnd(-6,6);
+      crystals.push({x:M0.x+(T.x-M0.x)*f+nx*o,y:M0.y+(T.y-M0.y)*f+ny*o,r:23})}
+    if(Math.random()<.6){for(let k=0;k<30;k++){const c={x:rnd(380,700),y:rnd(80,480),r:rnd(18,24)};
+      if(crystals.every(q=>Math.hypot(q.x-c.x,q.y-c.y)>90)){crystals.push(c);break}}}
+    if(crystals.some(c=>distSeg(c.x,c.y,sx,sy,M0.x,M0.y)<c.r+8||mounts.some(m=>Math.hypot(m.x-c.x,m.y-c.y)<c.r+ML+8)||c.x>735||inRect(c.x,c.y,LAMP.ped,c.r)||inRect(c.x,c.y,LAMP.house,c.r)))continue;
+    const base={crystals,target:T};
+    // 1 面鏡子：不可以打到
+    let one=false;for(let a=0;a<360&&!one;a+=.25){if(castRay(sx,sy,dx,dy,{...base,mirrors:[{x:M0.x,y:M0.y,a:a*D2R}]}).end==='target')one=true}
+    if(one)continue;
+    // 2 面鏡子：要打得到
+    let sol=null;
+    for(let j=1;j<5&&!sol;j++){const Mj=mounts[j];
+      const [ox,oy]=norm(Mj.x-M0.x,Mj.y-M0.y),[tx,ty]=norm(T.x-Mj.x,T.y-Mj.y);
+      const a0=bisect(dx,dy,ox,oy),a1=bisect(ox,oy,tx,ty);
+      for(let i=-8;i<=8&&!sol;i++)for(let k=-8;k<=8&&!sol;k++){const A={x:M0.x,y:M0.y,a:a0+i*.5*D2R},B={x:Mj.x,y:Mj.y,a:a1+k*.5*D2R};
+        const r=castRay(sx,sy,dx,dy,{...base,mirrors:[A,B]});if(r.end==='target'&&r.hits.length===2)sol={j,aA:A.a,aB:B.a}}}
+    if(!sol)continue;
+    return {th,src:[sx,sy],dir:[dx,dy],mounts,crystals,sol,tries};
+  }
+  return null;
+}
+let mirrors=[];   // {home:{x,y}, mount:null|idx, a, x,y}
+function setupP1(){
+  P1=genP1();
+  mirrors=[0,1].map(i=>({home:{x:200+i*84,y:SHELF.y+12},mount:null,a:-Math.PI/2,x:200+i*84,y:SHELF.y+12}));
+  hitT=0;
+}
+function p1Mirrors(){return mirrors.filter(m=>m.mount!=null&&!m.drag).map(m=>({x:P1.mounts[m.mount].x,y:P1.mounts[m.mount].y,a:m.a}))}
+function p1Trace(){return castRay(P1.src[0],P1.src[1],P1.dir[0],P1.dir[1],{mirrors:p1Mirrors(),crystals:P1.crystals,target:LENS[0]})}
+
+/* ========== 第二階段：透鏡（把月光聚在鎖頭上） ==========
+   月光＝平行光，從月亮的方向 d 照向地上的鎖頭 P。透鏡架在 M→P 的導軌上（離月亮 u），透鏡垂直於 d。
+   凸透鏡（焦距 f）：平行光會聚在 C＋f·d；鎖頭上的光點半寬＝BW·|D−u−f|/f。凹透鏡：光從虛焦點 C−|f|·d 散開。
+   熔鎖條件：光點半寬 ≤ 4.5 px（≈焦點落在鎖頭上），持續 2 秒。 */
+const BW=30,LENS_HALF=42;
+let P2=null,lenses=[],heat=0;
+function genP2(){
+  const P={x:rnd(410,468),y:494},dv=norm(P.x-MOON[0],P.y-MOON[1]),D=Math.hypot(P.x-MOON[0],P.y-MOON[1]);
+  const f=pick([80,90,100,110,120,130,140]),fc=-pick([90,100,110,120,130]);
+  const umin=70,umax=D-36;
+  return {P,d:dv,perp:[-dv[1],dv[0]],D,f,fc,umin,umax,uStar:D-f};
+}
+function setupP2(){
+  P2=genP2();heat=0;
+  const order=Math.random()<.5?['convex','concave']:['concave','convex'];
+  lenses=order.map((k,i)=>({kind:k,label:'甲乙'[i],u:null,home:{x:200+i*88,y:SHELF.y+12},x:200+i*88,y:SHELF.y+12,drag:null}));
+}
+const railPt=u=>[MOON[0]+P2.d[0]*u,MOON[1]+P2.d[1]*u];
+function p2State(){   // 光點大小與熱度
+  const L=lenses.find(l=>l.u!=null&&!l.drag);if(!L)return {spot:BW,lens:null};
+  const f=L.kind==='convex'?P2.f:P2.fc,z=P2.D-L.u;   // 透鏡到鎖頭距離
+  const spot=Math.abs(BW*(1-z/f));
+  return {spot,lens:L,f,z};
+}
+
+/* ========== 第三階段：色光（紅綠藍合成白光） ==========
+   四座色光燈（插入色片才會亮）；色片：紅、綠、藍、黃。照到第 3 片透鏡的色光相加（加法混色），三色相等＝白光。
+   隨機：燈的位置、一顆紫晶擋住其中一座燈到透鏡的直線。保證另外三座都看得到透鏡（紅綠藍一定湊得出白光）。 */
+const CHIPS=[{k:'R',name:'紅',c:[1,0,0],col:'#ff4a3a'},{k:'G',name:'綠',c:[0,1,0],col:'#3dff6a'},{k:'B',name:'藍',c:[0,0,1],col:'#3a7bff'},{k:'Y',name:'黃',c:[1,1,0],col:'#ffe03a'}];
+let P3=null,stands=[],chips=[],whiteT=0;
+function genP3(){
+  for(let tries=0;tries<300;tries++){
+    const xs=[372,462,552,642].map(x=>x+rnd(-12,12)),T=LENS[2];
+    const st=xs.map(x=>({x,y:488}));
+    const clear=s=>{const [dx,dy]=norm(T.x-s.x,T.y-s.y);return castRay(s.x+dx*18,s.y+dy*18,dx,dy,{target:T}).end==='target'};
+    if(!st.every(clear))continue;
+    const k=Math.floor(Math.random()*4),s=st[k],f=rnd(.38,.62),c={x:s.x+(T.x-s.x)*f,y:s.y+(T.y-s.y)*f,r:22};
+    if(st.some((q,i)=>i!==k&&distSeg(c.x,c.y,q.x,q.y,T.x,T.y)<c.r+10))continue;
+    const cr=[c],ok=st.map(q=>{const [dx,dy]=norm(T.x-q.x,T.y-q.y);return castRay(q.x+dx*18,q.y+dy*18,dx,dy,{target:T,crystals:cr}).end==='target'});
+    if(ok.filter(Boolean).length!==3||ok[k])continue;
+    return {stands:st,crystals:cr,blocked:k,tries};
+  }
+  return null;
+}
+function setupP3(){
+  P3=genP3();whiteT=0;
+  stands=P3.stands.map(s=>({x:s.x,y:s.y,ang:-62*D2R+rnd(-8,8)*D2R,chip:null}));
+  chips=CHIPS.map((c,i)=>({...c,home:{x:172+i*44,y:SHELF.y+16},x:172+i*44,y:SHELF.y+16,at:null,drag:null}));
+}
+function p3Beams(){
+  const T=LENS[2],out=[];
+  stands.forEach((s,i)=>{if(s.chip==null)return;const ch=chips[s.chip];if(ch.drag)return;
+    const dx=Math.cos(s.ang),dy=Math.sin(s.ang),r=castRay(s.x+dx*20,s.y+dy*20,dx,dy,{target:T,crystals:P3.crystals});
+    out.push({i,ch,r})});
+  const mix=[0,0,0];out.filter(b=>b.r.end==='target').forEach(b=>{for(let k=0;k<3;k++)mix[k]+=b.ch.c[k]});
+  return {beams:out,mix};
+}
+function mixName(m){const mx=Math.max(...m);if(mx<=0)return '';const q=m.map(v=>Math.round(v/mx*2)/2).join(',');
+  return {'1,1,1':'白','1,0,0':'紅','0,1,0':'綠','0,0,1':'藍','1,1,0':'黃','0,1,1':'青','1,0,1':'洋紅','1,0.5,0':'橙','0.5,1,0':'黃綠','1,0.5,0.5':'粉紅','0.5,1,0.5':'淡綠','0.5,0.5,1':'淡藍','1,1,0.5':'淡黃','0,0.5,1':'天藍','0,1,0.5':'青綠','1,0,0.5':'桃紅','0.5,0,1':'紫'}[q]||'混色'}
+const isWhite=m=>m[0]>0&&m[0]===m[1]&&m[1]===m[2];
+
+/* ========== 狀態 ========== */
+let phase=1,state='login',timeLeft=TOTAL,elapsed=0,wrongs=0,phaseT=0,hintReady=false,hintsOpened=0;
+let cracked=[0,0,0],crackT=[-9,-9,-9],hitT=0,shake=0,flick=0,lockT=0,lastBeat=0,charMood='idle',bubble=null;
+let purT=-1,owlFly=-1,owlFlyDir=1,chainBreak=-1,lockMelt=-1,PIX=[],MOTES=[],DUST=[];
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=Math.max(4,Math.min(W-tw-18,align==='center'?x-tw/2-7:x-7));
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+let bgGrey=null,mixC=null;
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.55;a[i+1]=l*.5;a[i+2]=l*.68}o.putImageData(im,0,0);return bgGrey=c}
+function sweepK(){return purT<0?0:Math.min(1,Math.max(0,(purT-1.7)/2.4))}
+function drawBg(){
+  const k=sweepK();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const [cx,cy]=LAMP.c,m=mixC.getContext('2d'),R=40+k*1300;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(cx,cy,Math.max(0,R-180),cx,cy,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(cx,cy,Math.max(0,R-150),cx,cy,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,214,140,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawLampLight(t){            // 結尾：大燈重新點亮、光束掃過海面
+  if(purT<1.5)return;const a=Math.min(1,(purT-1.5)/.8),[cx,cy]=LAMP.c;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const sw=Math.sin(t*.9),ang=Math.PI+sw*1.25;   // 光束左右掃
+  for(const [dir,al] of [[ang,.55],[ang+Math.PI,.25]]){const g=ctx.createRadialGradient(cx,cy,20,cx,cy,900);g.addColorStop(0,`rgba(255,236,170,${al*a})`);g.addColorStop(1,'rgba(255,220,150,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,900,dir-.12,dir+.12);ctx.closePath();ctx.fill()}
+  let g=ctx.createRadialGradient(cx,cy,5,cx,cy,230);g.addColorStop(0,`rgba(255,245,200,${.95*a})`);g.addColorStop(.3,`rgba(255,200,110,${.45*a})`);g.addColorStop(1,'rgba(255,170,80,0)');
+  ctx.fillStyle=g;ctx.fillRect(cx-230,cy-230,460,460);ctx.restore();
+}
+function drawCorruption(t){            // 遊戲中：紫色霧氣＋燈熄
+  if(purT>=2.5)return;const a=purT<0?1:Math.max(0,1-(purT-1)/1.5);
+  ctx.save();ctx.globalAlpha=a;
+  const g=ctx.createRadialGradient(850,300,40,850,300,420);g.addColorStop(0,'rgba(120,40,200,.22)');g.addColorStop(1,'rgba(60,20,110,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(10,6,20,.35)';ctx.fillRect(LAMP.house[0],LAMP.house[1],LAMP.house[2]-LAMP.house[0],LAMP.house[3]-LAMP.house[1]);
+  ctx.restore();
+}
+function chainPath(a,b,t,alpha){   // 紫色鎖鏈
+  const L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.floor(L/13),ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  ctx.save();ctx.globalAlpha=alpha;ctx.lineWidth=3;
+  for(let i=0;i<n;i++){const k=(i+.5)/n,x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k+Math.sin(k*Math.PI)*6;
+    ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.strokeStyle=i%2?'#6b3fa0':'#8f5ad0';ctx.shadowColor='rgba(170,100,255,.8)';ctx.shadowBlur=6+3*Math.sin(t*3+i);
+    ctx.beginPath();i%2?ctx.ellipse(0,0,8,2.2,0,0,7):ctx.ellipse(0,0,8,5,0,0,7);ctx.stroke();ctx.restore()}
+  ctx.restore();
+}
+function drawChains(t){
+  if(phase<2&&state!=='trans')return;if(phase>2||!P2)return;
+  const al=chainBreak<0?1:Math.max(0,1-chainBreak/0.6);if(al<=0)return;
+  const P=[P2.P.x,P2.P.y-8];
+  chainPath([152,120],[290,175],t,al);chainPath([150,215],[292,160],t,al);chainPath([140,330],[312,300],t,al);
+  chainPath([300,505],P,t,al);chainPath([316,440],P,t,al);
+  // 鎖頭
+  const hk=heat,x=P2.P.x,y=P2.P.y;ctx.save();ctx.globalAlpha=al;
+  if(lockMelt>=0){ctx.translate(0,lockMelt*14);ctx.scale(1,1-Math.min(.7,lockMelt*.9))}
+  ctx.strokeStyle='#7a4ab0';ctx.lineWidth=5;ctx.beginPath();ctx.arc(x,y-14,10,Math.PI,0);ctx.stroke();
+  const g=ctx.createLinearGradient(x,y-14,x,y+14);g.addColorStop(0,`rgb(${140+hk*115},${70+hk*150},${200-hk*80})`);g.addColorStop(1,`rgb(${70+hk*160},${30+hk*120},${120-hk*60})`);
+  ctx.fillStyle=g;ctx.shadowColor=hk>.05?`rgba(255,${200-hk*80},120,${.5+hk*.5})`:'rgba(170,100,255,.8)';ctx.shadowBlur=12+hk*20;roundRect(x-15,y-14,30,26,5);ctx.fill();
+  ctx.shadowBlur=0;ctx.fillStyle='#1a0d2a';ctx.beginPath();ctx.arc(x,y-4,3.5,0,7);ctx.fill();ctx.fillRect(x-1.5,y-3,3,9);ctx.restore();
+}
+function drawCrystal(c,t){
+  ctx.save();ctx.translate(c.x,c.y);
+  const g=ctx.createRadialGradient(0,0,2,0,0,c.r*2.2);g.addColorStop(0,'rgba(190,120,255,.45)');g.addColorStop(1,'rgba(120,40,220,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,c.r*2.2,0,7);ctx.fill();
+  const sp=[[-.5,-1.1,.35],[.25,-1.3,.4],[.75,-.7,.3],[-.95,-.3,.28],[0,-.2,.55]];
+  for(const [ox,oy,w] of sp){ctx.save();ctx.rotate(ox*.6);ctx.beginPath();ctx.moveTo(-w*c.r,c.r*.6);ctx.lineTo(-w*c.r*.9,oy*c.r*.4);ctx.lineTo(0,oy*c.r);ctx.lineTo(w*c.r*.9,oy*c.r*.4);ctx.lineTo(w*c.r,c.r*.6);ctx.closePath();
+    const gg=ctx.createLinearGradient(-w*c.r,0,w*c.r,0);gg.addColorStop(0,'#3a1a66');gg.addColorStop(.5,'#b78aff');gg.addColorStop(1,'#4b2390');ctx.fillStyle=gg;ctx.fill();ctx.strokeStyle='rgba(230,210,255,.7)';ctx.lineWidth=1;ctx.stroke();ctx.restore()}
+  ctx.fillStyle=`rgba(255,255,255,${.4+.3*Math.sin(t*3+c.x)})`;ctx.fillRect(-2,-c.r*.6,2,6);
+  ctx.restore();
+}
+function drawKeeper(t){
+  const pure=purT>=1.25,ca=purT<0?1:Math.max(0,1-(purT-1.0)/.4);
+  let ox=0,oy=0;const lc=Math.max(...crackT.map(c=>t-c));const since=Math.min(...crackT.map(c=>c<0?9:nowS-c));
+  if(since<.6){ox=(Math.random()-.5)*8*(1-since/.6);oy=(Math.random()-.5)*4*(1-since/.6)}
+  const w=656*KS;ctx.save();ctx.translate(ox,oy);
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(850,KY+KH-4,w*.45,9,0,0,7);ctx.fill();
+  if(ca>0){ctx.save();ctx.globalAlpha=ca;ctx.shadowColor='rgba(170,90,255,.85)';ctx.shadowBlur=22+6*Math.sin(t*2.4);ctx.drawImage(IMG.kc,KX0,KY,w,KH);ctx.restore()}
+  if(purT>=1.0){ctx.save();ctx.globalAlpha=Math.min(1,(purT-1.0)/.4);ctx.shadowColor='rgba(255,210,120,.8)';ctx.shadowBlur=24;ctx.drawImage(IMG.kp,KX0,KY,w,KH);ctx.restore()}
+  // 燈罩冠三片透鏡（血條）
+  LENS.forEach((L,i)=>{
+    if(pure)return;
+    const cur=state==='play'&&phase===i+1&&!cracked[i];
+    if(cracked[i]){const s=nowS-crackT[i];
+      ctx.save();ctx.globalAlpha=ca;ctx.fillStyle='rgba(20,10,30,.75)';ctx.beginPath();ctx.arc(L.x,L.y,8.5,0,7);ctx.fill();
+      ctx.strokeStyle='rgba(240,230,255,.95)';ctx.lineWidth=1.2;ctx.beginPath();
+      for(let k=0;k<6;k++){const a=k*1.05+i;ctx.moveTo(L.x,L.y);ctx.lineTo(L.x+Math.cos(a)*9,L.y+Math.sin(a)*9)}ctx.stroke();
+      if(s<1){ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(L.x,L.y,1,L.x,L.y,60*(1-s)+10);g.addColorStop(0,`rgba(255,255,255,${1-s})`);g.addColorStop(1,'rgba(200,150,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(L.x,L.y,70,0,7);ctx.fill()}
+      ctx.restore();return}
+    if(cur){const p=.5+.5*Math.sin(t*5);ctx.save();ctx.strokeStyle=`rgba(255,220,140,${.45+.45*p})`;ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.beginPath();ctx.arc(L.x,L.y,TARGET_R+4+p*2,0,7);ctx.stroke();ctx.restore()}
+  });
+  ctx.restore();
+  // 紫色像素碎片
+  if(purT<0&&Math.random()<.35)PIX.push({x:rnd(KX0,KX0+w),y:rnd(KY+40,KY+KH),vy:-rnd(8,24),vx:rnd(-6,6),s:rnd(2,5),life:rnd(1,2.2),age:0});
+  if(purT>=1.25&&Math.random()<.5)MOTES.push({x:rnd(KX0,KX0+w),y:rnd(KY,KY+KH),vy:-rnd(6,18),vx:rnd(-5,5),s:rnd(1,2.5),life:rnd(1.5,3),age:0});
+  const dt=1/60;ctx.save();
+  PIX=PIX.filter(p=>(p.age+=dt)<p.life);PIX.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.fillStyle=`rgba(180,110,255,${.8*(1-p.age/p.life)})`;ctx.fillRect(p.x,p.y,p.s,p.s)});
+  ctx.globalCompositeOperation='lighter';MOTES=MOTES.filter(p=>(p.age+=dt)<p.life);MOTES.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.fillStyle=`rgba(255,220,140,${Math.sin(Math.PI*p.age/p.life)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.s,0,7);ctx.fill()});
+  ctx.restore();
+}
+function beam(path,col,w=5,glow='rgba(160,80,255,'){
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [lw,a] of [[w*4.5,.12],[w*2.2,.3],[w,.9]]){ctx.strokeStyle=a===.9?col:glow+a+')';ctx.lineWidth=lw;ctx.beginPath();path.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()}
+  ctx.restore();
+}
+function drawShelf(){
+  const {x0,x1,y}=SHELF;ctx.save();
+  const g=ctx.createLinearGradient(0,y-6,0,y+30);g.addColorStop(0,'#6b4a2a');g.addColorStop(1,'#2e1e10');ctx.fillStyle=g;roundRect(x0,y-4,x1-x0,32,6);ctx.fill();
+  ctx.strokeStyle='#a8814a';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='rgba(255,230,180,.55)';ctx.font=`bold 11px ${FONT}`;ctx.textAlign='left';
+  ctx.fillText(phase===1?'鏡架':phase===2?'透鏡木箱':'色片架',x0+6,y+24);ctx.restore();
+}
+/* ---- 第一階段繪圖 ---- */
+function drawMount(m,glow,t){
+  ctx.save();
+  if(m.y<300){ctx.strokeStyle='rgba(150,120,70,.7)';ctx.lineWidth=1.5;ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(m.x,CEIL+70);ctx.lineTo(m.x,m.y-10);ctx.stroke();ctx.setLineDash([])}
+  else{ctx.strokeStyle='#6d5a3a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(m.x,m.y+10);ctx.lineTo(m.x,Math.min(FLOOR,m.y+120));ctx.stroke();ctx.fillStyle='#3a2e1e';ctx.fillRect(m.x-10,Math.min(FLOOR,m.y+120)-3,20,5)}
+  ctx.strokeStyle=glow?`rgba(140,255,170,${.6+.4*Math.sin(t*8)})`:'#c9a35a';ctx.lineWidth=glow?3:2;ctx.beginPath();ctx.arc(m.x,m.y,10,0,7);ctx.stroke();
+  ctx.fillStyle='#2a2216';ctx.beginPath();ctx.arc(m.x,m.y,5,0,7);ctx.fill();ctx.restore();
+}
+function drawMirror(m,t,sel){
+  ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.a);
+  if(sel){ctx.strokeStyle='rgba(255,220,140,.35)';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(0,0,ML+16,0,7);ctx.stroke();ctx.setLineDash([])}
+  ctx.fillStyle='#8a6a35';ctx.fillRect(-6,-ML-2,6,2*ML+4);                       // 黃銅背面
+  const g=ctx.createLinearGradient(0,-ML,0,ML);g.addColorStop(0,'#e8f4ff');g.addColorStop(.5,'#9fc4dc');g.addColorStop(1,'#eef8ff');
+  ctx.fillStyle=g;ctx.fillRect(0,-ML,4,2*ML);ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillRect(3,-ML,1.5,2*ML);
+  ctx.fillStyle='#c9a35a';ctx.beginPath();ctx.arc(-3,0,4.5,0,7);ctx.fill();
+  ctx.restore();
+}
+function drawP1(t){
+  if(!P1)return;
+  const dragging=mirrors.find(m=>m.drag);
+  P1.mounts.forEach((m,i)=>{const near=dragging&&Math.hypot(dragging.x-m.x,dragging.y-m.y)<40&&!mirrors.some(q=>q!==dragging&&q.mount===i);drawMount(m,near,t)});
+  P1.crystals.forEach(c=>drawCrystal(c,t));
+  if(state==='play'||state==='hitfx'||state==='quiz'){const r=p1Trace();
+    beam(r.path,'rgba(235,210,255,.95)',4.5);
+    // 法線與角度
+    if(state==='play')r.hits.forEach(h=>{ctx.save();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.setLineDash([4,4]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(h.x-h.nx*4,h.y-h.ny*4);ctx.lineTo(h.x+h.nx*46,h.y+h.ny*46);ctx.stroke();ctx.restore();
+      const inc=Math.round(h.inc);label(`入射角 ${inc}°＝反射角 ${inc}°`,h.x+h.nx*52,h.y+h.ny*52+5,'#e9ddff','rgba(20,10,35,.85)',11)});
+    if(r.end==='target'&&state==='play'){hitT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(LENS[0].x,LENS[0].y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,hitT/.6)*Math.PI*2);ctx.stroke();ctx.restore()}
+    else if(state==='play')hitT=0;
+    if(r.end==='back'&&state==='play'&&!backSaid){backSaid=true;say('打到鏡子的黃銅背面，光被擋住了！',3)}
+    if(r.end==='crystal'&&state==='play'&&!crySaid){crySaid=true;popSay('keep','紫晶會吃掉光。想繞過去？別想了，問我答案就好。',4)}
+  }
+  // 杖頭發光
+  ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(STAFF.x,STAFF.y,2,STAFF.x,STAFF.y,STAFF.r*1.8);g.addColorStop(0,'rgba(230,200,255,.8)');g.addColorStop(1,'rgba(150,70,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(STAFF.x,STAFF.y,STAFF.r*1.8,0,7);ctx.fill();ctx.restore();
+  mirrors.forEach(m=>drawMirror(m,t,m===selM));
+  if(state==='play'&&!mirrors.some(m=>m.mount!=null)){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);roundRect(SHELF.x0+40,SHELF.y-2,170,28,6);ctx.stroke();ctx.restore()}
+}
+/* ---- 第二階段繪圖 ---- */
+function lensPath(cx,cy,px,py,kind,half=LENS_HALF){   // (px,py)＝透鏡面的方向（垂直主軸）
+  const nx=-py,ny=px,pts=[],N=16;
+  const th=s=>kind==='convex'?2+9*(1-s*s):2.5+8*s*s;
+  for(let i=0;i<=N;i++){const s=-1+2*i/N;pts.push([cx+px*s*half+nx*th(s),cy+py*s*half+ny*th(s)])}
+  for(let i=N;i>=0;i--){const s=-1+2*i/N;pts.push([cx+px*s*half-nx*th(s),cy+py*s*half-ny*th(s)])}
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+}
+function drawLensAt(L,cx,cy,px,py,hi,t){
+  ctx.save();lensPath(cx,cy,px,py,L.kind);const g=ctx.createLinearGradient(cx-px*40,cy-py*40,cx+px*40,cy+py*40);g.addColorStop(0,'rgba(170,220,255,.45)');g.addColorStop(.5,'rgba(230,250,255,.75)');g.addColorStop(1,'rgba(170,220,255,.45)');
+  ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=hi?'#ffe08a':'#d8ecff';ctx.lineWidth=hi?2.5:1.6;ctx.stroke();
+  ctx.fillStyle='#c9a35a';[-1,1].forEach(s=>{ctx.beginPath();ctx.arc(cx+px*s*(LENS_HALF+3),cy+py*s*(LENS_HALF+3),3.5,0,7);ctx.fill()});
+  label(L.label,cx+(-py)*0+(px>.9?0:-py*0),cy-18,'#ffe08a','rgba(10,16,17,.8)',12);ctx.restore();
+}
+function drawP2(t){
+  if(!P2)return;const d=P2.d,pp=P2.perp,P=P2.P;
+  // 導軌
+  const off=LENS_HALF+16,[ax,ay]=railPt(P2.umin),[bx,by]=railPt(P2.umax);
+  ctx.save();ctx.strokeStyle='#8a6a35';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(ax+pp[0]*off,ay+pp[1]*off);ctx.lineTo(bx+pp[0]*off,by+pp[1]*off);ctx.stroke();
+  ctx.strokeStyle='#d9b46a';ctx.lineWidth=1;for(let u=P2.umin;u<=P2.umax;u+=10){const [x,y]=railPt(u),L=(Math.round(u-P2.umin)%50<1)?9:5;ctx.beginPath();ctx.moveTo(x+pp[0]*(off-L),y+pp[1]*(off-L));ctx.lineTo(x+pp[0]*(off+L),y+pp[1]*(off+L));ctx.stroke()}
+  ctx.restore();
+  // 月光
+  const st=p2State(),L=st.lens;
+  const rays=[];for(let i=0;i<9;i++){const o=-BW+2*BW*i/8;const s=[MOON[0]+pp[0]*o-d[0]*10,MOON[1]+pp[1]*o-d[1]*10];
+    if(!L){rays.push([s,[P[0]+pp[0]*o+d[0]*50,P[1]+pp[1]*o+d[1]*50]]);continue}
+    const c=railPt(L.u),hit=[c[0]+pp[0]*o,c[1]+pp[1]*o];let dir;
+    if(L.kind==='convex'){const F=[c[0]+d[0]*P2.f,c[1]+d[1]*P2.f];dir=norm(F[0]-hit[0],F[1]-hit[1])}
+    else{const F=[c[0]+d[0]*P2.fc,c[1]+d[1]*P2.fc];dir=norm(hit[0]-F[0],hit[1]-F[1])}
+    const remain=(P2.D+50-L.u)/Math.max(.2,dir[0]*d[0]+dir[1]*d[1]);rays.push([s,hit,[hit[0]+dir[0]*remain,hit[1]+dir[1]*remain]])}
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  // 光束的柔光（第一道到最後一道之間）
+  ctx.fillStyle='rgba(190,215,255,.10)';ctx.beginPath();rays[0].forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));for(let i=rays[8].length-1;i>=0;i--)ctx.lineTo(rays[8][i][0],rays[8][i][1]);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(215,230,255,.55)';ctx.lineWidth=1.3;rays.forEach(r=>{ctx.beginPath();r.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()});
+  // 鎖頭上的光點
+  const sp=Math.max(1.5,st.spot),I=Math.min(1,BW/sp/6);
+  const g=ctx.createRadialGradient(P.x,P.y-2,0,P.x,P.y-2,sp*1.8+4);g.addColorStop(0,`rgba(255,255,240,${.25+.75*I})`);g.addColorStop(1,'rgba(200,220,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(P.x,P.y-2,sp*1.8+4,0,7);ctx.fill();
+  // 焦點標記（凸透鏡時，畫出光線會聚的點）
+  if(L&&L.kind==='convex'){const c=railPt(L.u),F=[c[0]+d[0]*P2.f,c[1]+d[1]*P2.f];const gg=ctx.createRadialGradient(F[0],F[1],0,F[0],F[1],12);gg.addColorStop(0,'rgba(255,255,230,.9)');gg.addColorStop(1,'rgba(255,255,200,0)');ctx.fillStyle=gg;ctx.beginPath();ctx.arc(F[0],F[1],12,0,7);ctx.fill()}
+  ctx.restore();
+  // 透鏡
+  lenses.forEach(Ls=>{if(Ls.u!=null&&!Ls.drag){const [x,y]=railPt(Ls.u);ctx.save();ctx.strokeStyle='#8a6a35';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x+pp[0]*(LENS_HALF+4),y+pp[1]*(LENS_HALF+4));ctx.lineTo(x+pp[0]*off,y+pp[1]*off);ctx.stroke();ctx.restore();drawLensAt(Ls,x,y,pp[0],pp[1],false,t)}
+    else{drawLensAt(Ls,Ls.x,Ls.y,1,0,!!Ls.drag,t)}});
+  if(state==='play'&&L){const z=Math.round(P2.D-L.u);label(`透鏡到鎖頭 ${(z/10).toFixed(1)} cm`,railPt(L.u)[0]+pp[0]*(off+70),railPt(L.u)[1]+pp[1]*(off+70)+4,'#cfe6ff',undefined,12)}
+  if(state==='play'&&!lenses.some(l=>l.u!=null)){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);roundRect(SHELF.x0+40,SHELF.y-2,178,28,6);ctx.stroke();ctx.restore()}
+  // 熱度
+  if(heat>0&&chainBreak<0){ctx.save();ctx.fillStyle='rgba(0,0,0,.6)';roundRect(P.x-32,P.y+18,64,9,4);ctx.fill();const g2=ctx.createLinearGradient(P.x-30,0,P.x+30,0);g2.addColorStop(0,'#ffb040');g2.addColorStop(1,'#fff6c0');ctx.fillStyle=g2;roundRect(P.x-30,P.y+20,60*heat,5,3);ctx.fill();ctx.restore()}
+}
+/* ---- 第三階段繪圖 ---- */
+function drawStand(s,i,t){
+  const hx=s.x,hy=s.y;ctx.save();
+  ctx.strokeStyle='#5a4a30';ctx.lineWidth=3;[-16,0,16].forEach(o=>{ctx.beginPath();ctx.moveTo(hx,hy+22);ctx.lineTo(hx+o,FLOOR+4);ctx.stroke()});
+  ctx.fillStyle='#3a2e1e';roundRect(hx-13,hy+16,26,20,4);ctx.fill();ctx.strokeStyle='#c9a35a';ctx.lineWidth=1.5;ctx.stroke();   // 色片插槽
+  if(s.chip!=null&&!chips[s.chip].drag){ctx.fillStyle=chips[s.chip].col;ctx.fillRect(hx-9,hy+20,18,12)}else{ctx.fillStyle='#120c08';ctx.fillRect(hx-9,hy+20,18,12)}
+  ctx.translate(hx,hy);ctx.rotate(s.ang);const g=ctx.createLinearGradient(0,-10,0,10);g.addColorStop(0,'#a8814a');g.addColorStop(.5,'#e2c487');g.addColorStop(1,'#6b5228');
+  ctx.fillStyle=g;roundRect(-12,-10,32,20,5);ctx.fill();ctx.fillStyle=s.chip!=null&&!chips[s.chip].drag?chips[s.chip].col:'#222';ctx.beginPath();ctx.ellipse(20,0,3,9,0,0,7);ctx.fill();
+  ctx.restore();
+}
+function drawChip(c,x,y,hi){ctx.save();ctx.shadowColor=c.col;ctx.shadowBlur=hi?16:6;ctx.fillStyle=c.col;roundRect(x-14,y-10,28,20,4);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#fff8';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle='#111';ctx.font=`bold 12px ${FONT}`;ctx.textAlign='center';ctx.fillText(c.name,x,y+4);ctx.textAlign='left';ctx.restore()}
+function drawP3(t){
+  if(!P3)return;
+  P3.crystals.forEach(c=>drawCrystal(c,t));
+  const {beams,mix}=p3Beams();
+  beams.forEach(b=>beam(b.r.path,b.ch.col,4,`rgba(${b.ch.c.map(v=>v*255|0).join(',')},`));
+  stands.forEach((s,i)=>drawStand(s,i,t));
+  chips.forEach(c=>{if(c.drag||c.at==null)drawChip(c,c.x,c.y,!!c.drag)});
+  const T=LENS[2],nm=mixName(mix);
+  if(nm){ctx.save();ctx.globalCompositeOperation='lighter';const col=`rgba(${mix.map(v=>Math.round(v/Math.max(...mix)*255)).join(',')},`;
+    const g=ctx.createRadialGradient(T.x,T.y,1,T.x,T.y,40);g.addColorStop(0,col+'.95)');g.addColorStop(1,col+'0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(T.x,T.y,40,0,7);ctx.fill();ctx.restore();
+    if(state==='play'){const parts=beams.filter(b=>b.r.end==='target').map(b=>b.ch.name);label(`${parts.join('＋')} → ${nm}光`,T.x-30,T.y-30,isWhite(mix)?'#ffffff':'#ffe08a',undefined,13)}}
+  if(state==='play'){if(isWhite(mix)){whiteT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(T.x,T.y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,whiteT/.8)*Math.PI*2);ctx.stroke();ctx.restore()}else whiteT=0}
+  if(state==='play'&&!stands.some(s=>s.chip!=null)){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);roundRect(SHELF.x0+6,SHELF.y,186,30,6);ctx.stroke();ctx.restore()}
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH,w=img.width*hgt/img.height;let x=CHX-w/2,y=CHB-hgt;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer')y-=Math.abs(Math.sin(t*6))*12;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(CHX,CHB,w*.38,7,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,CHX-24)),by=y-46;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(CHX-6,by+34);ctx.lineTo(CHX+2,by+46);ctx.lineTo(CHX+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawOwlFly(t){                 // 結尾：夜鴞從窗外掠過、逃往下一座島
+  if(owlFly<0||!IMG.owlFull)return;owlFly+=1/60;const s=owlFly;
+  let x,y,a=1;
+  if(owlFlyDir===1){const k=Math.min(1,s/.9),e=1-Math.pow(1-k,3);x=W+120-(W+120-640)*e;y=120+Math.sin(s*3)*6}
+  else{const k=Math.min(1,s/1.6),e=k*k;x=640+(W+260-640)*e;y=120-e*90;a=1-Math.max(0,(k-.7)/.3)}
+  const oh=170,ow=IMG.owlFull.width*oh/IMG.owlFull.height;
+  ctx.save();ctx.globalAlpha=a;
+  for(let i=0;i<8;i++){ctx.fillStyle=`rgba(170,100,255,${.5*Math.random()})`;ctx.fillRect(x+rnd(-ow/2,ow/2)+(owlFlyDir===1?40:-40),y+rnd(-oh/2,oh/2),4,4)}
+  ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(IMG.owlFull,x-ow/2,y-oh/2,ow,oh);ctx.restore();
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.5,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-sweepK()*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(purT>=.6&&purT<1.6){const k=1-Math.abs(purT-1.15)/.5;if(k>0){ctx.fillStyle=`rgba(255,250,235,${k*.9})`;ctx.fillRect(0,0,W,H)}}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5);   // 格式化：畫面碎成像素
+    for(let i=0;i<120*p;i++){ctx.fillStyle=Math.random()<.5?'#2a1838':'#6b3fa0';const s=8+Math.random()*24;ctx.fillRect(Math.random()*W,Math.random()*H,s,s)}
+    ctx.fillStyle=`rgba(12,6,20,${.7*p})`;ctx.fillRect(0,0,W,H)}
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawCorruption(t);drawLampLight(t);
+  if(state!=='login'&&state!=='story'||phase>1)drawShelf();
+  drawChains(t);
+  if(phase===1&&purT<0)drawP1(t);
+  if(phase===2&&purT<0)drawP2(t);
+  drawKeeper(t);
+  if(phase===3&&purT<0)drawP3(t);
+  if(phase===3&&purT>=0&&purT<1.4){const T=LENS[2],k=Math.max(0,1-purT/1.4);beam([[stands[0]?stands[0].x:400,500],[T.x,T.y]],`rgba(255,255,255,${k})`,6,'rgba(255,255,255,')}
+  drawOwlFly(t);
+  drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音 ========== */
+let ac;function au(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(ac.destination);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(ac.destination);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),tick:()=>tone(2200,.015,'square',.02),clink:()=>{tone(1800,.08,'triangle',.08);tone(2400,.12,'triangle',.05,.04)},
+  crack:()=>{noise(.15,.6,5000);tone(1400,.08,'square',.1,0,400);noise(.5,.3,900);tone(180,.6,'sawtooth',.15,.05,60)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  melt:()=>{noise(1,.25,1200);tone(300,1,'sine',.1,0,90)},chains:()=>{for(let i=0;i<6;i++)tone(1500+Math.random()*900,.12,'triangle',.06,i*.07);noise(.5,.3,2500)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  keep:()=>{tone(150,.3,'sawtooth',.06,0,110);tone(300,.2,'triangle',.04,.05,200)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  purify:()=>{noise(2,.2,3000);[523,659,784,1047,1319].forEach((f,i)=>tone(f,.9,'triangle',.13,.3+i*.16))},lamp:()=>{noise(.4,.25,900);tone(220,.5,'sine',.1,0,440)},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null,myName='';
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},
+  keep:{name:'守燈人',pic:'kHead',cls:'keep'},keepP:{name:'守燈人',pic:'kpHead',cls:'gold'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const d=dlgDone;dlgDone=null;d&&d();return}
+  if(l.fx)try{l.fx()}catch(e){}
+  if(l.pause){$('dlg').classList.remove('show');return}   // fx 自己決定何時 nextLine()
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(l.mem?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace(/\{name\}/g,myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();if(l.who==='keep')sfx.keep();
+  let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},36);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let popT;function popSay(who,t,sec=4){const p=$('owlPop');p.classList.toggle('keep',who==='keep');$('owlImg').src=who==='keep'?ASSETS.kHead:ASSETS.owlHead;$('owlTxt').textContent=t;p.classList.add('show');who==='keep'?sfx.keep():sfx.owl();clearTimeout(popT);popT=setTimeout(()=>p.classList.remove('show'),sec*1000)}
+function owlSay(t,sec){popSay('owl',t,sec)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+
+const PROLOGUE=[
+  {who:'sys',text:'【光域・燈塔頂】螺旋梯的盡頭。燈塔的大燈熄了，玻璃燈室裡只剩月光和紫色的霧。'},
+  {who:'linS',signal:true,text:'{name}，你到燈塔頂了？……那是守燈人。他守了光域一輩子，現在卻被夜鴞染成了紫色。'},
+  {who:'keep',text:'又來一個想「搞懂」光的？何必呢。按一下，答案就亮了——想那麼多，只是浪費時間。'},
+  {who:'me',text:'……這不像守燈人會說的話。'},
+  {who:'keep',text:'看見我燈罩冠上的三片透鏡了嗎？想讓這座燈塔再亮起來，就先用「光」把它們打碎吧。'},
+  {who:'lin',signal:true,text:'夜鴞弄亂了他的光學法則。用正確的光打中那三片透鏡，就能把他喚醒！'},
+  {who:'keep',text:'嘗嘗我的紫光。',fx:()=>{flick=.6;sfx.static()}},
+  {who:'me',text:'鏡架上有兩面鏡子……讓他的光反射回去，打中第一片透鏡！'},
+];
+const TRANS1=[
+  {who:'keep',text:'我的……第一片透鏡！你明明沒有問任何人答案……'},
+  {who:'keep',text:'哼。那就讓這座燈，永遠黑下去。',fx:()=>{flick=1;sfx.chains();phase=2;setupP2();chainBreak=-1;lockMelt=-1}},
+  {who:'sys',text:'紫色的鎖鏈從地板竄出，把大燈一圈圈綁住，鎖頭垂在地上。'},
+  {who:'lin',signal:true,text:'月光！把月光聚成一個小亮點，就能熔掉那個鎖。木箱裡有兩片透鏡——選對那一片。'},
+];
+const TRANS2=[
+  {who:'sys',text:'鎖頭熔成一灘紫色的液體，鎖鏈嘩啦啦散落一地。第二片透鏡裂開了。'},
+  {who:'keep',text:'這片月光……我好像，在哪裡看過……不！答案才是一切！',fx:()=>{flick=.8;phase=3;setupP3()}},
+  {who:'linS',signal:true,text:'最後一片了！燈塔原本的光是白色的……可是色片架上沒有白色。'},
+  {who:'me',text:'把色片插進色光燈，讓幾種顏色的光一起照到第三片透鏡……要湊出白光！'},
+];
+const ENDING=[
+  {who:'sys',text:'白光穿過最後一片透鏡。紫色像碎玻璃一樣從守燈人身上剝落——燈塔的大燈，重新亮了起來。'},
+  {who:'keepP',text:'……好亮。我想起來了。我是守燈人，守著光域裡的每一道光。'},
+  {who:'keepP',text:'謝謝你，{name}。叫醒我的，是你自己想出來的光，不是誰給的答案。'},
+  {who:'owl',text:'嘖。一個沒用的守燈人罷了。',fx:()=>{owlFly=0;owlFlyDir=1;sfx.owl();flick=.4}},
+  {who:'owl',text:'格物者，你修好的不過是一座島。下一座島，我已經在等你了。'},
+  {who:'sys',text:'夜鴞化成一團紫色的像素，掠過窗外，往下一座島飛去。',fx:()=>{owlFly=0;owlFlyDir=-1}},
+  {who:'linS',signal:true,text:'他逃往下一座島了……{name}，先別追。你做得很好。'},
+  {who:'keepP',text:'我會留在燈塔，守著光域。哪天你在別的失序點卡住了，就拿出這張卡——我會趕過去幫你。'},
+  {who:'sys',text:'',pause:true,fx:()=>{$('sageCard').classList.add('show');sfx.hint()}},
+  {who:'sys',mem:true,text:'【記憶碎片・燈塔的光】燈光掃過窗外的雲海，玻璃上浮出一段泛黃的畫面……'},
+  {who:'lin',mem:true,text:'小時候，爸爸帶我去看燈塔。那麼小的一盞燈，光卻能照到二十幾公里外的海上。'},
+  {who:'lin',mem:true,text:'守塔的伯伯指著燈外一圈一圈的玻璃說：「這些透鏡把光聚成一束，船才看得見回家的路。」'},
+];
+$('btnSage').onclick=()=>{$('sageCard').classList.remove('show');sfx.click();nextLine()};
+
+/* ========== 操作（器材優先；筆記在 HUD 上，不在畫布裡） ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+let drag=null,selM=null,backSaid=false,crySaid=false,lastDeg=null,concaveSaid=false;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);if(state!=='play')return;
+  if(phase===1){
+    // 1) 鏡子中心（拿起來移動）  2) 鏡子周圍（旋轉）
+    let best=null,bd=1e9;for(const m of mirrors){const d=Math.hypot(x-m.x,y-m.y);if(d<bd){bd=d;best=m}}
+    if(best&&bd<16){drag={kind:'mmove',m:best,ox:best.x-x,oy:best.y-y};best.drag=true;selM=best;cv.setPointerCapture(e.pointerId);sfx.click();return}
+    if(best&&best.mount!=null&&bd<ML+28){drag={kind:'mrot',m:best,ang0:Math.atan2(y-best.y,x-best.x),a0:best.a};selM=best;cv.setPointerCapture(e.pointerId);sfx.click();return}
+    if(best&&best.mount==null&&bd<ML+6){drag={kind:'mmove',m:best,ox:best.x-x,oy:best.y-y};best.drag=true;selM=best;cv.setPointerCapture(e.pointerId);sfx.click();return}
+  }
+  if(phase===2){
+    for(const L of lenses){const c=L.u!=null?railPt(L.u):[L.x,L.y];if(Math.hypot(x-c[0],y-c[1])<LENS_HALF+8){drag={kind:'lens',L,ox:c[0]-x,oy:c[1]-y};L.drag=true;L.x=c[0];L.y=c[1];cv.setPointerCapture(e.pointerId);sfx.click();return}}
+  }
+  if(phase===3){
+    for(const s of stands){if(s.chip!=null&&Math.hypot(x-s.x,y-(s.y+26))<16){const c=chips[s.chip];s.chip=null;c.at=null;c.drag=true;c.x=x;c.y=y;drag={kind:'chip',c};cv.setPointerCapture(e.pointerId);sfx.click();return}}
+    for(const c of chips){if(c.at==null&&Math.abs(x-c.x)<18&&Math.abs(y-c.y)<14){c.drag=true;drag={kind:'chip',c};cv.setPointerCapture(e.pointerId);sfx.click();return}}
+    for(const s of stands){if(Math.hypot(x-s.x,y-s.y)<34){drag={kind:'aim',s};aimTo(s,x,y);cv.setPointerCapture(e.pointerId);sfx.click();return}}
+  }
+  if(Math.hypot(x-850,y-330)<110){popSay('keep',pick(['想贏我？直接問答案啊，多省事。','思考？那是答案還沒送到的人才做的事。','你還在想？夜鴞大人早就給好答案了。']),3)}
+});
+function aimTo(s,x,y){if(y>s.y-8)y=s.y-8;s.ang=Math.round(Math.atan2(y-s.y,x-s.x)/D2R*4)/4*D2R}
+cv.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=pos(e);
+  if(drag.kind==='mmove'){const m=drag.m;m.x=x+drag.ox;m.y=y+drag.oy;m.mount=null}
+  if(drag.kind==='mrot'){const m=drag.m,ang=Math.atan2(y-m.y,x-m.x);let a=drag.a0+(ang-drag.ang0);a=Math.round(a/D2R*2)/2*D2R;m.a=a;const deg=Math.round(a/D2R);if(deg!==lastDeg){lastDeg=deg;if(deg%5===0)sfx.tick()}}
+  if(drag.kind==='lens'){const L=drag.L;L.x=x+drag.ox;L.y=y+drag.oy}
+  if(drag.kind==='chip'){drag.c.x=x;drag.c.y=y}
+  if(drag.kind==='aim'){aimTo(drag.s,x,y);const deg=Math.round(drag.s.ang/D2R);if(deg!==lastDeg){lastDeg=deg;sfx.tick()}}
+});
+function endDrag(){if(!drag)return;const d=drag;drag=null;
+  if(d.kind==='mmove'){const m=d.m;m.drag=false;let bi=-1,bd=44;P1.mounts.forEach((q,i)=>{const dd=Math.hypot(q.x-m.x,q.y-m.y);if(dd<bd&&!mirrors.some(o=>o!==m&&o.mount===i)){bd=dd;bi=i}});
+    if(bi>=0){m.mount=bi;m.x=P1.mounts[bi].x;m.y=P1.mounts[bi].y;if(m.a===-Math.PI/2)m.a=0;sfx.clink();if(!rotSaid){rotSaid=true;say('拖鏡子旁邊可以轉動它；拖中間的圓鈕可以換鏡座。',5)}}
+    else{m.mount=null;m.x=m.home.x;m.y=m.home.y;m.a=-Math.PI/2}}
+  if(d.kind==='lens'){const L=d.L;L.drag=false;const dp=P2.perp,dd=P2.d,rx=L.x-MOON[0],ry=L.y-MOON[1],u=rx*dd[0]+ry*dd[1],side=Math.abs(rx*dp[0]+ry*dp[1]);
+    if(side<LENS_HALF+40&&u>P2.umin-40&&u<P2.umax+40){lenses.forEach(o=>{if(o!==L&&o.u!=null){o.u=null;o.x=o.home.x;o.y=o.home.y}});L.u=Math.max(P2.umin,Math.min(P2.umax,Math.round(u)));sfx.clink();
+      if(L.kind==='concave'&&!concaveSaid){concaveSaid=true;setTimeout(()=>popSay('keep','哈！光散開了。這片透鏡只會讓光越來越散。',4),500)}}
+    else{L.u=null;L.x=L.home.x;L.y=L.home.y}}
+  if(d.kind==='chip'){const c=d.c;c.drag=false;let bs=null,bd=40;stands.forEach(s=>{const dd=Math.hypot(s.x-c.x,s.y+20-c.y);if(dd<bd){bd=dd;bs=s}});
+    if(bs){if(bs.chip!=null){const o=chips[bs.chip];o.at=null;o.x=o.home.x;o.y=o.home.y}bs.chip=chips.indexOf(c);c.at=stands.indexOf(bs);sfx.clink();if(!aimSaid){aimSaid=true;say('拖燈頭，讓光照向第三片透鏡！',4)}}
+    else{c.at=null;c.x=c.home.x;c.y=c.home.y}}
+}
+let rotSaid=false,aimSaid=false;
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+
+/* ========== 筆記（每階段一頁；進入階段 70 秒後解鎖） ========== */
+const NOTES={
+  1:{h:'📜 林博士的筆記・反射',body:'<p><b>入射角＝反射角</b>：兩個角都是和「法線」（垂直鏡面的虛線）的夾角。</p><p>光走的路可以倒過來走。一面鏡子被紫晶擋住，就用<b>兩面鏡子</b>讓光轉兩次彎。鏡子背面是黃銅，打到背面光就沒了。</p>'},
+  2:{h:'📜 林博士的筆記・透鏡',body:'<p><b>凸透鏡</b>（中間厚、邊緣薄）把平行光<b>會聚</b>到一點＝焦點；<b>凹透鏡</b>（中間薄、邊緣厚）讓光<b>發散</b>。</p><p>月光是平行光。沿著導軌移動透鏡：光點最小、最亮的地方剛好落在鎖頭上，這時「透鏡到鎖頭的距離」就是焦距。</p>'},
+  3:{h:'📜 林博士的筆記・色光',body:'<p>色光三原色：<b>紅、綠、藍</b>。色光疊在一起會<b>越加越亮</b>：</p><p>紅＋綠＝黃　綠＋藍＝青　紅＋藍＝洋紅　<b>紅＋綠＋藍＝白</b></p><p class="help">（顏料混合才會越混越暗，和色光不一樣。）</p>'},
+};
+function openHint(){if(!hintReady)return;hintsOpened++;const N=NOTES[phase];$('hintH').textContent=N.h;$('hintBody').innerHTML=N.body;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=220;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);c.textAlign='center';c.lineCap='round';
+  if(phase===1){const mx=300,my=180;c.fillStyle='#9fb8c0';c.fillRect(mx-150,my,300,8);c.fillStyle='#b88f45';c.fillRect(mx-150,my+8,300,6);
+    c.setLineDash([6,5]);c.strokeStyle='#555';c.lineWidth=1.5;c.beginPath();c.moveTo(mx,my);c.lineTo(mx,30);c.stroke();c.setLineDash([]);
+    c.strokeStyle='#8a2be2';c.lineWidth=4;c.beginPath();c.moveTo(mx-130,my-130);c.lineTo(mx,my);c.lineTo(mx+130,my-130);c.stroke();
+    c.strokeStyle='#333';c.lineWidth=1.5;c.beginPath();c.arc(mx,my,55,-Math.PI/2-Math.PI/4,-Math.PI/2);c.stroke();c.beginPath();c.arc(mx,my,62,-Math.PI/2,-Math.PI/4);c.stroke();
+    c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText('入射角',mx-45,my-70);c.fillText('反射角',mx+48,my-74);c.fillText('法線',mx+22,40);c.font='bold 17px sans-serif';c.fillText('入射角 ＝ 反射角（都和法線比）',mx,22)}
+  if(phase===2){const ax=80,cx=300,F=430,my=110;c.strokeStyle='#888';c.setLineDash([5,5]);c.beginPath();c.moveTo(30,my);c.lineTo(570,my);c.stroke();c.setLineDash([]);
+    c.fillStyle='rgba(120,180,220,.6)';c.beginPath();c.ellipse(cx,my,10,70,0,0,7);c.fill();c.strokeStyle='#2a6a90';c.lineWidth=1.5;c.stroke();
+    c.strokeStyle='#d4a017';c.lineWidth=2;for(const o of [-55,-30,0,30,55]){c.beginPath();c.moveTo(ax,my+o);c.lineTo(cx,my+o);c.lineTo(F,my);c.lineTo(F+(F-cx)*.6,my-o*.6);c.stroke()}
+    c.fillStyle='#c22';c.beginPath();c.arc(F,my,6,0,7);c.fill();c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText('焦點',F,my+28);c.fillText('平行光（月光）',ax+40,my-70);
+    c.strokeStyle='#333';c.lineWidth=1.2;c.beginPath();c.moveTo(cx,my+90);c.lineTo(F,my+90);c.stroke();c.fillText('焦距',(cx+F)/2,my+86);c.font='bold 17px sans-serif';c.fillText('凸透鏡：平行光會聚在焦點',300,22)}
+  if(phase===3){c.fillStyle='#14161a';c.fillRect(150,20,300,190);c.globalCompositeOperation='lighter';
+    for(const [x,y,col] of [[260,90,'rgba(255,0,0,.95)'],[340,90,'rgba(0,255,0,.95)'],[300,155,'rgba(0,80,255,.95)']]){c.fillStyle=col;c.beginPath();c.arc(x,y,62,0,7);c.fill()}
+    c.globalCompositeOperation='source-over';c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText('紅',90,70);c.fillText('綠',510,70);c.fillText('藍',510,180);c.fillText('中間＝白',90,180)}
+  c.textAlign='left';
+}
+
+/* ========== 法則宣告（觀念題） ========== */
+const QS3={
+  1:{text:'一道光射到平面鏡上，光線和「鏡面」的夾角是 30°。這道光的反射角是幾度？',opts:[['60°',true],['30°',false],['90°',false],['120°',false]],
+    hint:'📜 入射角、反射角都是和「法線」（垂直鏡面的線）的夾角，不是和鏡面。90° − 30° ＝ ？',bad:{'30°':'30°？那是和鏡面的夾角，不是和法線。'}},
+  2:{text:'平行光穿過凸透鏡後會聚成一個最小、最亮的點。這個點叫做什麼？從透鏡中心到這個點的距離叫做什麼？',opts:[['焦點；焦距',true],['光心；焦距',false],['焦點；像距',false],['實像；物距',false]],
+    hint:'📜 平行光經凸透鏡「會聚」的那一點＝焦點；焦點到透鏡中心的距離＝焦距。',bad:{'焦點；像距':'像距？這裡沒有物體，只有平行光。'}},
+  3:{text:'舞台上，一盞紅光燈和一盞綠光燈同時照在白牆的同一處。重疊的地方會看到什麼顏色？',opts:[['黃色',true],['咖啡色',false],['白色',false],['藍色',false]],
+    hint:'📜 色光越加越亮：紅＋綠＝黃。顏料混合才會越混越暗（像咖啡色）。',bad:{'咖啡色':'咖啡色？你把色光當成顏料在混了。','白色':'白色要三種色光都到齊。'}}
+};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);c.textAlign='center';
+  if(phase===1){const mx=300,my=160;c.fillStyle='#9fb8c0';c.fillRect(mx-180,my,360,7);c.fillStyle='#8a6a35';c.fillRect(mx-180,my+7,360,5);
+    const a=30*D2R;c.strokeStyle='#b07bff';c.lineWidth=4;c.beginPath();c.moveTo(mx-Math.cos(a)*200,my-Math.sin(a)*200);c.lineTo(mx,my);c.stroke();
+    c.strokeStyle='#ffd27a';c.lineWidth=1.5;c.beginPath();c.arc(mx,my,60,Math.PI,Math.PI+a);c.stroke();c.fillStyle='#ffd27a';c.font='bold 16px sans-serif';c.fillText('30°',mx-80,my-12);
+    c.setLineDash([5,5]);c.strokeStyle='#888';c.beginPath();c.moveTo(mx,my);c.lineTo(mx,20);c.stroke();c.setLineDash([]);c.fillStyle='#aaa';c.fillText('法線',mx+26,34);c.fillText('鏡面',mx+150,my-8)}
+  if(phase===2){const cx=260,my=100;c.fillStyle='rgba(150,210,255,.55)';c.beginPath();c.ellipse(cx,my,9,64,0,0,7);c.fill();
+    c.strokeStyle='#dfe9ff';c.lineWidth=1.8;for(const o of [-50,-25,0,25,50]){c.beginPath();c.moveTo(40,my+o);c.lineTo(cx,my+o);c.lineTo(400,my);c.lineTo(480,my-o*.57);c.stroke()}
+    c.fillStyle='#fff6c0';c.beginPath();c.arc(400,my,7,0,7);c.fill();c.fillStyle='#ffd27a';c.font='bold 16px sans-serif';c.fillText('？',400,my+30);c.fillText('？',330,my+78);
+    c.strokeStyle='#ffd27a';c.beginPath();c.moveTo(cx,my+70);c.lineTo(400,my+70);c.stroke()}
+  if(phase===3){c.fillStyle='#e9e4da';c.fillRect(330,20,200,160);c.globalCompositeOperation='multiply';c.globalCompositeOperation='source-over';
+    c.fillStyle='rgba(255,40,40,.75)';c.beginPath();c.moveTo(60,50);c.lineTo(400,70);c.lineTo(420,130);c.closePath();c.fill();
+    c.fillStyle='rgba(40,255,60,.75)';c.beginPath();c.moveTo(60,160);c.lineTo(400,70);c.lineTo(420,130);c.closePath();c.fill();
+    c.fillStyle='#ffd27a';c.font='bold 26px sans-serif';c.fillText('？',430,110);c.fillStyle='#ccc';c.font='bold 14px sans-serif';c.fillText('紅光燈',60,40);c.fillText('綠光燈',60,185);c.fillText('白牆',500,170)}
+  c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;const Q=QS3[phase];$('qH').textContent=`⚖️ 法則宣告 ${phase} / 3`;$('qhint').style.display='none';$('qhint').textContent=Q.hint;$('qtext').textContent=Q.text;drawQuizArt();
+  const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(state!=='quiz')return;
+  if(ok){sfx.click();$('quiz').classList.remove('show');afterQuiz();return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:phase});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  const Q=QS3[phase];if(qWrong===1)popSay('keep',Q.bad[txt]||'錯了吧？早就叫你直接要答案了。',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+function afterQuiz(){
+  post('progress',{step:phase,total:3,label:['反射','透鏡','色光'][phase-1]});
+  if(phase===1){state='trans';playDialog(TRANS1,()=>startPhase())}
+  else if(phase===2){state='trans';playDialog(TRANS2,()=>startPhase())}
+  else startPurify();
+}
+function updDots(){[...$('lensDots').children].forEach((d,i)=>{d.className=cracked[i]?'x':(i===phase-1&&purT<0?'cur':'')})}
+function crack(i){cracked[i]=1;crackT[i]=nowS;shake=14;flick=.5;sfx.crack();updDots()}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,hitfxT=0,clearedSent=false;
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';drag=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startPhase(){
+  phaseT=0;hintReady=false;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');state='play';updDots();
+  if(phase===1)setTimeout(()=>say('把鏡子從鏡架拖到鏡座上',4),500);
+  if(phase===2)setTimeout(()=>say('把透鏡從木箱拖到月光的導軌上',4),500);
+  if(phase===3)setTimeout(()=>say('把色片拖進色光燈的插槽',4),500);
+}
+function startLevel(){
+  timeLeft=TOTAL;elapsed=0;wrongs=0;phase=1;cracked=[0,0,0];crackT=[-9,-9,-9];purT=-1;owlFly=-1;panicSaid=false;charMood='idle';clearedSent=false;hintsOpened=0;
+  backSaid=crySaid=concaveSaid=rotSaid=aimSaid=false;
+  $('wrongs').textContent=0;$('timerPill').classList.remove('danger');startedAt=performance.now();
+  setupP1();startPhase();
+}
+function phaseSolved(){
+  state='hitfx';hitfxT=0;drag=null;crack(phase-1);charMood='cheer';
+  say(['打中了！','鎖熔掉了！','白光！'][phase-1],2.5);
+  if(phase===2){chainBreak=0;lockMelt=0;sfx.melt();setTimeout(()=>sfx.chains(),400)}
+}
+function startPurify(){$('owlPop').classList.remove('show');bubble=null;state='purify';purT=0;charMood='cheer';crack(2);sfx.purify();updDots();setTimeout(()=>sfx.lamp(),1600)}
+function showWin(){
+  state='win';$('wTime').textContent=fmt(elapsed);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+  if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened,sage:'keeper',fragment:'燈塔的光'})}
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;setupP1();playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過登入；結果用 postMessage 回報（level:'lightboss'） */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'lightboss',data},'*')}catch(e){}};
+(function(){if(GW&&HP0.get('seat')&&HP0.get('name')){$('seat').value=HP0.get('seat').slice(0,2);$('name').value=HP0.get('name').slice(0,8);$('btnLogin').onclick()}})();
+if(GW&&EMB){$('btnRetry').textContent='返回地圖';$('btnAgain').textContent='返回地圖 ▶'}
+else{$('lockHelp').textContent='單機測試：按「重新挑戰」從第一階段重來（佈局會換新）。';$('btnAgain').textContent='再挑戰一次'}
+$('btnRetry').onclick=()=>{if(GW&&EMB){post('exit');return}$('lock').classList.remove('show');startLevel()};
+$('btnAgain').onclick=()=>{if(GW&&EMB){post('exit');return}$('win').classList.remove('show');startLevel()};
+/* 測試按鈕 */
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,TOTAL-65)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){phaseT=Math.max(phaseT,HINT_AT-.2)}};
+function autoSolve(){if(state!=='play')return false;drag=null;
+  if(phase===1){const s=P1.sol;mirrors[0].mount=0;mirrors[0].a=s.aA;mirrors[1].mount=s.j;mirrors[1].a=s.aB;mirrors.forEach(m=>{m.drag=false;m.x=P1.mounts[m.mount].x;m.y=P1.mounts[m.mount].y})}
+  if(phase===2){lenses.forEach(l=>{l.drag=false;if(l.kind==='convex')l.u=Math.round(P2.uStar);else{l.u=null;l.x=l.home.x;l.y=l.home.y}})}
+  if(phase===3){const ok=[0,1,2,3].filter(i=>i!==P3.blocked),T=LENS[2];stands.forEach(s=>s.chip=null);chips.forEach(c=>{c.at=null;c.drag=false;c.x=c.home.x;c.y=c.home.y});
+    ok.forEach((si,k)=>{const s=stands[si];s.chip=k;chips[k].at=si;s.ang=Math.atan2(T.y-s.y,T.x-s.x)})}
+  return true}
+$('btnSolve').onclick=autoSolve;
+$('btnWin').onclick=()=>{if(!['play','quiz','hitfx'].includes(state))return;$('quiz').classList.remove('show');phase=3;if(!P3)setupP3();cracked=[1,1,0];startPurify()};
+// 給自動測試用
+window.__lb={get state(){return state},get phase(){return phase},get P1(){return P1},get P2(){return P2},get P3(){return P3},genP1,genP2,genP3,castRay,p1Trace,p2State,p3Beams,
+  autoSolve,LENS,mirrors:()=>mirrors,lenses:()=>lenses,stands:()=>stands,chips:()=>chips,railPt,get timeLeft(){return timeLeft},set timeLeft(v){timeLeft=v},get heat(){return heat},
+  setupP1,setupP2,setupP3,isWhite,mixName};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz','hitfx'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;phaseT+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&phaseT>=HINT_AT&&state==='play'){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent=phase;$('hintPill').classList.add('ready');say('右上角的筆記在發光！',4)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0){timeUp()}
+  }
+  if(state==='play'){
+    if(phase===1&&hitT>=.6)phaseSolved();
+    if(phase===2&&P2){const st=p2State();if(st.lens&&st.lens.kind==='convex'&&st.spot<=4.5){heat=Math.min(1,heat+dt/2)}else heat=Math.max(0,heat-dt*.6);if(heat>=1)phaseSolved()}
+    if(phase===3&&whiteT>=.8)phaseSolved();
+  }
+  if(state==='hitfx'){hitfxT+=dt;if(chainBreak>=0)chainBreak+=dt;if(lockMelt>=0)lockMelt=Math.min(1,lockMelt+dt);
+    if(hitfxT>1.6){if(timeLeft>60)charMood='idle';showQuiz()}}
+  if(state==='purify'){purT+=dt;if(purT>5){state='ending';playDialog(ENDING,showWin)}}
+  if(state==='ending'||state==='win'||state==='trans')purT>=0&&(purT+=dt);
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-(DEBUG?70:24),s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);fit();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

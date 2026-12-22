@@ -27,11 +27,12 @@ window.GW_MAP = {
 /* 區域。island＝這個區域在地圖上的島：
      poly   島的多邊形（熱區＋彩色遮罩，邊緣會自動羽化）
      label  區域名牌位置；boss 區域魔王標記位置；dots 失序點小點（依 order 排，不夠就不畫）
+     boss   區域魔王 {id, title, url, status('ready'＝會回報 gw-level), level（關卡 postMessage 用的代號）, sage（淨化後得到的智者協助卡）}
      img    （選用）另外疊一張獨立的島圖：{color,grey,x,y,w,h}。日後新增區域若不重畫整張地圖，
             就做一組透明背景的島圖（彩色＋灰階）放在空白天空處，poly 改用這張圖範圍內的座標。 */
 window.GW_REGIONS = [
   { id:'light',  name:'光域',   law:'光的法則',     color:'#ffcf4a', open:true,
-    boss:{ id:'light-boss', title:'區域魔王：（待定）', url:null },
+    boss:{ id:'light-boss', title:'區域魔王：燈塔頂・守燈人', url:'../boss/lightboss.html', status:'ready', level:'lightboss', sage:'keeper' },
     island:{ poly:[[395,175],[400,60],[470,0],[800,0],[870,70],[850,190],[780,300],[640,290],[520,300],[430,250]],
       label:[630,26], boss:[450,262], dots:[[455,215],[505,240],[565,225],[625,245],[690,222],[750,238],[810,205]] } },
   { id:'mech',   name:'機械域', law:'力與機械的法則', color:'#5fd0ff', open:true,

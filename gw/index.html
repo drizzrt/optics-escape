@@ -238,7 +238,7 @@ const KEY='gw.v1';
 
 /* ===== 資料層（之後換 Firebase 時只改這段） ===== */
 let me=null, prog=null, devFlags={boss:false,mark:false};
-function blankProgress(){return{v:1,mode:'breakthrough',team:null,cleared:{},bossBeaten:{},fragments:[],attempts:{},seenIntro:false,teacher:{forcedBoss:{},assists:{}}}}
+function blankProgress(){return{v:1,mode:'breakthrough',team:null,cleared:{},bossBeaten:{},fragments:[],attempts:{},seenIntro:false,sages:{},teacher:{forcedBoss:{},assists:{}}}}
 function progKey(){return KEY+'.p.'+me.seat+'.'+me.name}
 function loadProg(){try{prog=Object.assign(blankProgress(),JSON.parse(localStorage.getItem(progKey())||'{}'))}catch(e){prog=blankProgress()}}
 function saveProg(){localStorage.setItem(progKey(),JSON.stringify(prog))}
@@ -478,10 +478,10 @@ function openLevel(l){
   $('markClear').style.display=(l.status!=='ready'||devFlags.mark)?'':'none';showScreen('play');
 }
 function openBoss(boss,r){
-  cur={kind:'boss',boss,r};$('frame').src='about:blank';
+  cur={kind:'boss',boss,r};att(boss.id).plays++;saveProg();$('frame').src='about:blank';
   if(boss.url){$('frame').src=boss.url+`#seat=${me.seat}&name=${encodeURIComponent(me.name)}&gw=1`;$('fake').style.display='none'}
   else{$('frame').style.display='none';$('fake').style.display='flex';$('fakeT').textContent=boss.title}
-  $('markClear').style.display='';showScreen('play');
+  $('markClear').style.display=(!boss.url||boss.status!=='ready'||devFlags.mark)?'':'none';showScreen('play');
 }
 function closePlay(){$('frame').src='about:blank';$('frame').style.display='';cur=null;enterMap()}
 $('back').onclick=closePlay;
@@ -494,13 +494,25 @@ function onCleared(l,data){
   const r=R.find(x=>x.id===l.region);
   toast(first?`✦ 法則修復：${l.law}<br><small>取得記憶碎片「${l.fragment}」</small>`+(regionDone(r)?`<br><b style="color:${r.color}">${r.name}恢復了色彩！</b>`:''):`已修復過：${l.title}`,3200);
 }
-function onBossBeaten(b){prog.bossBeaten[b.id]={at:Date.now()};saveProg();toast(`擊敗 ${b.title}！`)}
+function onBossBeaten(b,data){const first=!prog.bossBeaten[b.id];
+  prog.bossBeaten[b.id]=prog.bossBeaten[b.id]||{at:Date.now(),elapsed:data&&data.elapsed||null,wrongs:data&&data.wrongs||0,test:!data};
+  const sg=(data&&data.sage)||b.sage;prog.sages=prog.sages||{};
+  if(first&&sg&&!prog.sages[sg])prog.sages[sg]={at:Date.now(),from:b.id,used:null};   // 智者協助卡（每位智者一張；用於普通失序點，之後由外殼/教師端處理使用）
+  saveProg();toast(first?`擊敗 ${b.title}！`+(sg?'<br><small>取得智者協助卡</small>':''):`已擊敗過：${b.title}`,3200)}
 function onTimeout(l){att(l.id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
 
 /* 關卡 → 外殼 訊息（gw-level；舊 __optics 轉接已於 2026-12-22 移除） */
 addEventListener('message',e=>{
-  const m=e.data;if(!m||typeof m!=='object'||!cur||cur.kind!=='level')return;
+  const m=e.data;if(!m||typeof m!=='object'||!cur)return;
   if(e.source!==$('frame').contentWindow)return;
+  if(cur.kind==='boss'){if(m.type!=='gw-level')return;const b=cur.boss;   // 區域魔王（例：光域 lightboss）
+    if(m.level&&m.level!==(b.level||b.id))console.warn('boss id 不符',m.level,b.level||b.id);
+    if(m.event==='cleared')onBossBeaten(b,m.data||{});
+    else if(m.event==='timeout'){att(b.id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
+    else if(m.event==='wrong'){att(b.id).wrongs++;saveProg()}
+    else if(m.event==='exit')closePlay();
+    return}
+  if(cur.kind!=='level')return;
   const l=cur.l;
   if(m.type==='gw-level'){
     if(m.level&&m.level!==l.id)console.warn('level id 不符',m.level,l.id);
