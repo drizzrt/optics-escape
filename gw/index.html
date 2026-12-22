@@ -114,6 +114,13 @@ canvas.static{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
 .dot{pointer-events:none}
 .bossN{cursor:pointer}
 .owleye{animation:owl 4s infinite}
+.noxN{cursor:pointer}
+.noxaura{animation:noxa 3.2s ease-in-out infinite}
+@keyframes noxa{50%{opacity:.45}}
+.noxsay{pointer-events:none;transition:opacity .25s;opacity:0}
+.noxsay.on{opacity:1}
+.noxsay rect,.noxsay path{fill:#1a1024ee;stroke:#b06bff;stroke-width:2}
+.noxsay text{fill:#e6d2ff;font-weight:700;letter-spacing:.06em}
 @keyframes owl{0%,80%,100%{opacity:.25}85%,92%{opacity:1}}
 .heartglow{animation:hg 2.4s ease-in-out infinite}
 @keyframes hg{50%{opacity:.45}}
@@ -392,10 +399,42 @@ function drawMap(){
   const ct=sv('text',{y:7,'text-anchor':'middle','font-size':20,'font-weight':900,fill:co?'#fff':'#bbb',style:'pointer-events:none'},c);ct.textContent=cb?'✔':(co?'核':'🔒');
   c.addEventListener('pointerdown',e=>{e.stopPropagation();selectCore()});
   plate(top,C.label[0],C.label[1]+20,'核心',null,'#7a5aa0');
-  // 夜鴞的眼睛
-  (M.owl.eyes||[]).forEach(q=>sv('circle',{cx:q[0],cy:q[1],r:3.5,fill:'#d9a8ff',class:'owleye',style:'pointer-events:none',filter:'url(#glow)'},top));
+  // 夜鴞：站在左上浮石上（紫光＋像素干擾＋眼睛閃光；點他會嗆聲，氣泡不擋島的點擊）
+  drawNox(s,top);
   fitWorld();
 }
+const NOX_TAUNTS=['法則？背答案就夠了。','你們修得完嗎？','思考？多餘。','裂得越多，我越開心。'];
+let noxIdx=0,noxTimer=0;
+function drawNox(s,top){
+  const O=M.owl;if(!O)return;
+  if(O.img){
+    const d=$('wdefs');d.insertAdjacentHTML('beforeend','<radialGradient id="noxAura"><stop offset="0" stop-color="#b06bff" stop-opacity=".55"/><stop offset=".55" stop-color="#7a3cc8" stop-opacity=".22"/><stop offset="1" stop-color="#7a3cc8" stop-opacity="0"/></radialGradient>');
+    const g=sv('g',{class:'noxN'});
+    s.insertBefore(g,top); // 在名牌層下面
+    sv('ellipse',{cx:O.x+O.w*.53,cy:O.y+O.h*.5,rx:O.w*.62,ry:O.h*.62,fill:'url(#noxAura)',class:'noxaura',style:'pointer-events:none'},g);
+    sv('image',{href:O.img,x:O.x,y:O.y,width:O.w,height:O.h,preserveAspectRatio:'xMidYMid meet'},g);
+    sv('g',{id:'noxPix',style:'pointer-events:none'},g);
+    (O.eyes||[]).forEach(q=>sv('circle',{cx:q[0],cy:q[1],r:2.4,fill:'#e2bcff',class:'owleye',style:'pointer-events:none',filter:'url(#glow)'},g));
+    g.addEventListener('pointerdown',e=>{e.stopPropagation();noxSay()});
+    const b=sv('g',{class:'noxsay',id:'noxSay',transform:`translate(${O.x+O.w*.72},${O.y+2})`},top);
+    sv('path',{d:'M6,30 L-10,24 L10,20 Z'},b);
+    sv('rect',{x:0,y:0,width:160,height:38,rx:10},b);
+    const t=sv('text',{x:12,y:26,'font-size':18},b);t.textContent='';
+  }else (O.eyes||[]).forEach(q=>sv('circle',{cx:q[0],cy:q[1],r:3.5,fill:'#d9a8ff',class:'owleye',style:'pointer-events:none',filter:'url(#glow)'},top));
+}
+function noxSay(){
+  const b=$('noxSay');if(!b)return;const t=b.querySelector('text'),r=b.querySelector('rect');
+  t.textContent=NOX_TAUNTS[noxIdx++%NOX_TAUNTS.length];
+  try{r.setAttribute('width',t.getBBox().width+24)}catch(e){}
+  b.classList.remove('on');void b.getBBox();b.classList.add('on');
+  clearTimeout(noxTimer);noxTimer=setTimeout(()=>{const x=$('noxSay');x&&x.classList.remove('on')},2600);
+}
+setInterval(()=>{ // 夜鴞身邊的紫色像素干擾
+  const g=$('noxPix'),O=M.owl;if(!g||!O.img||document.hidden)return;
+  g.innerHTML='';const n=10+Math.random()*8|0;
+  for(let i=0;i<n;i++){const z=2+Math.random()*4|0;
+    sv('rect',{x:O.x+O.w*(.18+Math.random()*.7),y:O.y+O.h*(.1+Math.random()*.8),width:z,height:z,fill:Math.random()<.5?'#b06bff':'#d9a8ff',opacity:(.35+Math.random()*.6).toFixed(2)},g)}
+},140);
 function lvRow(l,r){
   const b=document.createElement('button');const done=!!prog.cleared[l.id],plan=l.status==='planned';
   b.className='lv'+(done?' done':'')+(plan?' plan':'');b.style.setProperty('--rc',r.color);

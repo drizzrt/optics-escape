@@ -18,12 +18,12 @@
    color  全彩修復版；grey 灰階龜裂版（同構圖，由 color 去色＋裂痕產生，見 LEVEL_API.md §9）
    focus  [x0,y0,x1,y1] 一定要露出的範圍（畫面依此縮放置中，外圍用模糊底圖補滿）
    core   中央核心島：poly 熱區、heart 心臟（核心魔王標記）、label
-   owl    夜鴞所在遠方岩石（眼睛閃光位置） */
+   owl    夜鴞站在左上浮石上：img 立繪、x,y,w,h 底圖座標、eyes 面具眼睛閃光位置（點他會嗆聲） */
 window.GW_MAP = {
   w:1376, h:768, color:'img/map_color.webp', grey:'img/map_grey.webp',
   focus:[50,0,1125,768],
   core:{ poly:[[470,390],[520,290],[670,290],[720,380],[680,470],[610,550],[540,530]], heart:[595,352], label:[595,575] },
-  owl:{ eyes:[[227,118],[235,118]] }
+  owl:{ img:'img/nox.webp', x:154, y:26, w:136, h:135, eyes:[[230.2,40.6],[236.9,41]] }
 };
 
 /* 區域。island＝這個區域在地圖上的島：
