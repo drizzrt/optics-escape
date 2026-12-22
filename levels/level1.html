@@ -367,6 +367,18 @@ $('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()}
 let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
 function say(text,sec=4){bubble={text,until:nowS+sec}}
 
+/* 格物境模式（網址 #...&gw=1）：開場改格物境劇情（2026-12-22 gw-story-sweep，草稿）。 */
+const GWM=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash);
+const PROLOGUE_GW=[
+  {who:'sys',text:'【光域・地下暗房】你一踏進光域，所有的光同時熄滅了。'},
+  {who:'linS',signal:true,text:'{name}，聽得到嗎？這裡是光域——我腦中關於「光」的那一塊。夜鴞正在把這裡的法則一條一條抹掉。'},
+  {who:'linS',signal:true,text:'島上每個失序點，都是一條被弄壞的定律。在這裡，光連直線都走不好了……只能靠你把它修回來。'},
+  {who:'linS',signal:true,text:'他、他發現我了……我把線索寫在筆記裡，藏在每個房間的牆上。拜託你了，{name}——'},
+  {who:'sys',text:'（訊號中斷）'},
+  {who:'owl',text:'訊號已切斷。歡迎來到地下暗房，{name}。這裡沒有光，你什麼也看不見。'},
+  {who:'owl',text:'每個房間給你五分鐘。時間一到……我就把你送回去。'},
+  {who:'me',text:'雷射砲還能用！只要讓光打中門上的感光鎖……可是砲身被弄歪了，中間還有三片紙板擋著。'},
+];
 const PROLOGUE=[
   {who:'sys',text:'【光學研究所・地下一樓】深夜。所有的燈，同時熄滅了。'},
   {who:'linS',signal:true,text:'救、救命……！如果你看到這段訊息，代表夜鴞已經啟動封鎖了！'},
@@ -504,7 +516,7 @@ function startLevel(){
 $('btnLogin').onclick=()=>{
   au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
   myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');
-  state='story';flick=1.2;playDialog(PROLOGUE,startLevel);
+  state='story';flick=1.2;playDialog(GWM?PROLOGUE_GW:PROLOGUE,startLevel);
 };
 $('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
 $('btnAgain').onclick=()=>{$('win').classList.remove('show');newLayout();startLevel()};
@@ -595,7 +607,7 @@ function zapDraw(){
   // 全畫面變暗
   ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);
   if(owl&&owl.width){ctx.save();ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(owl,ox-ow/2,oy-oh/2,ow,oh);ctx.restore()}
-  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx='時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
+  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash)?'時間到。格式化吧，格物者！':'時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
     ctx.fillStyle='rgba(22,16,38,.94)';ctx.strokeStyle='#9d6bff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,tw+26,36,12):ctx.rect(bx,by,tw+26,36);ctx.fill();ctx.stroke();
     ctx.fillStyle='#e9ddff';ctx.fillText(tx,bx+13,by+24)}
   // 1) 蓄能 0.6–1.0
@@ -757,6 +769,9 @@ window.__LVN=1;
 
   if(!GW)return;
   /* ---------- (2) 格物境模式 ---------- */
+  /* 舊「光之學徒」字眼（12-22 gw-story-sweep）：提示卡標題、時間到卡片 */
+  {const h=document.querySelector('#hintBox h2');if(h)h.textContent=h.textContent.replace('光之筆記','林博士的筆記');
+   const lp=document.querySelector('#lock .card p:not(.help)');if(lp)lp.textContent='夜鴞：「時間到。這段記憶……格式化。」';}
   const st=document.createElement('style');st.textContent='#win.show,#cert.show{display:none!important}';document.head.appendChild(st);   // 舊的過關畫面/證書不顯示，改用 #gwWin
   const isEnd=l=>{try{if(l===ENDING)return true}catch(e){}try{if(l===ENDING_TO7)return true}catch(e){}return false};
   const _pd=playDialog;

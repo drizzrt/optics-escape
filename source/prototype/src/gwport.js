@@ -117,6 +117,9 @@
 
   if(!GW)return;
   /* ---------- (2) 格物境模式 ---------- */
+  /* 舊「光之學徒」字眼（12-22 gw-story-sweep）：提示卡標題、時間到卡片 */
+  {const h=document.querySelector('#hintBox h2');if(h)h.textContent=h.textContent.replace('光之筆記','林博士的筆記');
+   const lp=document.querySelector('#lock .card p:not(.help)');if(lp)lp.textContent='夜鴞：「時間到。這段記憶……格式化。」';}
   const st=document.createElement('style');st.textContent='#win.show,#cert.show{display:none!important}';document.head.appendChild(st);   // 舊的過關畫面/證書不顯示，改用 #gwWin
   const isEnd=l=>{try{if(l===ENDING)return true}catch(e){}try{if(l===ENDING_TO7)return true}catch(e){}return false};
   const _pd=playDialog;

@@ -568,6 +568,14 @@ function nextLine(){
 $('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
 let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
 function say(text,sec=4){bubble={text,until:nowS+sec}}
+/* 格物境模式（網址 #...&gw=1）：開場改格物境劇情（2026-12-22 gw-story-sweep，草稿）。 */
+const GWM=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash);
+const PROLOGUE_GW=[
+  {who:'sys',text:'【光域・水族箱】大玻璃水槽咕嘟咕嘟冒著泡，槽底有東西在發光。'},
+  {who:'owl',text:'門鑰匙我丟進水槽底了，{name}。林博士的電鰻「阿折」正在值班，碰到牠可是會麻的。'},
+  {who:'owl',text:'鑰匙就在那裡，清清楚楚。看得到，抓得到嗎？呵呵呵。'},
+  {who:'me',text:'水槽邊有一支機械夾臂！從發射座瞄準鑰匙，伸下去夾。旁邊還有雷射筆，可以拿來看光怎麼走。'},
+];
 const PROLOGUE=[
   {who:'sys',text:'【光學研究所・二樓】水族箱實驗室。大玻璃水槽咕嘟咕嘟冒著泡，槽底有東西在發光。'},
   {who:'owl',text:'門鑰匙我丟進水槽底了，{name}。林博士的電鰻「阿折」正在值班，碰到牠可是會麻的。'},
@@ -614,7 +622,7 @@ function updCtrl(){
   else if(claw.st!=='idle'){fb.disabled=true;fb.textContent='🦾 伸出中…'}
   else{fb.disabled=false;fb.textContent='🦾 發射夾臂'}
 }
-const OWL_MISS=['看得到，抓得到嗎？呵呵呵。','抓到一把水～','瞄得真準，可惜瞄的是影子。','水會騙人的，學徒。','再試幾次也一樣喔。'];
+const OWL_MISS=['看得到，抓得到嗎？呵呵呵。','抓到一把水～','瞄得真準，可惜瞄的是影子。',(GWM?'水會騙人的，格物者。':'水會騙人的，學徒。'),'再試幾次也一樣喔。'];
 const OWL_ZAP=['阿折，做得好！','滋滋滋～麻了吧？','阿折可是很盡責的。'];
 function updClaw(dt){
   if(claw.st==='idle')return;const d=dirOf(claw.ang);
@@ -708,7 +716,7 @@ function startLevel(){
   startedAt=performance.now();state='play';setTimeout(()=>say('拖曳瞄準，按「發射夾臂」',4),600);
 }
 $('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
-  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(GWM?PROLOGUE_GW:PROLOGUE,startLevel)};
 $('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
 $('btnAgain').onclick=()=>{$('win').classList.remove('show');newLayout();startLevel()};
 $('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
@@ -798,7 +806,7 @@ function zapDraw(){
   // 全畫面變暗
   ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);
   if(owl&&owl.width){ctx.save();ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(owl,ox-ow/2,oy-oh/2,ow,oh);ctx.restore()}
-  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx='時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
+  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash)?'時間到。格式化吧，格物者！':'時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
     ctx.fillStyle='rgba(22,16,38,.94)';ctx.strokeStyle='#9d6bff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,tw+26,36,12):ctx.rect(bx,by,tw+26,36);ctx.fill();ctx.stroke();
     ctx.fillStyle='#e9ddff';ctx.fillText(tx,bx+13,by+24)}
   // 1) 蓄能 0.6–1.0
@@ -960,6 +968,9 @@ window.__LVN=3;
 
   if(!GW)return;
   /* ---------- (2) 格物境模式 ---------- */
+  /* 舊「光之學徒」字眼（12-22 gw-story-sweep）：提示卡標題、時間到卡片 */
+  {const h=document.querySelector('#hintBox h2');if(h)h.textContent=h.textContent.replace('光之筆記','林博士的筆記');
+   const lp=document.querySelector('#lock .card p:not(.help)');if(lp)lp.textContent='夜鴞：「時間到。這段記憶……格式化。」';}
   const st=document.createElement('style');st.textContent='#win.show,#cert.show{display:none!important}';document.head.appendChild(st);   // 舊的過關畫面/證書不顯示，改用 #gwWin
   const isEnd=l=>{try{if(l===ENDING)return true}catch(e){}try{if(l===ENDING_TO7)return true}catch(e){}return false};
   const _pd=playDialog;
