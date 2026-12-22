@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>格物境（試作）</title>
+<style>
+:root{--ink:#e9e1cf;--dim:#8d8676;--bg:#14110d;--panel:#1f1a14;--line:#4a3f30;--acc:#ffcf4a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+body{background:radial-gradient(ellipse at 40% 40%,#2a231a 0%,#14110d 70%)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.07;background-image:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 34px),repeating-linear-gradient(90deg,#fff 0 1px,transparent 1px 34px)}
+button{font:inherit;color:inherit;cursor:pointer}
+.screen{position:fixed;inset:0;display:none}
+.screen.on{display:flex}
+.btn{background:#3a2f22;border:2px solid #7a6545;border-radius:10px;padding:10px 18px;font-size:17px;box-shadow:0 3px 0 #0008}
+.btn:active{transform:translateY(2px);box-shadow:none}
+.btn.pri{background:#6b4f1d;border-color:var(--acc);color:#fff4d0}
+.btn.sm{padding:6px 12px;font-size:14px}
+h1{font-weight:900;letter-spacing:.2em;margin:0}
+/* 登入 */
+#login{align-items:center;justify-content:center;flex-direction:column;gap:18px}
+#login h1{font-size:54px;color:#f3e4bf;text-shadow:0 0 18px #ffcf4a55}
+#login .sub{color:var(--dim);letter-spacing:.3em}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:22px 26px;display:flex;flex-direction:column;gap:12px;min-width:340px}
+.card label{display:flex;align-items:center;gap:10px;font-size:18px}
+.card input{flex:1;font:inherit;font-size:20px;background:#0e0c09;color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:8px 10px}
+#loginErr{color:#ff8b7a;min-height:1.2em;font-size:14px}
+/* 對話 */
+#intro{align-items:flex-end;justify-content:center;background:#0c0a08 radial-gradient(ellipse at 50% 30%,#2b2a28,#0c0a08 70%);filter:grayscale(.85)}
+#intro .actor{position:absolute;bottom:170px;height:min(62vh,480px);transition:opacity .3s,transform .3s;opacity:0}
+#intro .actor.on{opacity:1}
+#aL{left:6%}#aR{right:6%}
+#intro .actor.speak{filter:drop-shadow(0 0 12px #ffcf4a66)}
+#intro .actor.nox.speak{filter:drop-shadow(0 0 16px #b06bffaa)}
+.dlg{position:relative;z-index:2;width:min(920px,92vw);margin-bottom:22px;background:#15120ecc;border:2px solid #7a6545;border-radius:14px;padding:16px 22px 18px;min-height:130px}
+.dlg .who{font-weight:900;color:var(--acc);margin-bottom:6px;font-size:18px}
+.dlg .who.radio:after{content:"  ◉ 無線電";font-size:12px;color:#9ad;letter-spacing:.1em}
+.dlg .who.nox{color:#c79bff}
+.dlg .txt{font-size:21px;line-height:1.6}
+.dlg .nx{position:absolute;right:16px;bottom:8px;color:var(--dim);font-size:13px}
+#skip{position:absolute;right:18px;top:14px;z-index:3}
+/* 地圖 */
+#map{flex-direction:row}
+#mapL{flex:1;position:relative;min-width:0}
+#mapR{width:330px;background:#1a160fdd;border-left:2px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#topbar{position:absolute;left:14px;top:10px;right:14px;display:flex;align-items:center;gap:12px;z-index:2;pointer-events:none}
+#topbar>*{pointer-events:auto}
+#topbar .ttl{font-size:22px;font-weight:900;letter-spacing:.15em;color:#f3e4bf}
+#topbar .who{color:var(--dim);font-size:14px}
+#topbar .sp{flex:1}
+#brain{position:absolute;inset:44px 6px 6px 6px;width:calc(100% - 12px);height:calc(100% - 50px)}
+.rg{cursor:pointer;transition:fill .6s}
+.rg.locked{cursor:not-allowed}
+.rg.sel{stroke:#fff3c4 !important;stroke-width:5}
+.rlabel{font-size:30px;font-weight:900;pointer-events:none;letter-spacing:.1em;paint-order:stroke;stroke:#0009;stroke-width:5}
+.rsub{font-size:17px;pointer-events:none;paint-order:stroke;stroke:#000a;stroke-width:4}
+.dot{pointer-events:none}
+.bossN{cursor:pointer}
+#panelHead{padding:16px 16px 8px;border-bottom:1px solid var(--line)}
+#panelHead .nm{font-size:24px;font-weight:900;letter-spacing:.1em}
+#panelHead .lw{color:var(--dim);font-size:14px}
+.bar{height:10px;background:#0d0b08;border:1px solid var(--line);border-radius:6px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .6s}
+#list{flex:1;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.lv{display:flex;align-items:center;gap:10px;background:#262017;border:2px solid #3e3426;border-radius:10px;padding:9px 10px;text-align:left;width:100%}
+.lv .n{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#0d0b08;border:2px solid #555;font-weight:900;flex:none}
+.lv .t{flex:1;min-width:0}
+.lv .t b{display:block;font-size:17px}
+.lv .t small{color:var(--dim);font-size:12.5px}
+.lv.done .n{background:var(--rc,#ffcf4a);color:#1a140c;border-color:#fff8}
+.lv.plan{opacity:.45;cursor:default}
+.lv.boss{border-color:#6b3d8f;background:#24182c}
+.lv.boss.lock{opacity:.5}
+.tag{font-size:11px;padding:1px 6px;border-radius:6px;background:#0007;color:#d9b36a;margin-left:4px;white-space:nowrap}
+#frag{border-top:1px solid var(--line);padding:10px 14px;max-height:34%;overflow:auto}
+#frag h3{margin:0 0 6px;font-size:15px;color:#c79bff;letter-spacing:.15em}
+#frag ul{margin:0;padding-left:18px;font-size:14px;line-height:1.6}
+#frag .empty{color:var(--dim);font-size:13px}
+/* 關卡 iframe */
+#play{flex-direction:column;background:#000;z-index:10}
+#play iframe{flex:1;border:0;width:100%;background:#000}
+#playBar{position:absolute;right:8px;top:8px;display:flex;gap:8px;z-index:2}
+#playBar .btn{background:#000a;font-size:13px;padding:5px 10px}
+#fake{display:none;position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#120f16;color:#ddd;z-index:1}
+/* 提示 */
+#toast{position:fixed;left:50%;top:18%;transform:translate(-50%,-20px);background:#1c1626f2;border:2px solid #b07bff;color:#f2e6ff;border-radius:14px;padding:16px 26px;font-size:19px;z-index:50;opacity:0;pointer-events:none;transition:.35s;text-align:center;max-width:80vw}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#dev{position:fixed;left:10px;bottom:10px;z-index:40;background:#000c;border:1px solid #555;border-radius:10px;padding:8px 10px;font-size:13px;display:none;flex-direction:column;gap:5px}
+#dev.on{display:flex}
+body:not(.onmap) #dev{display:none}
+#dev label{display:flex;gap:6px;align-items:center}
+@media (max-width:1100px){#mapR{width:290px}.rlabel{font-size:34px}}
+</style>
+</head>
+<body>
+
+<!-- 1 登入 -->
+<section id="login" class="screen on">
+  <h1>格物境</h1>
+  <div class="sub">— 失去法則的世界 —</div>
+  <div class="card">
+    <label>座號 <input id="seat" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+    <label>姓名 <input id="name" maxlength="10" autocomplete="off"></label>
+    <div id="loginErr"></div>
+    <button class="btn pri" id="goLogin">進入格物境</button>
+  </div>
+</section>
+
+<!-- 2 開場對話 -->
+<section id="intro" class="screen">
+  <img id="aL" class="actor" alt="">
+  <img id="aR" class="actor" alt="">
+  <button id="skip" class="btn sm">跳過 ▶▶</button>
+  <div class="dlg" id="dlg"><div class="who" id="who"></div><div class="txt" id="txt"></div><div class="nx">點一下繼續 ▼</div></div>
+</section>
+
+<!-- 3 世界地圖 -->
+<section id="map" class="screen">
+  <div id="mapL">
+    <div id="topbar">
+      <span class="ttl">格物境</span><span class="who" id="whoami"></span><span class="sp"></span>
+      <button class="btn sm" id="replay">重看開場</button>
+      <button class="btn sm" id="logout">登出</button>
+    </div>
+    <svg id="brain" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <aside id="mapR">
+    <div id="panelHead"><div class="nm" id="pName">點選大腦區域</div><div class="lw" id="pLaw">每個區域裡有數個失序點</div><div class="bar"><i id="pBar" style="width:0"></i></div></div>
+    <div id="list"></div>
+    <div id="frag"><h3>記憶碎片</h3><div id="fragList"></div></div>
+  </aside>
+</section>
+
+<!-- 4 關卡 -->
+<section id="play" class="screen">
+  <iframe id="frame" allow="autoplay; fullscreen"></iframe>
+  <div id="fake"><div id="fakeT" style="font-size:28px;font-weight:900"></div><div style="color:#aaa">（魔王戰製作中，這是佔位畫面）</div></div>
+  <div id="playBar">
+    <button class="btn" id="markClear" style="display:none;border-color:#b07bff">標記過關（測試）</button>
+    <button class="btn" id="back">← 返回地圖</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+<div id="dev">
+  <b>開發工具</b>
+  <label><input type="checkbox" id="devBoss"> 強制開放魔王</label>
+  <label><input type="checkbox" id="devMark"> 所有關卡顯示「標記過關」</label>
+  <button class="btn sm" id="devReset">清除本人進度</button>
+</div>
+
+<script src="levels.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const QS=new URLSearchParams(location.search);
+const DEV=QS.get('dev')==='1';
+const R=GW_REGIONS, L=GW_LEVELS, CORE=GW_CORE;
+const KEY='gw.v1';
+
+/* ===== 資料層（之後換 Firebase 時只改這段） ===== */
+let me=null, prog=null, devFlags={boss:false,mark:false};
+function blankProgress(){return{v:1,mode:'breakthrough',team:null,cleared:{},bossBeaten:{},fragments:[],attempts:{},seenIntro:false,teacher:{forcedBoss:{},assists:{}}}}
+function progKey(){return KEY+'.p.'+me.seat+'.'+me.name}
+function loadProg(){try{prog=Object.assign(blankProgress(),JSON.parse(localStorage.getItem(progKey())||'{}'))}catch(e){prog=blankProgress()}}
+function saveProg(){localStorage.setItem(progKey(),JSON.stringify(prog))}
+function att(id){return prog.attempts[id]||(prog.attempts[id]={plays:0,timeouts:0,wrongs:0})}
+
+/* ===== 規則 ===== */
+const playable=r=>L.filter(l=>l.region===r.id&&l.status!=='planned');
+const levelsOf=r=>L.filter(l=>l.region===r.id).sort((a,b)=>a.order-b.order);
+function regionPct(r){const p=playable(r);if(!p.length)return 0;return p.filter(l=>prog.cleared[l.id]).length/p.length}
+function regionDone(r){return playable(r).length>0&&regionPct(r)===1}
+function bossOpen(r){return devFlags.boss||!!prog.teacher.forcedBoss[r.boss.id]||regionDone(r)}
+function coreOpen(){const o=R.filter(r=>r.open&&playable(r).length);return devFlags.boss||!!prog.teacher.forcedBoss[CORE.id]||(o.length&&o.every(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]))}
+
+/* ===== 登入 ===== */
+function showScreen(id){document.body.classList.toggle('onmap',id==='map');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+(function(){const p=JSON.parse(localStorage.getItem(KEY+'.me')||'null');if(p){$('seat').value=p.seat;$('name').value=p.name}})();
+$('goLogin').onclick=()=>{
+  const seat=$('seat').value.trim().replace(/^0+(?=\d)/,''),name=$('name').value.trim();
+  if(!/^\d{1,3}$/.test(seat)){$('loginErr').textContent='請輸入座號（數字）';return}
+  if(!name){$('loginErr').textContent='請輸入姓名';return}
+  me={seat:seat.padStart(2,'0'),name};localStorage.setItem(KEY+'.me',JSON.stringify(me));loadProg();
+  if(prog.seenIntro)enterMap();else startIntro();
+};
+['seat','name'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')$('goLogin').click()}));
+$('logout').onclick=()=>{me=null;showScreen('login')};
+
+/* ===== 開場對話 ===== */
+const IMG={lin:'img/lin.webp',linS:'img/lin_scared.webp',nox:'img/nox.webp',stu:'img/stu.webp',cheer:'img/stu_cheer.webp'};
+const SCRIPT=[
+  {who:'系統',txt:'格物境 連線中……意識同步完成。歡迎，格物者 {name}。'},
+  {who:'林博士',radio:1,L:'lin',txt:'聽得到嗎？我是林博士。你現在在我的意識裡——這個世界叫「格物境」。'},
+  {who:'林博士',radio:1,L:'linS',txt:'有人一直不加思索地把答案丟進來……我的世界開始失去法則。光不再直進，槓桿不再平衡。'},
+  {who:'？？？',nox:1,R:'nox',txt:'答案就夠了。思考？多餘。'},
+  {who:'林博士',radio:1,L:'linS',R:'nox',txt:'那是夜鴞……別聽他的！地圖上灰掉的地方就是「失序點」。'},
+  {who:'林博士',radio:1,L:'lin',R:'stu',txt:'用你自己的推理把法則修回來，每修好一個，我就能想起一段記憶。'},
+  {who:'{name}',R:'cheer',L:'lin',txt:'交給我吧，博士！'}
+];
+let si=0;
+function startIntro(){si=0;showScreen('intro');renderLine()}
+function renderLine(){
+  const s=SCRIPT[si],f=t=>t.replace('{name}',me.name);
+  $('who').textContent=f(s.who);$('who').className='who'+(s.radio?' radio':'')+(s.nox?' nox':'');$('txt').textContent=f(s.txt);
+  [['aL',s.L],['aR',s.R]].forEach(([id,k])=>{const e=$(id);if(k){e.src=IMG[k];e.classList.add('on')}else e.classList.remove('on');
+    e.classList.toggle('nox',k==='nox');e.classList.toggle('speak',!!k&&((id==='aL'&&s.radio)||(id==='aR'&&!s.radio)))});
+  $('intro').style.filter=si>=SCRIPT.length-1?'grayscale(.4)':'grayscale(.85)';
+}
+$('intro').addEventListener('pointerdown',e=>{if(e.target.id==='skip')return;si++;if(si>=SCRIPT.length)endIntro();else renderLine()});
+$('skip').onclick=endIntro;
+function endIntro(){prog.seenIntro=true;saveProg();enterMap()}
+$('replay').onclick=startIntro;
+
+/* ===== 世界地圖（林博士側臉大腦） ===== */
+const SHAPE={
+  light:{d:'M372 268 C352 170 430 92 540 86 L566 232 L470 318 C420 322 380 300 372 268Z',lab:[455,205],boss:[430,265],dots:[[470,128],[505,150],[420,168],[455,240],[500,280],[405,225],[525,200]]},
+  mech:{d:'M540 86 C650 70 742 104 782 170 L652 250 L566 232Z',lab:[655,150],boss:[700,175],dots:[[590,112],[630,108],[680,110],[600,190],[730,140],[625,220]]},
+  sound:{d:'M782 170 C830 222 828 300 800 338 L694 336 L652 250Z',lab:[748,270],boss:null,dots:[]},
+  matter:{d:'M470 318 L566 232 L652 250 L694 336 C640 382 540 384 470 318Z',lab:[580,305],boss:[640,330],dots:[[520,320],[560,268],[610,272],[555,350],[600,355]]},
+  elec:{d:'M694 336 L800 338 C796 392 748 414 706 404 C686 388 684 360 694 336Z',lab:[745,372],boss:null,dots:[]}
+};
+const HEAD='M300 150 C330 58 520 22 655 52 C800 86 872 200 862 330 C856 425 808 480 770 506 L772 660 L520 660 L522 588 C470 594 428 596 400 566 C382 546 396 516 382 500 C360 498 352 482 362 466 C342 456 346 440 362 430 C332 418 322 398 342 378 L298 352 C286 342 296 322 318 312 C298 262 288 204 300 150Z';
+const NS='http://www.w3.org/2000/svg';
+function sv(tag,at,par){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(par)par.appendChild(e);return e}
+function mix(c,p){const h=c.replace('#',''),r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16),G=[78,74,68];
+  return`rgb(${Math.round(G[0]+(r-G[0])*p)},${Math.round(G[1]+(g-G[1])*p)},${Math.round(G[2]+(b-G[2])*p)})`}
+let selRegion=null;
+function drawMap(){
+  const s=$('brain');s.innerHTML='';
+  const defs=sv('defs',{},s);
+  defs.innerHTML='<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>'+
+    '<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+
+    '<radialGradient id="coreG"><stop offset="0" stop-color="#e6c8ff"/><stop offset=".5" stop-color="#8a4fd6"/><stop offset="1" stop-color="#2a1540"/></radialGradient>';
+  // 頭部輪廓（側臉，面向左）
+  sv('path',{d:HEAD,fill:'#2a241c',stroke:'#8d7a5c','stroke-width':4,filter:'url(#rough)'},s);
+  sv('path',{d:'M318 312 C300 300 300 280 312 270',fill:'none',stroke:'#8d7a5c','stroke-width':3,filter:'url(#rough)'},s);
+  // 圓眼鏡（博士伏筆）
+  sv('circle',{cx:378,cy:330,r:30,fill:'#0006',stroke:'#b9a27a','stroke-width':4,filter:'url(#rough)'},s);
+  sv('path',{d:'M408 326 L470 314',stroke:'#b9a27a','stroke-width':4,filter:'url(#rough)'},s);
+  sv('path',{d:'M520 588 C540 560 560 520 560 470',fill:'none',stroke:'#5c4f3c','stroke-width':3,filter:'url(#rough)'},s);
+  // 腦幹（通往核心）
+  sv('path',{d:'M600 360 C620 420 640 470 650 560',fill:'none',stroke:'#4b3f63','stroke-width':22,'stroke-linecap':'round',filter:'url(#rough)'},s);
+  R.forEach(r=>{
+    const sh=SHAPE[r.id];if(!sh)return;
+    const pct=r.open?regionPct(r):0,done=r.open&&regionDone(r);
+    const g=sv('g',{},s);
+    const p=sv('path',{d:sh.d,class:'rg'+(r.open?'':' locked')+(selRegion===r.id?' sel':''),fill:r.open?mix(r.color,.15+.85*pct):'#2f2c28',stroke:done?r.color:'#a3957d','stroke-width':3,filter:done?'url(#glow)':'url(#rough)','data-r':r.id},g);
+    p.addEventListener('pointerdown',()=>selectRegion(r.id));
+    // 失序點小點
+    if(r.open)levelsOf(r).forEach((l,i)=>{const d=sh.dots[i];if(!d)return;
+      sv('circle',{cx:d[0],cy:d[1],r:l.status==='planned'?5:9,class:'dot',fill:prog.cleared[l.id]?'#fff6cf':(l.status==='planned'?'#0000':'#1a1612'),stroke:prog.cleared[l.id]?r.color:'#cfc3a8','stroke-width':l.status==='planned'?1.5:3,'stroke-dasharray':l.status==='planned'?'3 3':''},g)});
+    const t=sv('text',{x:sh.lab[0],y:sh.lab[1],'text-anchor':'middle',class:'rlabel',fill:r.open?(pct>0?'#fff8e0':'#d8cfbd'):'#77705f'},g);t.textContent=r.name;
+    const st=sv('text',{x:sh.lab[0],y:sh.lab[1]+24,'text-anchor':'middle',class:'rsub',fill:'#cfc3a8'},g);
+    st.textContent=!r.open?'未開放':(playable(r).length?Math.round(pct*100)+'%':'籌備中');
+    // 區域魔王
+    if(r.boss&&sh.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id];
+      const b=sv('g',{class:'bossN',transform:`translate(${sh.boss[0]},${sh.boss[1]})`},g);
+      sv('polygon',{points:'0,-16 15,0 0,16 -15,0',fill:bt?r.color:(op?'#6b2d9c':'#2a2630'),stroke:op?'#e0c2ff':'#6a6370','stroke-width':3},b);
+      const bl=sv('text',{y:5,'text-anchor':'middle','font-size':14,fill:'#fff',style:'pointer-events:none'},b);bl.textContent=op?'魔':'🔒';
+      b.addEventListener('pointerdown',e=>{e.stopPropagation();selectRegion(r.id)});}
+  });
+  // 核心大魔王
+  const co=coreOpen(),cb=prog.bossBeaten[CORE.id];
+  const c=sv('g',{class:'bossN',transform:'translate(610,250)'},s);
+  sv('circle',{r:26,fill:co?'url(#coreG)':'#25202b',stroke:co?'#e6c8ff':'#5d566a','stroke-width':4,filter:co?'url(#glow)':''},c);
+  const ct=sv('text',{y:6,'text-anchor':'middle','font-size':18,'font-weight':900,fill:co?'#fff':'#8a8295',style:'pointer-events:none'},c);ct.textContent=cb?'✔':(co?'核':'🔒');
+  c.addEventListener('pointerdown',e=>{e.stopPropagation();selectCore()});
+}
+function lvRow(l,r){
+  const b=document.createElement('button');const done=!!prog.cleared[l.id],plan=l.status==='planned';
+  b.className='lv'+(done?' done':'')+(plan?' plan':'');b.style.setProperty('--rc',r.color);
+  const tag=plan?'<span class="tag">籌備中</span>':l.status==='needs-port'?'<span class="tag">舊版待移植</span>':l.status==='no-report'?'<span class="tag">測試</span>':'';
+  b.innerHTML=`<span class="n">${done?'✔':l.order}</span><span class="t"><b>${l.title}${tag}</b><small>${l.law}${done?'　・已修復':''}</small></span>`;
+  if(!plan)b.onclick=()=>openLevel(l);return b;
+}
+function selectRegion(id){
+  const r=R.find(x=>x.id===id);selRegion=id;drawMap();
+  $('pName').textContent=r.name;$('pName').style.color=r.open?r.color:'#888';
+  const list=$('list');list.innerHTML='';
+  if(!r.open){$('pLaw').textContent='此區域未開放';$('pBar').style.width='0';list.innerHTML='<div style="color:#8d8676;padding:10px">這片區域還在沉睡……（未開放）</div>';return}
+  const p=playable(r),c=p.filter(l=>prog.cleared[l.id]).length;
+  $('pLaw').textContent=`${r.law}　已修復 ${c}／${p.length}`+(levelsOf(r).length>p.length?`（另有 ${levelsOf(r).length-p.length} 個籌備中）`:'');
+  $('pBar').style.width=Math.round(regionPct(r)*100)+'%';$('pBar').style.background=r.color;
+  levelsOf(r).forEach(l=>list.appendChild(lvRow(l,r)));
+  if(r.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id],b=document.createElement('button');
+    b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${bt?'✔':(op?'魔':'🔒')}</span><span class="t"><b>${r.boss.title}</b><small>${bt?'已擊敗':(op?'已開啟':'修復本區所有失序點後開啟')}</small></span>`;
+    if(op)b.onclick=()=>openBoss(r.boss,r);list.appendChild(b)}
+}
+function selectCore(){
+  selRegion=null;drawMap();$('pName').textContent='核心';$('pName').style.color='#c79bff';
+  const done=R.filter(r=>r.open&&playable(r).length).filter(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]).length;
+  $('pLaw').textContent=`擊敗各區域魔王後開啟（${done} 區已完成）`;$('pBar').style.width='0';
+  const list=$('list');list.innerHTML='';const op=coreOpen(),b=document.createElement('button');
+  b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${prog.bossBeaten[CORE.id]?'✔':(op?'核':'🔒')}</span><span class="t"><b>${CORE.title}</b><small>${op?'已開啟':'尚未開啟'}</small></span>`;
+  if(op)b.onclick=()=>openBoss(CORE,null);list.appendChild(b);
+}
+function drawFrags(){
+  const f=$('fragList');if(!prog.fragments.length){f.innerHTML='<div class="empty">修復失序點就能找回博士的記憶碎片。</div>';return}
+  f.innerHTML='<ul>'+prog.fragments.map(id=>{const l=L.find(x=>x.id===id);return`<li>${l?l.fragment:id}</li>`}).join('')+'</ul>';
+}
+function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;drawMap();drawFrags();if(selRegion)selectRegion(selRegion);else selectRegion('light')}
+
+/* ===== 關卡外殼 ===== */
+let cur=null; // {kind:'level'|'boss', l, boss}
+function openLevel(l){
+  cur={kind:'level',l};att(l.id).plays++;saveProg();
+  const hash=l.proto==='optics'?`#lv=${l.lv}&seat=${encodeURIComponent(me.seat)}&name=${encodeURIComponent(me.name)}&first=1&next=0`
+    :`#seat=${encodeURIComponent(me.seat)}&name=${encodeURIComponent(me.name)}&gw=1`;
+  $('fake').style.display='none';$('frame').style.display='';$('frame').src=l.url+hash;
+  $('markClear').style.display=(l.status!=='ready'||devFlags.mark)?'':'none';showScreen('play');
+}
+function openBoss(boss,r){
+  cur={kind:'boss',boss,r};$('frame').src='about:blank';
+  if(boss.url){$('frame').src=boss.url+`#seat=${me.seat}&name=${encodeURIComponent(me.name)}&gw=1`;$('fake').style.display='none'}
+  else{$('frame').style.display='none';$('fake').style.display='flex';$('fakeT').textContent=boss.title}
+  $('markClear').style.display='';showScreen('play');
+}
+function closePlay(){$('frame').src='about:blank';$('frame').style.display='';cur=null;enterMap()}
+$('back').onclick=closePlay;
+$('markClear').onclick=()=>{if(!cur)return;if(cur.kind==='level')onCleared(cur.l,{test:true});else onBossBeaten(cur.boss);closePlay()};
+function toast(html,ms){const t=$('toast');t.innerHTML=html;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms||2600)}
+function onCleared(l,data){
+  const first=!prog.cleared[l.id];
+  prog.cleared[l.id]=prog.cleared[l.id]||{at:Date.now(),elapsed:data&&data.elapsed||null,wrongs:data&&data.wrongs||0,assisted:false,test:!!(data&&data.test)};
+  if(first&&!prog.fragments.includes(l.id))prog.fragments.push(l.id);saveProg();
+  const r=R.find(x=>x.id===l.region);
+  toast(first?`✦ 法則修復：${l.law}<br><small>取得記憶碎片「${l.fragment}」</small>`+(regionDone(r)?`<br><b style="color:${r.color}">${r.name}恢復了色彩！</b>`:''):`已修復過：${l.title}`,3200);
+}
+function onBossBeaten(b){prog.bossBeaten[b.id]={at:Date.now()};saveProg();toast(`擊敗 ${b.title}！`)}
+function onTimeout(l){att(l.id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
+
+/* 關卡 → 外殼 訊息（新介面 gw-level ＋ 舊光之學徒 __optics 轉接） */
+addEventListener('message',e=>{
+  const m=e.data;if(!m||typeof m!=='object'||!cur||cur.kind!=='level')return;
+  if(e.source!==$('frame').contentWindow)return;
+  const l=cur.l;
+  if(m.type==='gw-level'){
+    if(m.level&&m.level!==l.id)console.warn('level id 不符',m.level,l.id);
+    if(m.event==='cleared')onCleared(l,m.data||{});
+    else if(m.event==='timeout')onTimeout(l);
+    else if(m.event==='wrong'){att(l.id).wrongs++;saveProg()}
+    else if(m.event==='exit')closePlay();
+    return;
+  }
+  if(m.__optics){ // 舊協定
+    if(m.type==='ready')e.source.postMessage({type:'go'},'*');
+    else if(m.type==='cleared')onCleared(l,m);
+    else if(m.type==='next')closePlay();
+    else if(m.type==='retreat')onTimeout(l);
+  }
+});
+
+/* ===== 開發工具（?dev=1） ===== */
+if(DEV){$('dev').classList.add('on');
+  try{devFlags=Object.assign(devFlags,JSON.parse(localStorage.getItem(KEY+'.dev')||'{}'))}catch(e){}
+  $('devBoss').checked=devFlags.boss;$('devMark').checked=devFlags.mark;
+  const sd=()=>{localStorage.setItem(KEY+'.dev',JSON.stringify(devFlags));if(me&&$('map').classList.contains('on'))enterMap()};
+  $('devBoss').onchange=e=>{devFlags.boss=e.target.checked;sd()};$('devMark').onchange=e=>{devFlags.mark=e.target.checked;sd()};
+  $('devReset').onclick=()=>{if(me&&confirm('清除 '+me.name+' 的進度？')){localStorage.removeItem(progKey());loadProg();prog.seenIntro=true;saveProg();enterMap()}};
+}
+</script>
+</body>
+</html>
