@@ -37,7 +37,7 @@ window.GW_LEVELS = [
   { id:'light7', region:'light', order:7, title:'稜鏡工坊', law:'稜鏡與光速', fragment:'稜鏡之心',         url:'../levels/level7.html', status:'needs-port', proto:'optics', lv:7 },
 
   // ── 機械域（簡單機械六關）
-  { id:'mech1', region:'mech', order:1, title:'巨石閘門', law:'槓桿原理', fragment:'撐起巨石的支點', url:'../mech/mech1.html', status:'no-report', proto:'gw' },
+  { id:'mech1', region:'mech', order:1, title:'巨石閘門', law:'槓桿原理', fragment:'撐起巨石的支點', url:'../mech/mech1.html', status:'ready', proto:'gw' },
   { id:'mech2', region:'mech', order:2, title:'工具間',   law:'生活中的槓桿', fragment:'工具箱的祕密', url:null, status:'planned', proto:'gw' },
   { id:'mech3', region:'mech', order:3, title:'滑輪井',   law:'滑輪',     fragment:'井底的水桶',     url:null, status:'planned', proto:'gw' },
   { id:'mech4', region:'mech', order:4, title:'生鏽絞盤', law:'輪軸',     fragment:'轉動的絞盤',     url:null, status:'planned', proto:'gw' },
