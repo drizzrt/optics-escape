@@ -19,44 +19,104 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.sm{padding:6px 12px;font-size:14px}
 h1{font-weight:900;letter-spacing:.2em;margin:0}
 /* 登入 */
-#login{align-items:center;justify-content:center;flex-direction:column;gap:18px}
-#login h1{font-size:54px;color:#f3e4bf;text-shadow:0 0 18px #ffcf4a55}
-#login .sub{color:var(--dim);letter-spacing:.3em}
-.card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:22px 26px;display:flex;flex-direction:column;gap:12px;min-width:340px}
-.card label{display:flex;align-items:center;gap:10px;font-size:18px}
-.card input{flex:1;font:inherit;font-size:20px;background:#0e0c09;color:var(--ink);border:2px solid var(--line);border-radius:8px;padding:8px 10px}
-#loginErr{color:#ff8b7a;min-height:1.2em;font-size:14px}
+#login{align-items:center;justify-content:center;flex-direction:column;gap:14px;overflow:hidden;background:#0b0a0d}
+#login .kv{position:absolute;inset:-3%;background:url(img/keyart.webp) center/cover no-repeat;animation:kvdrift 40s ease-in-out infinite alternate;filter:saturate(.9) brightness(.8)}
+@keyframes kvdrift{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.08) translate(-1.5%,-1%)}}
+#login .scrim{position:absolute;inset:0;background:radial-gradient(ellipse 46% 60% at 50% 52%,#0a080cd9 0%,#0a080c99 45%,#0000 75%),linear-gradient(180deg,#000a,#0000 30%,#0000 70%,#000c)}
+.fog{position:absolute;inset:-20% -40%;pointer-events:none;opacity:.55;background:
+  radial-gradient(ellipse 22% 14% at 20% 70%,#c9c3d455,#0000 70%),radial-gradient(ellipse 30% 12% at 70% 80%,#b8b2c544,#0000 70%),
+  radial-gradient(ellipse 25% 10% at 45% 30%,#d6d0e033,#0000 70%),radial-gradient(ellipse 18% 9% at 85% 40%,#cfc8da33,#0000 70%);
+  animation:fogmove 38s linear infinite}
+.fog.f2{animation-duration:61s;animation-direction:reverse;opacity:.4;transform:scaleX(-1)}
+@keyframes fogmove{from{translate:-8% 0}50%{translate:6% -2%}to{translate:-8% 0}}
+canvas.static{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#login .flick{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 18% 30% at 50% 40%,#ffcf4a22,#0000 70%);animation:flick 5s infinite}
+@keyframes flick{0%,100%{opacity:.8}7%{opacity:.2}9%{opacity:.9}11%{opacity:.35}13%{opacity:.85}60%{opacity:.7}62%{opacity:.3}63%{opacity:.8}}
+#login .ttlwrap{position:relative;text-align:center;z-index:2}
+#login h1{font-size:clamp(64px,10vh,96px);letter-spacing:.32em;margin-right:-.32em;line-height:1.05;font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  background:linear-gradient(180deg,#fff3c8 0%,#e7c072 38%,#9c6a2a 62%,#e9cf8e 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 0 #2a1a08) drop-shadow(0 0 18px #ffcf4a55);position:relative}
+#login h1:after{content:"格物境";position:absolute;left:0;top:0;width:100%;color:#b06bff;-webkit-text-fill-color:#b06bff;background:none;opacity:0;animation:glitch 6s infinite;clip-path:inset(40% 0 45% 0)}
+@keyframes glitch{0%,92%,100%{opacity:0;transform:none}93%{opacity:.7;transform:translate(-6px,0)}95%{opacity:.6;transform:translate(5px,0);clip-path:inset(10% 0 70% 0)}97%{opacity:0}}
+#login .sub{color:#d8c9a6;letter-spacing:.55em;margin-right:-.55em;font-size:18px;display:flex;align-items:center;gap:14px;justify-content:center;text-shadow:0 1px 3px #000}
+#login .sub:before,#login .sub:after{content:"";width:60px;height:1px;background:linear-gradient(90deg,#0000,#c9a35f)}
+#login .sub:after{transform:scaleX(-1)}
+.idcard{position:relative;z-index:2;width:400px;padding:0 0 18px;border-radius:12px;color:#2b2015;
+  background:linear-gradient(160deg,#efe2c2 0%,#e2cfa2 55%,#cfb682 100%);border:3px solid #8a6328;
+  box-shadow:0 0 0 2px #2a1a08,0 0 0 5px #b88a3e,0 0 0 7px #2a1a08,0 18px 40px #000c,inset 0 0 40px #8a632855}
+.idcard:before{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;opacity:.25;background:repeating-linear-gradient(90deg,#0000 0 3px,#7a5a2a11 3px 4px)}
+.idcard .rv{position:absolute;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff0c0,#a2762f 55%,#4a3210);box-shadow:0 1px 1px #0008}
+.idcard .hd{display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#5a3d17,#3a260c);color:#f3dca0;padding:9px 18px;border-radius:9px 9px 0 0;border-bottom:3px solid #b88a3e;font-size:14px;letter-spacing:.2em}
+.idcard .hd b{font-size:17px;letter-spacing:.3em}
+.idcard .hd .sp{flex:1}
+.idcard .hd .led{width:9px;height:9px;border-radius:50%;background:#7dff9a;box-shadow:0 0 8px #7dff9a;animation:led 1.6s infinite}
+@keyframes led{50%{opacity:.35}}
+.idcard .bd{display:flex;gap:16px;padding:16px 20px 6px}
+.idcard .ph{width:92px;height:112px;flex:none;border:2px solid #8a6328;border-radius:6px;background:#2a2620 url(img/stu.webp) center 8%/86% auto no-repeat;filter:sepia(.5) contrast(1.05);box-shadow:inset 0 0 12px #000a}
+.idcard .fs{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.idcard label{display:flex;flex-direction:column;font-size:12px;letter-spacing:.2em;color:#6b4f25;font-weight:700}
+.idcard input{width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:22px;font-weight:700;color:#24190d;background:#f8efd6;border:0;border-bottom:2px solid #8a6328;border-radius:4px 4px 0 0;padding:4px 8px;box-shadow:inset 0 1px 3px #0003;outline:none}
+.idcard input:focus{background:#fff8e4;border-bottom-color:#d18a1a}
+#loginErr{color:#a3261a;min-height:1.2em;font-size:14px;padding:0 20px;font-weight:700}
+.idcard .go{margin:4px 20px 0;width:calc(100% - 40px);font-size:20px;font-weight:900;letter-spacing:.3em;padding:11px;border-radius:9px;color:#fff3d0;
+  background:linear-gradient(180deg,#a8742a,#6b4517);border:2px solid #3a260c;box-shadow:inset 0 1px 0 #ffe3a0,0 3px 0 #2a1a08;text-shadow:0 1px 0 #000}
+.idcard .go:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #ffe3a0}
+.idcard .ft{font-size:11px;color:#7a5f35;letter-spacing:.15em;text-align:center;margin-top:10px}
 /* 對話 */
-#intro{align-items:flex-end;justify-content:center;background:#0c0a08 radial-gradient(ellipse at 50% 30%,#2b2a28,#0c0a08 70%);filter:grayscale(.85)}
-#intro .actor{position:absolute;bottom:170px;height:min(62vh,480px);transition:opacity .3s,transform .3s;opacity:0}
+#intro{align-items:flex-end;justify-content:center;background:#0c0a08;overflow:hidden}
+#intro .ibg{position:absolute;inset:-4%;background:url(img/map_grey.webp) center/cover;filter:brightness(.55) blur(1.5px);animation:kvdrift 30s ease-in-out infinite alternate;transition:filter 1.2s}
+#intro.calm .ibg{filter:brightness(.7) blur(1px) sepia(.25)}
+#intro .ishade{position:absolute;inset:0;background:linear-gradient(180deg,#0000 40%,#000b 85%)}
+#intro .actor{position:absolute;bottom:150px;height:min(60vh,470px);transition:opacity .3s,transform .3s;opacity:0;z-index:1}
 #intro .actor.on{opacity:1}
+#intro .actor.shake{animation:shake .45s ease-in-out 2}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px) rotate(-1deg)}75%{transform:translateX(5px) rotate(1deg)}}
 #aL{left:6%}#aR{right:6%}
 #intro .actor.speak{filter:drop-shadow(0 0 12px #ffcf4a66)}
 #intro .actor.nox.speak{filter:drop-shadow(0 0 16px #b06bffaa)}
-.dlg{position:relative;z-index:2;width:min(920px,92vw);margin-bottom:22px;background:#15120ecc;border:2px solid #7a6545;border-radius:14px;padding:16px 22px 18px;min-height:130px}
+#intro .actor:not(.speak){filter:brightness(.7)}
+.dlg{position:relative;z-index:2;width:min(920px,92vw);margin-bottom:22px;background:#15120ee6;border:2px solid #7a6545;border-radius:14px;padding:16px 22px 18px;min-height:130px;box-shadow:0 10px 30px #000a}
 .dlg .who{font-weight:900;color:var(--acc);margin-bottom:6px;font-size:18px}
 .dlg .who.radio:after{content:"  ◉ 無線電";font-size:12px;color:#9ad;letter-spacing:.1em}
 .dlg .who.nox{color:#c79bff}
+.dlg .who.me{color:#9fe0ff}
 .dlg .txt{font-size:21px;line-height:1.6}
 .dlg .nx{position:absolute;right:16px;bottom:8px;color:var(--dim);font-size:13px}
 #skip{position:absolute;right:18px;top:14px;z-index:3}
 /* 地圖 */
 #map{flex-direction:row}
-#mapL{flex:1;position:relative;min-width:0}
-#mapR{width:330px;background:#1a160fdd;border-left:2px solid var(--line);display:flex;flex-direction:column;min-height:0}
-#topbar{position:absolute;left:14px;top:10px;right:14px;display:flex;align-items:center;gap:12px;z-index:2;pointer-events:none}
+#mapR{width:330px;flex:none;background:#1a160fee;border-left:2px solid var(--line);display:flex;flex-direction:column;min-height:0;position:relative;z-index:6}
+#mapL{flex:1;position:relative;min-width:0;overflow:hidden;background:#141420}
+#mapL:before{content:"";position:absolute;inset:-6%;background:url(img/map_grey.webp) center/cover;filter:blur(14px) brightness(.55)}
+#topbar{position:absolute;left:14px;top:10px;right:14px;display:flex;align-items:center;gap:12px;z-index:5;pointer-events:none}
 #topbar>*{pointer-events:auto}
-#topbar .ttl{font-size:22px;font-weight:900;letter-spacing:.15em;color:#f3e4bf}
-#topbar .who{color:var(--dim);font-size:14px}
+#topbar .ttl{font-size:22px;font-weight:900;letter-spacing:.15em;color:#f3e4bf;text-shadow:0 2px 4px #000}
+#topbar .who{color:#d8cfbd;font-size:14px;text-shadow:0 1px 3px #000}
 #topbar .sp{flex:1}
-#brain{position:absolute;inset:44px 6px 6px 6px;width:calc(100% - 12px);height:calc(100% - 50px)}
-.rg{cursor:pointer;transition:fill .6s}
-.rg.locked{cursor:not-allowed}
-.rg.sel{stroke:#fff3c4 !important;stroke-width:5}
-.rlabel{font-size:30px;font-weight:900;pointer-events:none;letter-spacing:.1em;paint-order:stroke;stroke:#0009;stroke-width:5}
-.rsub{font-size:17px;pointer-events:none;paint-order:stroke;stroke:#000a;stroke-width:4}
+#topbar .btn{background:#2a2219dd}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world>*{position:absolute;left:0;top:0;width:100%;height:100%}
+#world img.base{-webkit-mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 72%,#0000 100%);mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 72%,#0000 100%)}
+#wsvg{overflow:visible}
+.isle{cursor:pointer}
+.isle.locked{cursor:not-allowed}
+.hot{fill:#0000;stroke:none;pointer-events:all}
+.isle.sel .hot{stroke:#fff3c4;stroke-width:4;stroke-dasharray:14 9;animation:march 1.2s linear infinite}
+@keyframes march{to{stroke-dashoffset:-23}}
+.isle .colr{transition:opacity 1.2s}
+.isle.done .colr{animation:breathe 3.5s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.82}}
+.plate rect{fill:#120e0acc;stroke-width:2}
+.plate text{font-weight:900;letter-spacing:.12em;fill:#f3e4bf;pointer-events:none}
+.plate .ps{font-size:15px;font-weight:700;letter-spacing:.05em}
+.fogc{pointer-events:none;animation:fogslide 14s ease-in-out infinite alternate}
+@keyframes fogslide{from{transform:translateX(-14px)}to{transform:translateX(16px)}}
 .dot{pointer-events:none}
 .bossN{cursor:pointer}
+.owleye{animation:owl 4s infinite}
+@keyframes owl{0%,80%,100%{opacity:.25}85%,92%{opacity:1}}
+.heartglow{animation:hg 2.4s ease-in-out infinite}
+@keyframes hg{50%{opacity:.45}}
 #panelHead{padding:16px 16px 8px;border-bottom:1px solid var(--line)}
 #panelHead .nm{font-size:24px;font-weight:900;letter-spacing:.1em}
 #panelHead .lw{color:var(--dim);font-size:14px}
@@ -90,43 +150,53 @@ h1{font-weight:900;letter-spacing:.2em;margin:0}
 #dev.on{display:flex}
 body:not(.onmap) #dev{display:none}
 #dev label{display:flex;gap:6px;align-items:center}
-@media (max-width:1100px){#mapR{width:290px}.rlabel{font-size:34px}}
+@media (max-width:1100px){#mapR{width:290px}}
 </style>
 </head>
 <body>
 
 <!-- 1 登入 -->
 <section id="login" class="screen on">
-  <h1>格物境</h1>
-  <div class="sub">— 失去法則的世界 —</div>
-  <div class="card">
-    <label>座號 <input id="seat" inputmode="numeric" maxlength="3" autocomplete="off"></label>
-    <label>姓名 <input id="name" maxlength="10" autocomplete="off"></label>
+  <div class="kv"></div><div class="fog"></div><div class="fog f2"></div><div class="flick"></div>
+  <canvas class="static" id="loginStatic"></canvas><div class="scrim"></div>
+  <div class="ttlwrap"><h1>格物境</h1><div class="sub">失去法則的世界</div></div>
+  <div class="idcard">
+    <i class="rv" style="left:8px;top:48px"></i><i class="rv" style="right:8px;top:48px"></i><i class="rv" style="left:8px;bottom:8px"></i><i class="rv" style="right:8px;bottom:8px"></i>
+    <div class="hd"><b>格物者識別證</b><span class="sp"></span><span>意識連線</span><span class="led"></span></div>
+    <div class="bd"><div class="ph"></div>
+      <div class="fs"><label>座號 No.<input id="seat" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+      <label>姓名 Name<input id="name" maxlength="10" autocomplete="off"></label></div></div>
     <div id="loginErr"></div>
-    <button class="btn pri" id="goLogin">進入格物境</button>
+    <button class="go" id="goLogin">進入格物境</button>
+    <div class="ft">林博士意識研究室 · 格物境同步裝置 Mk.Ⅲ</div>
   </div>
 </section>
 
 <!-- 2 開場對話 -->
 <section id="intro" class="screen">
+  <div class="ibg"></div><div class="fog"></div><canvas class="static" id="introStatic"></canvas><div class="ishade"></div>
   <img id="aL" class="actor" alt="">
   <img id="aR" class="actor" alt="">
   <button id="skip" class="btn sm">跳過 ▶▶</button>
   <div class="dlg" id="dlg"><div class="who" id="who"></div><div class="txt" id="txt"></div><div class="nx">點一下繼續 ▼</div></div>
 </section>
 
-<!-- 3 世界地圖 -->
+<!-- 3 世界地圖（浮空群島） -->
 <section id="map" class="screen">
   <div id="mapL">
+    <div id="world">
+      <img class="base" id="wGrey" alt="">
+      <svg id="wsvg"></svg>
+      <canvas class="static" id="wStatic"></canvas>
+    </div>
     <div id="topbar">
       <span class="ttl">格物境</span><span class="who" id="whoami"></span><span class="sp"></span>
       <button class="btn sm" id="replay">重看開場</button>
       <button class="btn sm" id="logout">登出</button>
     </div>
-    <svg id="brain" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
   </div>
   <aside id="mapR">
-    <div id="panelHead"><div class="nm" id="pName">點選大腦區域</div><div class="lw" id="pLaw">每個區域裡有數個失序點</div><div class="bar"><i id="pBar" style="width:0"></i></div></div>
+    <div id="panelHead"><div class="nm" id="pName">點選一座島</div><div class="lw" id="pLaw">每個區域裡有數個失序點</div><div class="bar"><i id="pBar" style="width:0"></i></div></div>
     <div id="list"></div>
     <div id="frag"><h3>記憶碎片</h3><div id="fragList"></div></div>
   </aside>
@@ -188,85 +258,143 @@ $('goLogin').onclick=()=>{
 ['seat','name'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')$('goLogin').click()}));
 $('logout').onclick=()=>{me=null;showScreen('login')};
 
+/* ===== 像素雜訊（夜鴞的格式化干擾）：小畫布放大成像素塊 ===== */
+function staticFx(cv,opt){
+  // opt: {w,h,rate,areas:()=>[Path2D...]|null, density}
+  const c=cv.getContext('2d');cv.width=opt.w;cv.height=opt.h;let t=0;
+  function tick(){
+    if(!cv.offsetParent){t=setTimeout(tick,400);return}
+    c.clearRect(0,0,cv.width,cv.height);
+    const areas=opt.areas?opt.areas():null;
+    if(areas&&!areas.length){t=setTimeout(tick,500);return}
+    c.save();
+    if(areas){const p=new Path2D();areas.forEach(a=>p.addPath(a));c.clip(p)}
+    const n=opt.density||40;
+    for(let i=0;i<n;i++){
+      const x=Math.random()*cv.width,y=Math.random()*cv.height,w=1+Math.random()*(opt.maxw||6),h=1+Math.random()*2;
+      c.fillStyle=Math.random()<.6?`rgba(176,107,255,${.35+Math.random()*.5})`:`rgba(200,200,210,${.25+Math.random()*.45})`;
+      c.fillRect(x|0,y|0,w|0||1,h|0||1);
+    }
+    c.restore();t=setTimeout(tick,opt.rate||120);
+  }
+  tick();
+}
+staticFx($('loginStatic'),{w:240,h:135,density:14,maxw:5,rate:140});
+staticFx($('introStatic'),{w:240,h:135,density:10,maxw:4,rate:160});
+
 /* ===== 開場對話 ===== */
-const IMG={lin:'img/lin.webp',linS:'img/lin_scared.webp',nox:'img/nox.webp',stu:'img/stu.webp',cheer:'img/stu_cheer.webp'};
+const IMG={lin:'img/lin.webp',linS:'img/lin_scared.webp',nox:'img/nox.webp',stu:'img/stu.webp',panic:'img/stu_panic.webp',cheer:'img/stu_cheer.webp'};
+// who:'@me' ＝ 學生本人（顯示「你（姓名）」）；stu_cheer 只用在過關，不用在開場
 const SCRIPT=[
   {who:'系統',txt:'格物境 連線中……意識同步完成。歡迎，格物者 {name}。'},
   {who:'林博士',radio:1,L:'lin',txt:'聽得到嗎？我是林博士。你現在在我的意識裡——這個世界叫「格物境」。'},
   {who:'林博士',radio:1,L:'linS',txt:'有人一直不加思索地把答案丟進來……我的世界開始失去法則。光不再直進，槓桿不再平衡。'},
+  {who:'@me',R:'panic',L:'linS',shake:1,txt:'等、等一下！島……島在裂開？！整個世界都在崩壞！'},
   {who:'？？？',nox:1,R:'nox',txt:'答案就夠了。思考？多餘。'},
   {who:'林博士',radio:1,L:'linS',R:'nox',txt:'那是夜鴞……別聽他的！地圖上灰掉的地方就是「失序點」。'},
-  {who:'林博士',radio:1,L:'lin',R:'stu',txt:'用你自己的推理把法則修回來，每修好一個，我就能想起一段記憶。'},
-  {who:'{name}',R:'cheer',L:'lin',txt:'交給我吧，博士！'}
+  {who:'@me',R:'panic',L:'lin',txt:'可是……我真的修得好嗎？'},
+  {who:'林博士',radio:1,L:'lin',R:'stu',calm:1,txt:'用你自己的推理把法則修回來，每修好一個，我就能想起一段記憶。'},
+  {who:'@me',R:'stu',L:'lin',calm:1,txt:'……好。法則不能就這樣消失。博士，我來試試看。'}
 ];
 let si=0;
 function startIntro(){si=0;showScreen('intro');renderLine()}
 function renderLine(){
-  const s=SCRIPT[si],f=t=>t.replace('{name}',me.name);
-  $('who').textContent=f(s.who);$('who').className='who'+(s.radio?' radio':'')+(s.nox?' nox':'');$('txt').textContent=f(s.txt);
+  const s=SCRIPT[si],f=t=>t.replace('{name}',me.name),isMe=s.who==='@me';
+  $('who').textContent=isMe?`你（${me.name}）`:f(s.who);
+  $('who').className='who'+(s.radio?' radio':'')+(s.nox?' nox':'')+(isMe?' me':'');$('txt').textContent=f(s.txt);
   [['aL',s.L],['aR',s.R]].forEach(([id,k])=>{const e=$(id);if(k){e.src=IMG[k];e.classList.add('on')}else e.classList.remove('on');
-    e.classList.toggle('nox',k==='nox');e.classList.toggle('speak',!!k&&((id==='aL'&&s.radio)||(id==='aR'&&!s.radio)))});
-  $('intro').style.filter=si>=SCRIPT.length-1?'grayscale(.4)':'grayscale(.85)';
+    e.classList.toggle('nox',k==='nox');
+    e.classList.toggle('speak',!!k&&((id==='aL'&&s.radio)||(id==='aR'&&!s.radio)));
+    e.classList.remove('shake');if(id==='aR'&&s.shake){void e.offsetWidth;e.classList.add('shake')}});
+  $('intro').classList.toggle('calm',!!s.calm);
 }
 $('intro').addEventListener('pointerdown',e=>{if(e.target.id==='skip')return;si++;if(si>=SCRIPT.length)endIntro();else renderLine()});
 $('skip').onclick=endIntro;
 function endIntro(){prog.seenIntro=true;saveProg();enterMap()}
 $('replay').onclick=startIntro;
 
-/* ===== 世界地圖（林博士側臉大腦） ===== */
-const SHAPE={
-  light:{d:'M372 268 C352 170 430 92 540 86 L566 232 L470 318 C420 322 380 300 372 268Z',lab:[455,205],boss:[430,265],dots:[[470,128],[505,150],[420,168],[455,240],[500,280],[405,225],[525,200]]},
-  mech:{d:'M540 86 C650 70 742 104 782 170 L652 250 L566 232Z',lab:[655,150],boss:[700,175],dots:[[590,112],[630,108],[680,110],[600,190],[730,140],[625,220]]},
-  sound:{d:'M782 170 C830 222 828 300 800 338 L694 336 L652 250Z',lab:[748,270],boss:null,dots:[]},
-  matter:{d:'M470 318 L566 232 L652 250 L694 336 C640 382 540 384 470 318Z',lab:[580,305],boss:[640,330],dots:[[520,320],[560,268],[610,272],[555,350],[600,355]]},
-  elec:{d:'M694 336 L800 338 C796 392 748 414 706 404 C686 388 684 360 694 336Z',lab:[745,372],boss:null,dots:[]}
-};
-const HEAD='M300 150 C330 58 520 22 655 52 C800 86 872 200 862 330 C856 425 808 480 770 506 L772 660 L520 660 L522 588 C470 594 428 596 400 566 C382 546 396 516 382 500 C360 498 352 482 362 466 C342 456 346 440 362 430 C332 418 322 398 342 378 L298 352 C286 342 296 322 318 312 C298 262 288 204 300 150Z';
-const NS='http://www.w3.org/2000/svg';
+/* ===== 世界地圖（浮空群島，見 levels.js GW_MAP / island） ===== */
+const M=GW_MAP,NS='http://www.w3.org/2000/svg';
 function sv(tag,at,par){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(par)par.appendChild(e);return e}
-function mix(c,p){const h=c.replace('#',''),r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16),G=[78,74,68];
-  return`rgb(${Math.round(G[0]+(r-G[0])*p)},${Math.round(G[1]+(g-G[1])*p)},${Math.round(G[2]+(b-G[2])*p)})`}
-let selRegion=null;
+const pts=p=>p.map(q=>q.join(',')).join(' ');
+const bboxOf=p=>{const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+let selRegion=null,lockedPaths=[];
+$('wGrey').src=M.grey;
+const W=$('world');W.style.width=M.w+'px';W.style.height=M.h+'px';
+function fitWorld(){
+  const box=$('mapL'),bw=box.clientWidth,bh=box.clientHeight-40,f=M.focus,fw=f[2]-f[0],fh=f[3]-f[1];
+  if(!bw)return;const k=Math.min(bw/fw,bh/fh),cx=(f[0]+f[2])/2,cy=(f[1]+f[3])/2;
+  W.style.transform=`translate(${bw/2-cx*k}px,${40+bh/2-cy*k}px) scale(${k})`;
+}
+addEventListener('resize',fitWorld);
+staticFx($('wStatic'),{w:M.w/4,h:M.h/4,density:90,maxw:5,rate:130,areas:()=>lockedPaths});
+function plate(g,x,y,title,sub,col){
+  const p=sv('g',{class:'plate',transform:`translate(${x},${y})`},g);
+  const r=sv('rect',{x:-70,y:-24,width:140,height:sub?52:34,rx:8,stroke:col},p);
+  const t=sv('text',{y:2,'text-anchor':'middle','font-size':24,fill:'#f3e4bf'},p);t.textContent=title;
+  if(sub){const s2=sv('text',{y:22,'text-anchor':'middle',class:'ps',fill:'#cfc3a8'},p);s2.textContent=sub}
+  // 依字寬調整
+  requestAnimationFrame(()=>{try{const w=Math.max(t.getBBox().width,sub?p.lastChild.getBBox().width:0)+28;r.setAttribute('x',-w/2);r.setAttribute('width',w)}catch(e){}});
+  return p;
+}
+function colourLayer(g,id,poly,img){
+  // 彩色層：羽化遮罩（SVG mask＋高斯模糊，iPad Safari 可用）
+  const defs=$('wdefs');
+  const m=sv('mask',{id:'mk-'+id,maskUnits:'userSpaceOnUse',x:0,y:0,width:M.w,height:M.h},defs);
+  sv('polygon',{points:pts(poly),fill:'#fff',filter:'url(#feather)'},m);
+  return sv('image',{href:img?img.color:M.color,x:img?img.x:0,y:img?img.y:0,width:img?img.w:M.w,height:img?img.h:M.h,mask:`url(#mk-${id})`,class:'colr',preserveAspectRatio:'none'},g);
+}
 function drawMap(){
-  const s=$('brain');s.innerHTML='';
-  const defs=sv('defs',{},s);
-  defs.innerHTML='<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>'+
-    '<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+
-    '<radialGradient id="coreG"><stop offset="0" stop-color="#e6c8ff"/><stop offset=".5" stop-color="#8a4fd6"/><stop offset="1" stop-color="#2a1540"/></radialGradient>';
-  // 頭部輪廓（側臉，面向左）
-  sv('path',{d:HEAD,fill:'#2a241c',stroke:'#8d7a5c','stroke-width':4,filter:'url(#rough)'},s);
-  sv('path',{d:'M318 312 C300 300 300 280 312 270',fill:'none',stroke:'#8d7a5c','stroke-width':3,filter:'url(#rough)'},s);
-  // 圓眼鏡（博士伏筆）
-  sv('circle',{cx:378,cy:330,r:30,fill:'#0006',stroke:'#b9a27a','stroke-width':4,filter:'url(#rough)'},s);
-  sv('path',{d:'M408 326 L470 314',stroke:'#b9a27a','stroke-width':4,filter:'url(#rough)'},s);
-  sv('path',{d:'M520 588 C540 560 560 520 560 470',fill:'none',stroke:'#5c4f3c','stroke-width':3,filter:'url(#rough)'},s);
-  // 腦幹（通往核心）
-  sv('path',{d:'M600 360 C620 420 640 470 650 560',fill:'none',stroke:'#4b3f63','stroke-width':22,'stroke-linecap':'round',filter:'url(#rough)'},s);
+  const s=$('wsvg');s.setAttribute('viewBox',`0 0 ${M.w} ${M.h}`);s.innerHTML='';lockedPaths=[];
+  sv('defs',{id:'wdefs'},s).innerHTML=
+    '<filter id="feather" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>'+
+    '<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/><feFlood flood-color="#fff2b0" flood-opacity=".55"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+
+    '<filter id="fogblur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>';
+  const top=sv('g',{},s); // 名牌、魔王等放最上層
   R.forEach(r=>{
-    const sh=SHAPE[r.id];if(!sh)return;
+    const is=r.island;if(!is)return;
     const pct=r.open?regionPct(r):0,done=r.open&&regionDone(r);
-    const g=sv('g',{},s);
-    const p=sv('path',{d:sh.d,class:'rg'+(r.open?'':' locked')+(selRegion===r.id?' sel':''),fill:r.open?mix(r.color,.15+.85*pct):'#2f2c28',stroke:done?r.color:'#a3957d','stroke-width':3,filter:done?'url(#glow)':'url(#rough)','data-r':r.id},g);
-    p.addEventListener('pointerdown',()=>selectRegion(r.id));
+    const g=sv('g',{class:'isle'+(r.open?'':' locked')+(done?' done':'')+(selRegion===r.id?' sel':''),'data-r':r.id},s);
+    if(is.img)sv('image',{href:is.img.grey,x:is.img.x,y:is.img.y,width:is.img.w,height:is.img.h},g); // 獨立島的灰階版
+    if(r.open){
+      const cl=colourLayer(g,r.id,is.poly,is.img);cl.setAttribute('opacity',(pct>0?.25+.75*pct:0).toFixed(2));
+      if(done)g.setAttribute('filter','url(#glow)');
+    }else{
+      // 未開放：灰霧＋紫色像素干擾
+      const bb=bboxOf(is.poly),cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,fw=(bb[2]-bb[0]),fh=(bb[3]-bb[1]);
+      const fg=sv('g',{class:'fogc',filter:'url(#fogblur)'},g);
+      sv('ellipse',{cx:cx-fw*.15,cy:cy+fh*.1,rx:fw*.42,ry:fh*.3,fill:'#9a98a6',opacity:.55},fg);
+      sv('ellipse',{cx:cx+fw*.2,cy:cy-fh*.05,rx:fw*.35,ry:fh*.25,fill:'#b2b0bd',opacity:.45},fg);
+      sv('ellipse',{cx:cx,cy:cy+fh*.35,rx:fw*.5,ry:fh*.2,fill:'#8d8b99',opacity:.6},fg);
+      const p=new Path2D();is.poly.forEach((q,i)=>p[i?'lineTo':'moveTo'](q[0]/4,q[1]/4));p.closePath();lockedPaths.push(p);
+    }
+    const hot=sv('polygon',{points:pts(is.poly),class:'hot'},g);
+    hot.addEventListener('pointerdown',()=>selectRegion(r.id));
     // 失序點小點
-    if(r.open)levelsOf(r).forEach((l,i)=>{const d=sh.dots[i];if(!d)return;
-      sv('circle',{cx:d[0],cy:d[1],r:l.status==='planned'?5:9,class:'dot',fill:prog.cleared[l.id]?'#fff6cf':(l.status==='planned'?'#0000':'#1a1612'),stroke:prog.cleared[l.id]?r.color:'#cfc3a8','stroke-width':l.status==='planned'?1.5:3,'stroke-dasharray':l.status==='planned'?'3 3':''},g)});
-    const t=sv('text',{x:sh.lab[0],y:sh.lab[1],'text-anchor':'middle',class:'rlabel',fill:r.open?(pct>0?'#fff8e0':'#d8cfbd'):'#77705f'},g);t.textContent=r.name;
-    const st=sv('text',{x:sh.lab[0],y:sh.lab[1]+24,'text-anchor':'middle',class:'rsub',fill:'#cfc3a8'},g);
-    st.textContent=!r.open?'未開放':(playable(r).length?Math.round(pct*100)+'%':'籌備中');
+    if(r.open)levelsOf(r).forEach((l,i)=>{const d=is.dots&&is.dots[i];if(!d)return;const c=!!prog.cleared[l.id],pl=l.status==='planned';
+      sv('circle',{cx:d[0],cy:d[1],r:pl?6:11,class:'dot',fill:c?'#fff6cf':(pl?'#0006':'#1a1612'),stroke:c?r.color:'#e6dcc4','stroke-width':pl?2:3.5,'stroke-dasharray':pl?'4 3':'',filter:c?'url(#glow)':''},top)});
+    plate(top,is.label[0],is.label[1],r.name,!r.open?'未開放':(playable(r).length?Math.round(pct*100)+'%':'籌備中'),r.open?(pct>0?r.color:'#a3957d'):'#5d566a');
     // 區域魔王
-    if(r.boss&&sh.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id];
-      const b=sv('g',{class:'bossN',transform:`translate(${sh.boss[0]},${sh.boss[1]})`},g);
-      sv('polygon',{points:'0,-16 15,0 0,16 -15,0',fill:bt?r.color:(op?'#6b2d9c':'#2a2630'),stroke:op?'#e0c2ff':'#6a6370','stroke-width':3},b);
-      const bl=sv('text',{y:5,'text-anchor':'middle','font-size':14,fill:'#fff',style:'pointer-events:none'},b);bl.textContent=op?'魔':'🔒';
+    if(r.boss&&is.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id];
+      const b=sv('g',{class:'bossN',transform:`translate(${is.boss[0]},${is.boss[1]})`},top);
+      sv('polygon',{points:'0,-22 21,0 0,22 -21,0',fill:bt?r.color:(op?'#6b2d9c':'#2a2630'),stroke:op?'#e0c2ff':'#8a8295','stroke-width':3.5},b);
+      const bl=sv('text',{y:7,'text-anchor':'middle','font-size':19,'font-weight':900,fill:'#fff',style:'pointer-events:none'},b);bl.textContent=bt?'✔':(op?'魔':'🔒');
       b.addEventListener('pointerdown',e=>{e.stopPropagation();selectRegion(r.id)});}
   });
-  // 核心大魔王
-  const co=coreOpen(),cb=prog.bossBeaten[CORE.id];
-  const c=sv('g',{class:'bossN',transform:'translate(610,250)'},s);
-  sv('circle',{r:26,fill:co?'url(#coreG)':'#25202b',stroke:co?'#e6c8ff':'#5d566a','stroke-width':4,filter:co?'url(#glow)':''},c);
-  const ct=sv('text',{y:6,'text-anchor':'middle','font-size':18,'font-weight':900,fill:co?'#fff':'#8a8295',style:'pointer-events:none'},c);ct.textContent=cb?'✔':(co?'核':'🔒');
+  // 核心島：開啟時心臟恢復色彩＋紫光脈動
+  const co=coreOpen(),cb=prog.bossBeaten[CORE.id],C=M.core;
+  const cg=sv('g',{class:'isle'+(selRegion==='@core'?' sel':'')},s);
+  if(co||cb){colourLayer(cg,'core',C.poly).setAttribute('opacity',1);sv('circle',{cx:C.heart[0],cy:C.heart[1],r:90,fill:'#b06bff',opacity:.35,class:'heartglow',filter:'url(#fogblur)',style:'pointer-events:none'},cg)}
+  const ch=sv('polygon',{points:pts(C.poly),class:'hot'},cg);ch.addEventListener('pointerdown',()=>selectCore());
+  s.appendChild(top);
+  const c=sv('g',{class:'bossN',transform:`translate(${C.heart[0]},${C.heart[1]+95})`},top);
+  sv('circle',{r:26,fill:co?'#6b2d9c':'#25202b',stroke:co?'#e6c8ff':'#8a8295','stroke-width':4},c);
+  const ct=sv('text',{y:7,'text-anchor':'middle','font-size':20,'font-weight':900,fill:co?'#fff':'#bbb',style:'pointer-events:none'},c);ct.textContent=cb?'✔':(co?'核':'🔒');
   c.addEventListener('pointerdown',e=>{e.stopPropagation();selectCore()});
+  plate(top,C.label[0],C.label[1]+20,'核心',null,'#7a5aa0');
+  // 夜鴞的眼睛
+  (M.owl.eyes||[]).forEach(q=>sv('circle',{cx:q[0],cy:q[1],r:3.5,fill:'#d9a8ff',class:'owleye',style:'pointer-events:none',filter:'url(#glow)'},top));
+  fitWorld();
 }
 function lvRow(l,r){
   const b=document.createElement('button');const done=!!prog.cleared[l.id],plan=l.status==='planned';
@@ -289,7 +417,7 @@ function selectRegion(id){
     if(op)b.onclick=()=>openBoss(r.boss,r);list.appendChild(b)}
 }
 function selectCore(){
-  selRegion=null;drawMap();$('pName').textContent='核心';$('pName').style.color='#c79bff';
+  selRegion='@core';drawMap();$('pName').textContent='核心';$('pName').style.color='#c79bff';
   const done=R.filter(r=>r.open&&playable(r).length).filter(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]).length;
   $('pLaw').textContent=`擊敗各區域魔王後開啟（${done} 區已完成）`;$('pBar').style.width='0';
   const list=$('list');list.innerHTML='';const op=coreOpen(),b=document.createElement('button');
@@ -300,7 +428,7 @@ function drawFrags(){
   const f=$('fragList');if(!prog.fragments.length){f.innerHTML='<div class="empty">修復失序點就能找回博士的記憶碎片。</div>';return}
   f.innerHTML='<ul>'+prog.fragments.map(id=>{const l=L.find(x=>x.id===id);return`<li>${l?l.fragment:id}</li>`}).join('')+'</ul>';
 }
-function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;drawMap();drawFrags();if(selRegion)selectRegion(selRegion);else selectRegion('light')}
+function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;drawFrags();if(selRegion==='@core')selectCore();else selectRegion(selRegion||'light');requestAnimationFrame(fitWorld)}
 
 /* ===== 關卡外殼 ===== */
 let cur=null; // {kind:'level'|'boss', l, boss}

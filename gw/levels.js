@@ -14,15 +14,42 @@
      proto    'gw'（新介面）或 'optics'（舊光之學徒橋接）
      lv       proto=optics 時的舊關卡編號
 */
+/* 世界地圖：浮空群島（底圖 1376×768；座標都用這張圖的像素）
+   color  全彩修復版；grey 灰階龜裂版（同構圖，由 color 去色＋裂痕產生，見 LEVEL_API.md §9）
+   focus  [x0,y0,x1,y1] 一定要露出的範圍（畫面依此縮放置中，外圍用模糊底圖補滿）
+   core   中央核心島：poly 熱區、heart 心臟（核心魔王標記）、label
+   owl    夜鴞所在遠方岩石（眼睛閃光位置） */
+window.GW_MAP = {
+  w:1376, h:768, color:'img/map_color.webp', grey:'img/map_grey.webp',
+  focus:[50,0,1125,768],
+  core:{ poly:[[470,390],[520,290],[670,290],[720,380],[680,470],[610,550],[540,530]], heart:[595,352], label:[595,575] },
+  owl:{ eyes:[[227,118],[235,118]] }
+};
+
+/* 區域。island＝這個區域在地圖上的島：
+     poly   島的多邊形（熱區＋彩色遮罩，邊緣會自動羽化）
+     label  區域名牌位置；boss 區域魔王標記位置；dots 失序點小點（依 order 排，不夠就不畫）
+     img    （選用）另外疊一張獨立的島圖：{color,grey,x,y,w,h}。日後新增區域若不重畫整張地圖，
+            就做一組透明背景的島圖（彩色＋灰階）放在空白天空處，poly 改用這張圖範圍內的座標。 */
 window.GW_REGIONS = [
   { id:'light',  name:'光域',   law:'光的法則',     color:'#ffcf4a', open:true,
-    boss:{ id:'light-boss', title:'區域魔王：（待定）', url:null } },
+    boss:{ id:'light-boss', title:'區域魔王：（待定）', url:null },
+    island:{ poly:[[395,175],[400,60],[470,0],[800,0],[870,70],[850,190],[780,300],[640,290],[520,300],[430,250]],
+      label:[630,26], boss:[450,262], dots:[[455,215],[505,240],[565,225],[625,245],[690,222],[750,238],[810,205]] } },
   { id:'mech',   name:'機械域', law:'力與機械的法則', color:'#5fd0ff', open:true,
-    boss:{ id:'mech-boss', title:'區域魔王：失衡巨鐘', url:null } },
+    boss:{ id:'mech-boss', title:'區域魔王：失衡巨鐘', url:null },
+    island:{ poly:[[830,345],[862,215],[905,150],[950,215],[1115,285],[1120,500],[960,510],[870,455]],
+      label:[1045,232], boss:[1075,470], dots:[[860,395],[905,430],[960,445],[1020,430],[1065,395],[870,340]] } },
   { id:'matter', name:'物質域', law:'物質組成的法則', color:'#c58bff', open:true,
-    boss:{ id:'matter-boss', title:'區域魔王：熔爐訂單', url:null } },
-  { id:'sound',  name:'聲域',   law:'聲音的法則',   color:'#7dffb0', open:false, boss:null },
-  { id:'elec',   name:'電域',   law:'電的法則',     color:'#ff7a6b', open:false, boss:null }
+    boss:{ id:'matter-boss', title:'區域魔王：熔爐訂單', url:null },
+    island:{ poly:[[60,410],[85,335],[150,290],[335,295],[390,430],[330,520],[200,615],[110,540]],
+      label:[215,268], boss:[250,560], dots:[[100,440],[160,480],[225,505],[300,470],[350,420]] } },
+  { id:'sound',  name:'聲域',   law:'聲音的法則',   color:'#7dffb0', open:false, boss:null,
+    island:{ poly:[[265,600],[330,545],[345,490],[470,480],[570,540],[620,640],[560,700],[470,725],[380,725],[305,680]],
+      label:[445,748], boss:null, dots:[] } },
+  { id:'elec',   name:'電域',   law:'電的法則',     color:'#ff7a6b', open:false, boss:null,
+    island:{ poly:[[700,600],[760,500],[790,455],[950,440],[1005,560],[970,660],[880,705],[760,690]],
+      label:[855,728], boss:null, dots:[] } }
 ];
 window.GW_CORE = { id:'core-boss', title:'核心失序：夜鴞', url:null };
 

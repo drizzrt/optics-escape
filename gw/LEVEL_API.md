@@ -44,8 +44,8 @@ mech1 目前**不送任何訊息**、也不讀 hash，所以外殼暫時顯示�
 
 ## 4. levels.js 欄位
 `id, region, order, title, law, fragment, url, status('ready'|'no-report'|'needs-port'|'planned'), proto('gw'|'optics'), lv`
-區域 `GW_REGIONS`：`id, name, law, color, open, boss{id,title,url}`；核心 `GW_CORE`。
-- 區域完成＝該區所有「非 planned」關卡都過關（至少一關）→ 地圖該區全彩＋發光；過程中依比例漸漸上色。
+區域 `GW_REGIONS`：`id, name, law, color, open, boss{id,title,url}, island{poly,label,boss,dots,img?}`；核心 `GW_CORE`；地圖 `GW_MAP`（見 §9）。
+- 區域完成＝該區所有「非 planned」關卡都過關（至少一關）→ 該島全彩＋發光呼吸；過程中依比例上色（有修復就從 25% 起，線性到 100%）。
 - 區域魔王：區域完成才開；核心大魔王：所有開放且有關卡的區域完成＋區域魔王擊敗才開。魔王 url 為 null 時顯示佔位畫面＋「標記過關（測試）」。
 
 ## 5. 進度存檔（localStorage，破關模式風格：所有已開放關卡都可玩，進度保留）
@@ -67,10 +67,46 @@ mech1 目前**不送任何訊息**、也不讀 hash，所以外殼暫時顯示�
 - **協助破關**：`cleared[id].assisted=true` 表示老師跳關；`teacher.assists[id]` 預留記錄送提示/加時。
 - **手動開魔王**：`teacher.forcedBoss[bossId]=true`（外殼的 bossOpen/coreOpen 已會讀它）。
 - **分隊**：`team`（隊名/隊號）。
-- 教師端、Firebase、開場/結局動畫、區域專屬恢復色彩畫面、夜鴞面具漸裂：皆未做。
+- 教師端、Firebase、結局動畫、區域專屬恢復色彩過場、夜鴞面具漸裂：皆未做。
 
 ## 7. 開發工具
 網址加 `?dev=1`：地圖左下出現「強制開放魔王」「所有關卡顯示標記過關」「清除本人進度」。
 
 ## 8. 互動規則
-任何 pointerdown 判斷：**器材／互動物件優先，筆記最後**（12-21 課堂試玩教訓）。外殼本身：地圖區域與魔王節點各自接 pointerdown，右側清單與筆記不疊在地圖上。
+任何 pointerdown 判斷：**器材／互動物件優先，筆記最後**（12-21 課堂試玩教訓）。外殼本身：每座島的熱區多邊形與魔王節點各自接 pointerdown（魔王節點 stopPropagation），雜訊畫布、霧、名牌都 pointer-events:none；右側清單與筆記不疊在地圖上。
+
+## 9. 世界地圖：浮空群島（12-22 改版，取代大腦 SVG）
+- 底圖兩張、同一構圖 1376×768：`img/map_color.webp`（全彩修復版，原圖 design/map/map_color.png，以 map_concept_B 為參考生成）、`img/map_grey.webp`（由彩色版**用程式去色＋壓暗＋隨機裂痕**產生，保證每個像素對齊；產生程式在本檔最後）。
+- 畫法：最底灰階圖 → 每座「開放」的島疊一層彩色圖，用 SVG `<mask>`（島的多邊形＋高斯模糊羽化，iPad Safari 可用）只露出那座島，透明度依修復比例 → 完成的島加 `glow` 濾鏡＋呼吸。未開放的島：灰霧橢圓（模糊、左右飄）＋紫色像素雜訊（小畫布 1/4 解析度，Path2D clip 在島的多邊形內）。核心島：核心開啟（或 dev 強制開魔王）時整島上色＋紫光脈動。
+- 版面：`GW_MAP.focus` 是一定要露出的範圍，畫面以 `min(寬比,高比)` 縮放置中（`fitWorld()`，resize 時重算），露不到的地方用模糊灰階底圖補滿，圖邊用 radial mask 淡出。
+- 座標全部用底圖像素（x 往右、y 往下）。調整熱區時可以用 PIL 把多邊形畫在 map_color.png 上檢查。
+
+### 新增一個區域（例如「熱域」）
+1. `GW_REGIONS` 加一筆：`{id:'heat', name:'熱域', law:'熱的法則', color:'#ff9a3c', open:false, boss:null, island:{...}}`。
+2. 島的美術有兩種做法：
+   - **重畫整張地圖**（島多時建議）：用 generate_image，參考圖給 `design/map/map_color.png`，要求「同構圖、在 X 處加一座熱域島」→ 存成 map_color，再跑下面的去色程式產生 map_grey，**全部 poly 都要重新對一次**。
+   - **只加一座獨立的島**（不動舊圖）：產生一張透明背景的島圖（彩色），去色得到灰階版，放在天空空白處：`island.img:{color:'img/isle_heat.webp', grey:'img/isle_heat_grey.webp', x, y, w, h}`（x,y,w,h 為底圖座標）。外殼會先畫灰階島，再疊用遮罩露出的彩色島。必要時把 `GW_MAP.focus` 放大到包含它。
+3. `island.poly`（熱區＋彩色遮罩）、`label`（名牌）、`boss`（區域魔王菱形）、`dots`（失序點小點，依關卡 order 對應，多出的關卡不畫點但清單照列）。
+4. 鎖鏈橋要連到核心：若用獨立島，把鏈橋畫在島圖裡伸向核心方向即可。
+5. 開放時把 `open` 改 true；關卡寫進 `GW_LEVELS`（region:'heat'）。沒有 `island` 的區域不會出現在地圖上。
+
+### 去色程式（產生 map_grey）
+```python
+from PIL import Image, ImageOps, ImageDraw, ImageFilter, ImageEnhance; import random, math
+c=Image.open('map_color.png').convert('RGB'); g=ImageOps.grayscale(c)
+g=ImageEnhance.Brightness(ImageEnhance.Contrast(g).enhance(.85)).enhance(.82)
+g=Image.merge('RGB',[g.point(lambda v:int(v*.97+4))]*2+[g.point(lambda v:int(v+8))])
+random.seed(7); ov=Image.new('L',c.size,0); d=ImageDraw.Draw(ov)
+def crack(x,y,a,n,w):
+    for i in range(n):
+        a+=random.uniform(-.6,.6); L=random.uniform(10,26); nx,ny=x+math.cos(a)*L,y+math.sin(a)*L
+        d.line([(x,y),(nx,ny)],fill=random.randint(120,200),width=w)
+        if random.random()<.18 and w>1: crack(nx,ny,a+random.choice([-1,1])*random.uniform(.6,1.2),n//2,1)
+        x,y=nx,ny
+for _ in range(26): crack(random.uniform(0,c.width),random.uniform(0,c.height),random.uniform(0,6.28),random.randint(6,16),2)
+g=Image.composite(Image.new('RGB',c.size,(18,16,20)),g,ov.filter(ImageFilter.GaussianBlur(.6))); g.save('map_grey.webp',quality=80)
+```
+
+## 10. 登入與開場（12-22）
+- 登入：key art `img/keyart.webp`（灰階群島＋學生背影＋遠方夜鴞，原圖 design/map/login_keyart.png）、霧飄移、金光閃爍、紫色像素雜訊、標題金屬字＋偶發紫色故障；登入卡＝黃銅／羊皮紙「格物者識別證」。
+- 開場：背景＝灰階地圖（慢推鏡＋霧＋雜訊）；學生先慌張（`stu_panic`，抖動）→ 最後下定決心（`stu`，思考姿勢）；`stu_cheer` 只留給過關。台詞 `who:'@me'` 會顯示「你（姓名）」。台詞都是草稿。
