@@ -29,7 +29,9 @@
 
   /* ---------- 配音 ---------- */
   const vbuf={};let curWho=null,curSrc=null,voicePlaying=false,seq=0,pending=null;
-  const vid=l=>l&&!/^lin/.test(l.who)&&VMAP[l.who+'|'+l.text];   // 2026-12-22 林博士改男性：舊的女聲 lin/linS 配音暫停，只留字幕（重錄清單 design/voice-rerecord.md）
+  // 2026-12-22 林博士換回舊男聲（Sadaltager）。舊光之學徒劇情的第6、7關句子（救博士、光牢、證書）與文字已改的句子不播，只留字幕（清單 design/voice-rerecord.md）
+  const VMUTE=new Set(['linS_04','linS_05','linS_06','linS_07','linS_08','linS_09','lin_04','lin_06','lin_07','lin_08','lin_09','lin_10']);
+  const vid=l=>{const i=l&&VMAP[l.who+'|'+l.text];return i&&!VMUTE.has(i)?i:undefined};
   const vload=id=>vbuf[id]||(vbuf[id]=load('voice/'+id+'.mp3').catch(e=>{delete vbuf[id];throw e}));
   function stopVoice(){if(curSrc){try{curSrc.onended=null;curSrc.stop()}catch(e){}curSrc=null}voicePlaying=false}
   function dlgShown(){const d=document.getElementById('dlg');return !!(d&&d.classList.contains('show'))}

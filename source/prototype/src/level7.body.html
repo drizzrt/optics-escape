@@ -171,12 +171,12 @@ function drawOwl(t){
   ctx.fillStyle=brassGrad(0,OWLD.by,0,OWLD.by+8);roundRect(46,OWLD.by-2,150,9,4);ctx.fill();
   ctx.fillStyle='#4a3519';ctx.fillRect(56,OWLD.by+6,6,40);ctx.fillRect(180,OWLD.by+6,6,40);
   if(state==='zap'||state==='lock'||state==='lockShow')return;   // 時間到：夜鴞飛下來轟人，橫桿上不再畫一個
-  const b=owlBox(),bob=Math.sin(t*1.5)*1.5;ctx.drawImage(eyeGold?(IMG.owlFullGold||IMG.owlGold):(IMG.owlFull||IMG.owl),b.x,b.y+bob,b.w,b.h);
+  const b=owlBox(),bob=Math.sin(t*1.5)*1.5;const oa=owlLeave<0?1:Math.max(0,1-(performance.now()-owlLeave)/900);if(oa<=0)return;ctx.save();ctx.globalAlpha*=oa;ctx.drawImage(eyeGold?(IMG.owlFullGold||IMG.owlGold):(IMG.owlFull||IMG.owl),b.x,b.y+bob,b.w,b.h);
   const eyes=[[399/713,72/706,.022],[437/713,74/706,.022]];   // 人型夜鴞：瓷面具的兩個眼睛
   ctx.save();ctx.globalCompositeOperation='lighter';
   for(const [fx,fy,fr] of eyes){const ex=b.x+fx*b.w,ey=b.y+bob+fy*b.h,rr=fr*b.w*2.2,p=.55+.45*Math.sin(t*(eyeGold?2:4)+fx*9);
     const g=ctx.createRadialGradient(ex,ey,0,ex,ey,rr);const c=eyeGold?'255,200,80':'170,90,255';g.addColorStop(0,`rgba(${c},${.55*p})`);g.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(ex,ey,rr,0,7);ctx.fill()}
-  ctx.restore();
+  ctx.restore();ctx.restore();
 }
 function owlEye(){const b=owlBox();return {x:b.x+437/713*b.w,y:b.y+74/706*b.h}}
 function drawHeart(t){
@@ -343,7 +343,7 @@ function drawCage(t){
   const {x0,x1,top,bot}=CAGE,cx=(x0+x1)/2,bars=1-cageFade;
   const im=linFree?(IMG.linFull||IMG.lin):IMG.linS,lh=176,lw=im.width*lh/im.height;let lx=cx-lw/2+4,ly=bot-lh+2;if(!linFree)lx+=Math.sin(t*25)*.8;
   ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,bot+6,(x1-x0)/2,8,0,0,7);ctx.fill();
-  ctx.drawImage(im,lx,ly,lw,lh);
+  if(!GWM)ctx.drawImage(im,lx,ly,lw,lh);   // 格物境：博士不在光牢裡
   if(bars>0){ctx.save();ctx.globalAlpha=bars;
     ctx.fillStyle='#3a2b40';roundRect(x0-4,top-10,x1-x0+8,12,4);ctx.fill();roundRect(x0-4,bot-2,x1-x0+8,12,4);ctx.fill();
     ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;roundRect(x0-4,top-10,x1-x0+8,12,4);ctx.stroke();roundRect(x0-4,bot-2,x1-x0+8,12,4);ctx.stroke();
@@ -450,6 +450,26 @@ const PROLOGUE=[
   {who:'owl',text:'光牢上有兩道鎖：縮光鎖、繞路鎖。雷射砲、架上的四個三稜鏡、光具座上的稜鏡夾，全都借你用。'},
   {who:'linS',text:'那些稜鏡是我做研究用的……拜託你，一定要把光牢打開！'},
   {who:'me',text:'林博士，撐著點！兩道鎖，我一道一道打開！'},
+];
+/* 格物境模式（網址 #...&gw=1）：不救博士、不發證書；光牢封住工坊出口（博士不在籠內）。結尾 GW_STORY_END 由 gwport.js 接在記憶碎片前面播。草稿 2026-12-22 */
+const GWM=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash);
+let owlLeave=-1;
+const PROLOGUE_GW=[
+  {who:'sys',text:'【光域・稜鏡工坊】天窗外是滿天星星。右邊一座發紫光的光牢封住了工坊的出口，左上角的台子上，稜鏡之心正在發光。'},
+  {who:'linS',signal:true,text:'{name}，你追上來了！夜鴞用「光之鎖」封住了整座工坊，他要在這裡把稜鏡的法則整個抹掉！'},
+  {who:'owl',text:'白光？哼……那一下只讓我卡住了幾秒。你還真的追來了。'},
+  {who:'owl',text:'光牢上有兩道鎖：縮光鎖、繞路鎖。雷射砲、架上的四個三稜鏡、光具座上的稜鏡夾，全都借你用。'},
+  {who:'linS',signal:true,text:'那些稜鏡是我做研究用的……用它們打開光牢，把稜鏡之心拿回來！'},
+  {who:'me',text:'交給我！兩道鎖，我一道一道打開！'},
+];
+const GW_STORY_END=[
+  {who:'sys',text:'紫色的光柵一根一根熄滅，光牢消失了。主鎖的光沿著光路射進稜鏡之心，再照進夜鴞的眼睛。'},
+  {who:'owlG',text:'系統……錯誤……光的法則……正在被寫回去……'},
+  {who:'sys',text:'稜鏡之心亮起溫暖的金光——它回來了。整座工坊的光，又照著法則偏折。'},
+  {who:'owl',text:'哼，拿回一顆稜鏡又怎樣？光域的守燈人，早就是我的人了。'},
+  {who:'owl',text:'有本事，就去燈塔找他吧。呵呵呵……',fx:()=>{owlLeave=performance.now()}},
+  {who:'linS',signal:true,text:'{name}，光的法則回來了……可是守燈人他……（訊號雜音）你千萬要小心。'},
+  {who:'me',text:'守燈人……不管他是誰，我都會把光域修好！'},
 ];
 const MIDDLE=[
   {who:'owl',text:'縮光鎖開了？……可惡！那就換這招——鐵壁，升起！',fx:()=>{wallT=0.001;sfx.wall();shake=8}},
@@ -641,7 +661,7 @@ function solvedLock(k){
   if(k===2){phase=4;setLockPill(3);say('主鎖亮了！',3);setTimeout(()=>owlSay('不……光牢的控制台還有最後一關！',3),300);setTimeout(showQuiz,1500)}
 }
 $('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
-  myName=n;mySeat=s.padStart(2,'0');$('who').textContent=`${mySeat} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+  myName=n;mySeat=s.padStart(2,'0');$('who').textContent=`${mySeat} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(GWM?PROLOGUE_GW:PROLOGUE,startLevel)};
 $('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
 $('btnAgain').onclick=()=>{$('cert').classList.remove('show');newLayout();startLevel()};
 $('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};

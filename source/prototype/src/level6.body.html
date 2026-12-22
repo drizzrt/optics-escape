@@ -446,6 +446,23 @@ const ENDING_TO7=[
   ]),
 ];
 let owlFly=0;
+/* 格物境模式（網址 #...&gw=1）：開場與結尾劇情（2026-12-22，草稿）。結尾 GW_STORY_END 由 gwport.js 接在記憶碎片前面播。 */
+const GWM=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash);
+const PROLOGUE_GW=[
+  {who:'sys',text:'【光域・彩虹門】天窗透進一道白光，照在一座三稜鏡上。彩虹門後面，就是稜鏡工坊。'},
+  {who:'linS',signal:true,text:'{name}，聽得到嗎？夜鴞在這裡！他想帶走稜鏡之心——那是讓白光分出七彩的法則核心！'},
+  {who:'owl',text:'人類只會把光拿來破壞。證明給我看你懂光。'},
+  {who:'me',text:'先打開這扇彩虹門！立柱上那三個感光鎖……是紅、綠、藍！'},
+];
+const GW_STORY_END=[
+  {who:'sys',text:'紅、綠、藍三道光疊成一道純白的光，灌進夜鴞的眼睛。夜鴞全身冒出火花。'},
+  {who:'owlG',text:'系統……錯誤……視覺……過載……'},
+  {who:'owl',text:'……白光？哼，差一點就被你騙了。',fx:()=>{eyeGold=false;shake=10}},
+  {who:'owl',text:'可惜，稜鏡之心歸我了。想拿回去？到稜鏡工坊來找我！',fx:()=>{owlFly=1}},
+  {who:'sys',text:'夜鴞斗篷一甩，抓著稜鏡之心飄進彩虹門後的稜鏡工坊。'},
+  {who:'linS',signal:true,text:'{name}，稜鏡之心一離開，光域的顏色會再被抹掉……快追上他！'},
+  {who:'me',text:'稜鏡工坊……夜鴞，你跑不掉的！'},
+];
 const PROLOGUE=[
   {who:'sys',text:'【光塔頂】天快亮了。天窗透進一道白光，照在一座三稜鏡上。房間中央吊著一個發紫光的籠子。'},
   {who:'linS',text:'{name}！是你嗎？！別、別過來……夜鴞把整座塔都鎖住了，我被關在這個籠子裡！'},
@@ -607,7 +624,7 @@ function startLevel(){
   startedAt=performance.now();state='play';setTimeout(()=>say('拖著三稜鏡轉一轉',4),600);
 }
 $('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
-  myName=n;mySeat=s.padStart(2,'0');$('who').textContent=`${mySeat} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(TO7?PROLOGUE_TO7:PROLOGUE,startLevel)};
+  myName=n;mySeat=s.padStart(2,'0');$('who').textContent=`${mySeat} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(GWM?PROLOGUE_GW:(TO7?PROLOGUE_TO7:PROLOGUE),startLevel)};
 $('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
 $('btnAgain').onclick=()=>{$('cert').classList.remove('show');newLayout();startLevel()};
 $('btnFast').onclick=()=>{if(['play','quiz','code'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};

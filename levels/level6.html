@@ -527,6 +527,23 @@ const ENDING_TO7=[
   ]),
 ];
 let owlFly=0;
+/* 格物境模式（網址 #...&gw=1）：開場與結尾劇情（2026-12-22，草稿）。結尾 GW_STORY_END 由 gwport.js 接在記憶碎片前面播。 */
+const GWM=/(?:^|[#&])gw=1(?:&|$)/.test(location.hash);
+const PROLOGUE_GW=[
+  {who:'sys',text:'【光域・彩虹門】天窗透進一道白光，照在一座三稜鏡上。彩虹門後面，就是稜鏡工坊。'},
+  {who:'linS',signal:true,text:'{name}，聽得到嗎？夜鴞在這裡！他想帶走稜鏡之心——那是讓白光分出七彩的法則核心！'},
+  {who:'owl',text:'人類只會把光拿來破壞。證明給我看你懂光。'},
+  {who:'me',text:'先打開這扇彩虹門！立柱上那三個感光鎖……是紅、綠、藍！'},
+];
+const GW_STORY_END=[
+  {who:'sys',text:'紅、綠、藍三道光疊成一道純白的光，灌進夜鴞的眼睛。夜鴞全身冒出火花。'},
+  {who:'owlG',text:'系統……錯誤……視覺……過載……'},
+  {who:'owl',text:'……白光？哼，差一點就被你騙了。',fx:()=>{eyeGold=false;shake=10}},
+  {who:'owl',text:'可惜，稜鏡之心歸我了。想拿回去？到稜鏡工坊來找我！',fx:()=>{owlFly=1}},
+  {who:'sys',text:'夜鴞斗篷一甩，抓著稜鏡之心飄進彩虹門後的稜鏡工坊。'},
+  {who:'linS',signal:true,text:'{name}，稜鏡之心一離開，光域的顏色會再被抹掉……快追上他！'},
+  {who:'me',text:'稜鏡工坊……夜鴞，你跑不掉的！'},
+];
 const PROLOGUE=[
   {who:'sys',text:'【光塔頂】天快亮了。天窗透進一道白光，照在一座三稜鏡上。房間中央吊著一個發紫光的籠子。'},
   {who:'linS',text:'{name}！是你嗎？！別、別過來……夜鴞把整座塔都鎖住了，我被關在這個籠子裡！'},
@@ -688,7 +705,7 @@ function startLevel(){
   startedAt=performance.now();state='play';setTimeout(()=>say('拖著三稜鏡轉一轉',4),600);
 }
 $('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
-  myName=n;mySeat=s.padStart(2,'0');$('who').textContent=`${mySeat} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(TO7?PROLOGUE_TO7:PROLOGUE,startLevel)};
+  myName=n;mySeat=s.padStart(2,'0');$('who').textContent=`${mySeat} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(GWM?PROLOGUE_GW:(TO7?PROLOGUE_TO7:PROLOGUE),startLevel)};
 $('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
 $('btnAgain').onclick=()=>{$('cert').classList.remove('show');newLayout();startLevel()};
 $('btnFast').onclick=()=>{if(['play','quiz','code'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
@@ -856,7 +873,7 @@ window.__LVN=6;
     3:{title:'水族箱',law:'光的折射',frag:'水底的魚'},4:{title:'海市蜃樓實驗室',law:'蜃景',frag:'沙漠裡的海'},
     5:{title:'鎖孔暗房',law:'透鏡成像',frag:'倒立的窗'},6:{title:'彩虹門',law:'色光與色散',frag:'雨後的彩虹'},
     7:{title:'稜鏡工坊',law:'稜鏡與光速',frag:'稜鏡之心'}}[LVN];
-  /* 林博士的記憶碎片（草稿；林博士配音暫停，只有字幕） */
+  /* 林博士的記憶碎片（草稿；新台詞尚未配音，只有字幕） */
   const FRAG={
     1:['小時候停電，我在紙箱上戳了一個小洞對著窗外。箱子裡的白紙上，竟然出現一整片倒過來的街景。',
        '那天我才懂：光只走直線。上面來的光穿過小洞跑到下面，整個世界就翻了過來。'],
@@ -872,8 +889,9 @@ window.__LVN=6;
        '白光裡藏著好多顏色，每種顏色在水滴裡偏折得不一樣，就被一道一道分開了。'],
     7:['我做的第一顆稜鏡，是用壓克力一點一點磨出來的。光穿過去，往底邊彎了一下。',
        '光在玻璃裡跑得比在空氣中慢；跑得越慢的玻璃，彎得越多……那顆稜鏡，後來成了我最珍惜的東西。']}[LVN]||[];
-  const GW_END=[{who:'sys',text:`【記憶碎片・${INFO.frag}】房間的顏色一點一點回來了，牆上浮出一段泛黃的畫面……`}].concat(FRAG.map(t=>({who:'lin',text:t})));
-  if(LVN===6)GW_END[0].fx=()=>{try{owlFly=1}catch(e){}};   // 彩虹門：夜鴞趁白光過載時離開
+  let PRE=[];try{if(Array.isArray(GW_STORY_END))PRE=GW_STORY_END}catch(e){}   // 第6、7關：格物境劇情（夜鴞奪走／逃走）先播，再接記憶碎片
+  const GW_END=PRE.concat([{who:'sys',text:`【記憶碎片・${INFO.frag}】房間的顏色一點一點回來了，牆上浮出一段泛黃的畫面……`}].concat(FRAG.map(t=>({who:'lin',text:t}))));
+  if(LVN===6&&!PRE.length)GW_END[0].fx=()=>{try{owlFly=1}catch(e){}};   // 彩虹門：夜鴞趁白光過載時離開（有 GW_STORY_END 時由劇情台詞處理）
 
   /* ---------- (1) 房間色彩 ---------- */
   const sv=(k)=>{try{return eval(k)}catch(e){return undefined}};
@@ -1007,7 +1025,9 @@ window.__LVN=6;
 
   /* ---------- 配音 ---------- */
   const vbuf={};let curWho=null,curSrc=null,voicePlaying=false,seq=0,pending=null;
-  const vid=l=>l&&!/^lin/.test(l.who)&&VMAP[l.who+'|'+l.text];   // 2026-12-22 林博士改男性：舊的女聲 lin/linS 配音暫停，只留字幕（重錄清單 design/voice-rerecord.md）
+  // 2026-12-22 林博士換回舊男聲（Sadaltager）。舊光之學徒劇情的第6、7關句子（救博士、光牢、證書）與文字已改的句子不播，只留字幕（清單 design/voice-rerecord.md）
+  const VMUTE=new Set(['linS_04','linS_05','linS_06','linS_07','linS_08','linS_09','lin_04','lin_06','lin_07','lin_08','lin_09','lin_10']);
+  const vid=l=>{const i=l&&VMAP[l.who+'|'+l.text];return i&&!VMUTE.has(i)?i:undefined};
   const vload=id=>vbuf[id]||(vbuf[id]=load('voice/'+id+'.mp3').catch(e=>{delete vbuf[id];throw e}));
   function stopVoice(){if(curSrc){try{curSrc.onended=null;curSrc.stop()}catch(e){}curSrc=null}voicePlaying=false}
   function dlgShown(){const d=document.getElementById('dlg');return !!(d&&d.classList.contains('show'))}

@@ -78,7 +78,7 @@
 
 <script type="module">
 import { $, fmt, LEVELS, LEVEL_NAMES } from './js/common.js';
-const LV_V = '20261222065111';   // build_levels.py 會自動更新
+const LV_V = '20261222074901';   // build_levels.py 會自動更新
 const pre = JSON.parse(localStorage.getItem('optics-solo') || '{}');
 let name = '', LL = [], curLv = 0, frame = null, frameReady = false, paused = false, prog = null, attempt = null;
 const nextOf = lv => LL.find(n => n > lv) || 0, prevOf = lv => [...LL].reverse().find(n => n < lv) || 0;
