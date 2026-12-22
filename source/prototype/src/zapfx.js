@@ -40,8 +40,8 @@ function zapDraw(){
   // 夜鴞位置：從右上飛進來，停在畫面上方
   const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
   const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
-  const owl=IMG.owl,oh=150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
-  const eyeX=ox,eyeY=oy-oh*.18;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
   ctx.save();
   // 全畫面變暗
   ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);

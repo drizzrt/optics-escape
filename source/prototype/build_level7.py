@@ -17,20 +17,8 @@ def fit(i,target,by='w'):
     return i.resize((target,round(i.height*target/i.width)) if by=='w' else (round(i.width*target/i.height),target),Image.LANCZOS)
 def spr(name,f,target,by='w',erode=False,q=86):
     out[name]=b64(fit(prep(f,erode),target,by),'WEBP',q)
-# 夜鴞：原圖（紫眼）＋重開機後的金眼版（同第6關做法：只改兩個眼睛圓內、偏紫/青的像素）
-owl=prep('chr_owl.png')
-gold=owl.copy();px=gold.load()
-EYES=[(190,290,50),(405,282,64)]
-for (cx,cy,r) in EYES:
-    for y in range(cy-r,cy+r):
-        for x in range(cx-r,cx+r):
-            if (x-cx)**2+(y-cy)**2>r*r: continue
-            R,G,B,Al=px[x,y];h,s,v=colorsys.rgb_to_hsv(R/255,G/255,B/255)
-            if s>.18 and (h>.42 or h<.02) and v>.25:
-                L=min(1,v*1.08);nr,ng,nb=colorsys.hsv_to_rgb(.115,min(1,s*1.1+.15),L)
-                px[x,y]=(int(nr*255),int(ng*255),int(nb*255),Al)
-out['owl']=b64(fit(owl,260,'h'),'WEBP',88);out['owlGold']=b64(fit(gold,260,'h'),'WEBP',88)
-spr('lin','chr_drlin_cut.png',360,'h',erode=True);spr('linS','chr_drlin_scared_cut.png',360,'h',erode=True)
+import sys as _s,os as _o;_s.path.insert(0,_o.path.dirname(_o.path.abspath(__file__)));import chars_gw
+chars_gw.add(out,b64,lin_h=360,linS=True,gold=True,linFull=True)   # 2026-12-22 男博士＋人型夜鴞（金眼版＝重新開機）
 for c in ['idle','panic','cheer']: spr(c,'chr_'+c+'.png',480,'h')
 spr('cannon','spr_cannon.png',380);spr('mirror','spr_mirror.png',300)
 spr('heart','spr7_heart.png',230,'h')

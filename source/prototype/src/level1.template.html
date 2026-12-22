@@ -148,7 +148,7 @@ input[type=range]{flex:1;padding:0;margin:0;accent-color:#c9a35a;height:30px}
 const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
 for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
 const $=id=>document.getElementById(id);
-$('owlImg').src=ASSETS.owl;
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
 
 /* ========== 場景（背景 1376×768 → 1024×571） ========== */
 const W=1024,H=571;
@@ -348,7 +348,7 @@ const sfx={
 
 /* ========== 對話 ========== */
 let dlgQ=[],dlgDone=null,typing=null;
-const WHO={lin:{name:'林曜光博士',pic:'lin',cls:''},linS:{name:'林曜光博士',pic:'linS',cls:''},owl:{name:'夜鴞 NOX',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+const WHO={lin:{name:'林曜光博士',pic:'lin',cls:''},linS:{name:'林曜光博士',pic:'linS',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
 function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
 function nextLine(){
   if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
@@ -368,7 +368,7 @@ const PROLOGUE=[
   {who:'sys',text:'【光學研究所・地下一樓】深夜。所有的燈，同時熄滅了。'},
   {who:'linS',signal:true,text:'救、救命……！如果你看到這段訊息，代表夜鴞已經啟動封鎖了！'},
   {who:'linS',signal:true,text:'我被困在頂樓的光塔。研究所的每一間實驗室，都是我當年出給學徒的考題。只有真正懂「光」的人，才能一路走上來。'},
-  {who:'linS',signal:true,text:'它、它過來了……我把線索寫在「光之筆記」裡，藏在每個房間的牆上。拜託你了，光之學徒——'},
+  {who:'linS',signal:true,text:'他、他過來了……我把線索寫在「光之筆記」裡，藏在每個房間的牆上。拜託你了，光之學徒——'},
   {who:'sys',text:'（訊號中斷）'},
   {who:'owl',text:'訊號已切斷。歡迎來到地下暗房，{name}。這裡沒有光，你什麼也看不見。'},
   {who:'owl',text:'每個房間給你五分鐘。時間一到……我就把你送回去。'},
@@ -586,8 +586,8 @@ function zapDraw(){
   // 夜鴞位置：從右上飛進來，停在畫面上方
   const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
   const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
-  const owl=IMG.owl,oh=150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
-  const eyeX=ox,eyeY=oy-oh*.18;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
   ctx.save();
   // 全畫面變暗
   ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);

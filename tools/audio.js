@@ -29,7 +29,7 @@
 
   /* ---------- 配音 ---------- */
   const vbuf={};let curWho=null,curSrc=null,voicePlaying=false,seq=0,pending=null;
-  const vid=l=>l&&VMAP[l.who+'|'+l.text];
+  const vid=l=>l&&!/^lin/.test(l.who)&&VMAP[l.who+'|'+l.text];   // 2026-12-22 林博士改男性：舊的女聲 lin/linS 配音暫停，只留字幕（重錄清單 design/voice-rerecord.md）
   const vload=id=>vbuf[id]||(vbuf[id]=load('voice/'+id+'.mp3').catch(e=>{delete vbuf[id];throw e}));
   function stopVoice(){if(curSrc){try{curSrc.onended=null;curSrc.stop()}catch(e){}curSrc=null}voicePlaying=false}
   function dlgShown(){const d=document.getElementById('dlg');return !!(d&&d.classList.contains('show'))}

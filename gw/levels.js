@@ -9,10 +9,8 @@
      url      關卡檔（相對 web/gw/）；null＝尚未製作
      status   'ready'      已接新介面（postMessage type:'gw-level'）
               'no-report'  可玩但還不會回報 → 外殼顯示「標記過關（測試）」按鈕
-              'needs-port' 舊版光之學徒關卡，外殼用舊協定（__optics）轉接，之後要改男博士/新介面
               'planned'    尚未製作，地圖顯示「籌備中」，不計入區域完成條件
-     proto    'gw'（新介面）或 'optics'（舊光之學徒橋接）
-     lv       proto=optics 時的舊關卡編號
+     proto    'gw'（新介面）。舊光之學徒 __optics 轉接已移除（2026-12-22 光域七關已移植）
 */
 /* 世界地圖：浮空群島（底圖 1376×768；座標都用這張圖的像素）
    color  全彩修復版；grey 灰階龜裂版（同構圖，由 color 去色＋裂痕產生，見 LEVEL_API.md §9）
@@ -54,14 +52,14 @@ window.GW_REGIONS = [
 window.GW_CORE = { id:'core-boss', title:'核心失序：夜鴞', url:null };
 
 window.GW_LEVELS = [
-  // ── 光域（舊光之學徒七關，待移植：換男博士、人型夜鴞、接新介面）
-  { id:'light1', region:'light', order:1, title:'地下暗房', law:'光的直進',   fragment:'暗房裡的第一道光', url:'../levels/level1.html', status:'needs-port', proto:'optics', lv:1 },
-  { id:'light2', region:'light', order:2, title:'鏡子迴廊', law:'反射定律',   fragment:'鏡中倒影',         url:'../levels/level2.html', status:'needs-port', proto:'optics', lv:2 },
-  { id:'light3', region:'light', order:3, title:'水族箱',   law:'光的折射',   fragment:'水底的魚',         url:'../levels/level3.html', status:'needs-port', proto:'optics', lv:3 },
-  { id:'light4', region:'light', order:4, title:'海市蜃樓實驗室', law:'蜃景',  fragment:'沙漠裡的海',       url:'../levels/level4.html', status:'needs-port', proto:'optics', lv:4 },
-  { id:'light5', region:'light', order:5, title:'鎖孔暗房', law:'透鏡成像',   fragment:'倒立的窗',         url:'../levels/level5.html', status:'needs-port', proto:'optics', lv:5 },
-  { id:'light6', region:'light', order:6, title:'彩虹門',   law:'色光與色散', fragment:'雨後的彩虹',       url:'../levels/level6.html', status:'needs-port', proto:'optics', lv:6 },
-  { id:'light7', region:'light', order:7, title:'稜鏡工坊', law:'稜鏡與光速', fragment:'稜鏡之心',         url:'../levels/level7.html', status:'needs-port', proto:'optics', lv:7 },
+  // ── 光域（舊光之學徒七關，2026-12-22 已移植：男博士、人型夜鴞、gw-level 回報、過關恢復色彩＋記憶碎片）
+  { id:'light1', region:'light', order:1, title:'地下暗房', law:'光的直進',   fragment:'暗房裡的第一道光', url:'../levels/level1.html', status:'ready', proto:'gw' },
+  { id:'light2', region:'light', order:2, title:'鏡子迴廊', law:'反射定律',   fragment:'鏡中倒影',         url:'../levels/level2.html', status:'ready', proto:'gw' },
+  { id:'light3', region:'light', order:3, title:'水族箱',   law:'光的折射',   fragment:'水底的魚',         url:'../levels/level3.html', status:'ready', proto:'gw' },
+  { id:'light4', region:'light', order:4, title:'海市蜃樓實驗室', law:'蜃景',  fragment:'沙漠裡的海',       url:'../levels/level4.html', status:'ready', proto:'gw' },
+  { id:'light5', region:'light', order:5, title:'鎖孔暗房', law:'透鏡成像',   fragment:'倒立的窗',         url:'../levels/level5.html', status:'ready', proto:'gw' },
+  { id:'light6', region:'light', order:6, title:'彩虹門',   law:'色光與色散', fragment:'雨後的彩虹',       url:'../levels/level6.html', status:'ready', proto:'gw' },
+  { id:'light7', region:'light', order:7, title:'稜鏡工坊', law:'稜鏡與光速', fragment:'稜鏡之心',         url:'../levels/level7.html', status:'ready', proto:'gw' },
 
   // ── 機械域（簡單機械六關）
   { id:'mech1', region:'mech', order:1, title:'巨石閘門', law:'槓桿原理', fragment:'撐起巨石的支點', url:'../mech/mech1.html', status:'ready', proto:'gw' },

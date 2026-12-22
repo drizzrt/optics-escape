@@ -107,7 +107,7 @@
 const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
 for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
 const $=id=>document.getElementById(id);
-$('owlImg').src=ASSETS.owl;
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
 
 /* ========== 場景（背景 1376×768 → 1024×571） ========== */
 const W=1024,H=571,D2R=Math.PI/180;
@@ -309,13 +309,13 @@ function drawCore(t){
 // LAST6＝網址 next=0（本場最後一關就是第 6 關）：夜鴞說「下次再來」；否則接第 7 關。原本的救博士大結局（ENDING）保留但不再使用。
 const TO7=true,LAST6=(()=>{const h=new URLSearchParams(location.hash.replace(/^#/,'')),q=new URLSearchParams(location.search);const v=h.has('next')?h.get('next'):q.get('next');return v==='0'})();
 let owlGone=0;
-function owlBox(){const im=IMG.owl,h=OWLD.h,w=im.width*h/im.height;return {x:OWLD.cx-w/2,y:OWLD.by-h,w,h}}
+function owlBox(){const im=IMG.owlFull||IMG.owl,h=OWLD.h,w=im.width*h/im.height;return {x:OWLD.cx-w/2,y:OWLD.by-h,w,h}}
 function drawOwl(t){
-  if(owlGone>=1)return;
+  if(owlGone>=1||state==='zap'||state==='lock'||state==='lockShow')return;   // 時間到：夜鴞飛下來轟人，台座上不再畫一個
   ctx.save();ctx.globalAlpha=1-owlGone;
-  const b=owlBox(),bob=Math.sin(t*1.5)*1.5;ctx.drawImage(eyeGold?IMG.owlGold:IMG.owl,b.x,b.y+bob,b.w,b.h);
+  const b=owlBox(),bob=Math.sin(t*1.5)*1.5;ctx.drawImage(eyeGold?(IMG.owlFullGold||IMG.owlGold):(IMG.owlFull||IMG.owl),b.x,b.y+bob,b.w,b.h);
   // 眼睛的光暈：遊戲中紫色，重新開機後金色
-  const eyes=[[190/580,290/721,.08],[405/580,282/721,.1]];
+  const eyes=[[399/713,72/706,.022],[437/713,74/706,.022]];   // 人型夜鴞：瓷面具的兩個眼睛
   ctx.save();ctx.globalCompositeOperation='lighter';
   for(const [fx,fy,fr] of eyes){const ex=b.x+fx*b.w,ey=b.y+bob+fy*b.h,rr=fr*b.w*2.2,p=.55+.45*Math.sin(t*(eyeGold?2:4)+fx*9);
     const g=ctx.createRadialGradient(ex,ey,0,ex,ey,rr);const c=eyeGold?'255,200,80':'170,90,255';g.addColorStop(0,`rgba(${c},${.55*p})`);g.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(ex,ey,rr,0,7);ctx.fill()}
@@ -406,7 +406,7 @@ const sfx={
 
 /* ========== 對話 ========== */
 let dlgQ=[],dlgDone=null,typing=null;
-const WHO={lin:{name:'林曜光博士',pic:'lin',cls:''},linS:{name:'林曜光博士',pic:'linS',cls:''},owl:{name:'夜鴞 NOX',pic:'owl',cls:'owl'},owlG:{name:'夜鴞 NOX',pic:'owlGold',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+const WHO={lin:{name:'林曜光博士',pic:'lin',cls:''},linS:{name:'林曜光博士',pic:'linS',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},owlG:{name:'夜鴞',pic:'owlGold',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
 function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
 function nextLine(){
   if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
@@ -421,7 +421,7 @@ let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classLis
 function say(text,sec=4){bubble={text,until:nowS+sec}}
 const PROLOGUE_TO7=[
   {who:'sys',text:'【光塔頂】天快亮了。天窗透進一道白光，照在一座三稜鏡上。通往頂樓的樓梯被一扇彩虹門擋住。'},
-  {who:'linS',signal:true,text:'{name}！聽得到嗎？我被夜鴞關在頂樓的工坊裡……牠把稜鏡之心也搶走了！'},
+  {who:'linS',signal:true,text:'{name}！聽得到嗎？我被夜鴞關在頂樓的工坊裡……他把稜鏡之心也搶走了！'},
   {who:'owl',text:'人類只會把光拿來破壞。證明給我看你懂光。'},
   {who:'me',text:'林博士，等我！先打開這扇彩虹門……立柱上那三個感光鎖，是紅、綠、藍！'},
 ];
@@ -431,10 +431,10 @@ const ENDING_TO7=[
   {who:'owl',text:'……白光？哼，差一點就被你騙了。',fx:()=>{eyeGold=false;shake=10}},
   ...(LAST6?[
   {who:'owl',text:'稜鏡之心在我手上，林博士也還關在頂樓工坊。等你下次再來拯救博士、拿回稜鏡之心吧！',fx:()=>{owlFly=1}},
-  {who:'sys',text:'夜鴞拍著翅膀飛上頂樓，樓梯口的門「砰」一聲關上了。'},
+  {who:'sys',text:'夜鴞斗篷一甩，飄上頂樓，樓梯口的門「砰」一聲關上了。'},
   ]:[
   {who:'owl',text:'稜鏡之心在我手上。有本事就上來頂樓工坊，我在最上面等你！',fx:()=>{owlFly=1}},
-  {who:'sys',text:'夜鴞拍著翅膀衝上樓梯。彩虹門緩緩打開，門後的階梯一路通往頂樓。'},
+  {who:'sys',text:'夜鴞斗篷一甩，飄上樓梯。彩虹門緩緩打開，門後的階梯一路通往頂樓。'},
   ]),
   {who:'sys',text:'光之筆記・第 6 頁：「白光由七種色光組成，三稜鏡能把它們分開。物體的顏色是它反射的色光；紅、綠、藍三種色光合在一起，又會變回白光。」'},
   ...(LAST6?[
@@ -587,7 +587,7 @@ function showCert(){
   $('cNote').textContent=has?'':'（試作只計第 6 關）';
   if(TO7){
     const c=$('cert');c.querySelector('.certHead .sub').textContent='第 6 關　彩虹門';c.querySelector('.certHead h2').textContent='🌈 彩虹門開啟！';c.querySelector('.certWho').innerHTML=`<b>${mySeat} 號　${myName}</b>`;
-    c.querySelector('.certWho').nextElementSibling.innerHTML=LAST6?'夜鴞帶著稜鏡之心逃上頂樓工坊，林博士還被關在那裡。<br>下次再來拯救博士、拿回稜鏡之心吧！':'白光讓夜鴞短路了一下，但牠帶著稜鏡之心逃上頂樓工坊。<br>林博士還被關在那裡——最後一關！';
+    c.querySelector('.certWho').nextElementSibling.innerHTML=LAST6?'夜鴞帶著稜鏡之心逃上頂樓工坊，林博士還被關在那裡。<br>下次再來拯救博士、拿回稜鏡之心吧！':'白光讓夜鴞短路了一下，但他帶著稜鏡之心逃上頂樓工坊。<br>林博士還被關在那裡——最後一關！';
     c.querySelector('.stat').innerHTML=`<span>${LAST6?'總用時':'本關用時'} <b id="cTime"></b></span><span>${LAST6?'總答錯':'答錯'} <b id="cWrong"></b> 次</span>`;$('cTime').textContent=fmt(lvl);$('cWrong').textContent=wrongs;$('cNote').textContent='（本關）';
     c.querySelector('.certTot').innerHTML='光之筆記 <b>6 / 7</b>　・　稜鏡碎片 <b>6 / 7</b>';
     c.querySelector('.sci').style.display='none';c.querySelector('.sign').style.display='none';
@@ -696,8 +696,8 @@ function zapDraw(){
   // 夜鴞位置：從右上飛進來，停在畫面上方
   const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
   const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
-  const owl=IMG.owl,oh=150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
-  const eyeX=ox,eyeY=oy-oh*.18;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
   ctx.save();
   // 全畫面變暗
   ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);

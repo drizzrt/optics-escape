@@ -38,12 +38,16 @@ mech1 目前**不送任何訊息**、也不讀 hash，所以外殼暫時顯示�
    ```
 3. 改好後把 levels.js 中 mech1 的 `status` 改成 `'ready'`（測試按鈕就會消失；開發工具可再叫出來）。
 
-## 3. 舊光之學徒七關（status:'needs-port'）
-`web/levels/level1–7.html` 用舊協定（`{__optics:1, lv, type:'ready'|'cleared'|'next'|'retreat'|'status'…}`，外殼送 `{type:'go'}` 自動開始）。外殼已有轉接：`ready→go`、`cleared→過關`、`next→回地圖`、`retreat→timeout`。實測第1關可自動略過登入進入劇情。
-移植時（換男博士、人型夜鴞、新配音）改成送 `gw-level`，並把 proto 改 `'gw'`、status 改 `'ready'`。
+## 3. 光域七關（2026-12-22 已移植，status 'ready'、proto 'gw'）
+`web/levels/level1–7.html` 由 `web/tools/build_levels.py` 組裝，關卡腳本最後依序插入：ZAPFX（關卡原始檔內）→ `window.__LVN=N` → `prototype/src/gwport.js` → `audio.js` → `bridge.js`。
+- `#seat=..&name=..&gw=1`：bridge.js 的 `go()` 自動登入（跳過關卡登入與 HEAD_INJECT 隱藏 #login），gw 模式下 bridge **不送**舊 `__optics` 訊息、不跑退回/下一關規則。
+- gwport.js（gw 模式）：送 `gw-level`（level＝`light1`…`light7`）的 `cleared`（格物境過關畫面 #gwWin 出現時）、`timeout`（封鎖畫面出現時，夜鴞轟人動畫已播完）、`wrong`（每答錯一次）、`exit`（#gwWin 的「返回地圖」）；結尾對話換成林博士記憶碎片（FRAG，2 句＋旁白 1 句）；舊 #win／#cert 在 gw 模式不顯示。
+- gwport.js（所有模式）：背景灰階壓暗；過關時從門口／光源恢復顏色、燈依序亮起（每關 CFG：src、lamps、delay）。測試：`__gw.win()` 或工具列「⏩ 測試：直接過關」（線上版依 bridge 規則隱藏，網址加 debug=1 才出現）。
+- 不帶 `gw=1`（單獨開檔、舊學生端 index.html／solo.html／教師端）：照舊 `__optics` 協定與原結尾（光之筆記台詞、前往下一關）。舊版完整備份在 `web/light-v1/`（女博士、貓頭鷹夜鴞、女聲）。
+- 外殼的舊 `__optics` 轉接已移除。
 
 ## 4. levels.js 欄位
-`id, region, order, title, law, fragment, url, status('ready'|'no-report'|'needs-port'|'planned'), proto('gw'|'optics'), lv`
+`id, region, order, title, law, fragment, url, status('ready'|'no-report'|'planned'), proto('gw')`
 區域 `GW_REGIONS`：`id, name, law, color, open, boss{id,title,url}, island{poly,label,boss,dots,img?}`；核心 `GW_CORE`；地圖 `GW_MAP`（見 §9）。
 - 區域完成＝該區所有「非 planned」關卡都過關（至少一關）→ 該島全彩＋發光呼吸；過程中依比例上色（有修復就從 25% 起，線性到 100%）。
 - 區域魔王：區域完成才開；核心大魔王：所有開放且有關卡的區域完成＋區域魔王擊敗才開。魔王 url 為 null 時顯示佔位畫面＋「標記過關（測試）」。

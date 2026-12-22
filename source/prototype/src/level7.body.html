@@ -93,12 +93,12 @@
 const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
 for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
 const $=id=>document.getElementById(id);
-$('owlImg').src=ASSETS.owl;
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
 
 /* ========== 場景（背景 1376×768 → 1024×571） ========== */
 const W=1024,H=571,AY=OPT.AY;
 const CAN={px:119,py:341,w:190,h:98,ox:66,oy:81};          // 雷射砲（和第2關同一張圖），砲口在 (243,300)
-const OWLD={h:128,cx:118,by:214};                         // 夜鴞蹲在左上的黃銅橫桿上
+const OWLD={h:150,cx:118,by:214};                         // 夜鴞蹲在左上的黃銅橫桿上
 const POSTER={x:338,y:150,w:44,h:58};
 const RAILY=442;                                           // 光具座軌道高度
 const SHELF={x0:296,x1:764,y:518},SLOT=[336,410,484,558],MSLOT=[640,718];
@@ -166,18 +166,19 @@ function drawCannon(){
   for(const k of [-1,0,1]){ctx.fillStyle='#1a1410';ctx.beginPath();ctx.arc(256,AY+k*OPT.BS,6,0,7);ctx.fill();ctx.fillStyle='#ff6a55';ctx.beginPath();ctx.arc(256,AY+k*OPT.BS,3,0,7);ctx.fill()}
   for(const yy of [AY-OPT.BS+28,AY+OPT.BS-28]){ctx.fillStyle='#8a6a35';ctx.beginPath();ctx.arc(250,yy,2.2,0,7);ctx.fill()}
 }
-function owlBox(){const im=IMG.owl,h=OWLD.h,w=im.width*h/im.height;return {x:OWLD.cx-w/2,y:OWLD.by-h,w,h}}
+function owlBox(){const im=IMG.owlFull||IMG.owl,h=OWLD.h,w=im.width*h/im.height;return {x:OWLD.cx-w/2,y:OWLD.by-h,w,h}}
 function drawOwl(t){
   ctx.fillStyle=brassGrad(0,OWLD.by,0,OWLD.by+8);roundRect(46,OWLD.by-2,150,9,4);ctx.fill();
   ctx.fillStyle='#4a3519';ctx.fillRect(56,OWLD.by+6,6,40);ctx.fillRect(180,OWLD.by+6,6,40);
-  const b=owlBox(),bob=Math.sin(t*1.5)*1.5;ctx.drawImage(eyeGold?IMG.owlGold:IMG.owl,b.x,b.y+bob,b.w,b.h);
-  const eyes=[[190/580,290/721,.08],[405/580,282/721,.1]];
+  if(state==='zap'||state==='lock'||state==='lockShow')return;   // 時間到：夜鴞飛下來轟人，橫桿上不再畫一個
+  const b=owlBox(),bob=Math.sin(t*1.5)*1.5;ctx.drawImage(eyeGold?(IMG.owlFullGold||IMG.owlGold):(IMG.owlFull||IMG.owl),b.x,b.y+bob,b.w,b.h);
+  const eyes=[[399/713,72/706,.022],[437/713,74/706,.022]];   // 人型夜鴞：瓷面具的兩個眼睛
   ctx.save();ctx.globalCompositeOperation='lighter';
   for(const [fx,fy,fr] of eyes){const ex=b.x+fx*b.w,ey=b.y+bob+fy*b.h,rr=fr*b.w*2.2,p=.55+.45*Math.sin(t*(eyeGold?2:4)+fx*9);
     const g=ctx.createRadialGradient(ex,ey,0,ex,ey,rr);const c=eyeGold?'255,200,80':'170,90,255';g.addColorStop(0,`rgba(${c},${.55*p})`);g.addColorStop(1,`rgba(${c},0)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(ex,ey,rr,0,7);ctx.fill()}
   ctx.restore();
 }
-function owlEye(){const b=owlBox();return {x:b.x+405/580*b.w,y:b.y+282/721*b.h}}
+function owlEye(){const b=owlBox();return {x:b.x+437/713*b.w,y:b.y+74/706*b.h}}
 function drawHeart(t){
   const HT=LK.HEART,im=IMG.heart,h=112,w=im.width*h/im.height,x=HT.x-w/2,y=HT.y-46;
   ctx.fillStyle=brassGrad(0,y+h-4,0,y+h+6);roundRect(HT.x-40,y+h-4,80,9,4);ctx.fill();ctx.fillStyle='#4a3519';ctx.fillRect(HT.x-4,y+h+5,8,26);
@@ -203,7 +204,7 @@ function drawRail(){
 }
 const FLOOR_VIS=516;
 function drawHolderZap(){ // 夜鴞轟碎稜鏡夾＋四片三稜鏡：紫光＋黃銅碎片＋玻璃碎片
-  if(hzT<=0)return;const b=owlBox(),ex=b.x+b.w*.55,ey=b.y+b.h*.33;
+  if(hzT<=0)return;const _e=owlEye(),ex=_e.x,ey=_e.y;   // 從瓷面具的眼睛射出
   if(hzT<.9){const a=hzT<.6?1:1-(hzT-.6)/.3;ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
     for(const [w,c] of [[22,`rgba(150,60,255,${.35*a})`],[10,`rgba(200,120,255,${.8*a})`],[3,`rgba(255,240,255,${a})`]]){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(hzParts.cx,hzParts.cy);ctx.stroke()}
     const g=ctx.createRadialGradient(hzParts.cx,hzParts.cy,0,hzParts.cx,hzParts.cy,110);g.addColorStop(0,`rgba(255,220,255,${a})`);g.addColorStop(1,'rgba(150,60,255,0)');ctx.fillStyle=g;ctx.fillRect(hzParts.cx-110,hzParts.cy-110,220,220);ctx.restore()}
@@ -340,7 +341,7 @@ function drawEye(e,t){
 }
 function drawCage(t){
   const {x0,x1,top,bot}=CAGE,cx=(x0+x1)/2,bars=1-cageFade;
-  const im=linFree?IMG.lin:IMG.linS,lh=176,lw=im.width*lh/im.height;let lx=cx-lw/2+4,ly=bot-lh+2;if(!linFree)lx+=Math.sin(t*25)*.8;
+  const im=linFree?(IMG.linFull||IMG.lin):IMG.linS,lh=176,lw=im.width*lh/im.height;let lx=cx-lw/2+4,ly=bot-lh+2;if(!linFree)lx+=Math.sin(t*25)*.8;
   ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,bot+6,(x1-x0)/2,8,0,0,7);ctx.fill();
   ctx.drawImage(im,lx,ly,lw,lh);
   if(bars>0){ctx.save();ctx.globalAlpha=bars;
@@ -429,7 +430,7 @@ const sfx={
 
 /* ========== 對話 ========== */
 let dlgQ=[],dlgDone=null,typing=null;
-const WHO={lin:{name:'林曜光博士',pic:'lin',cls:''},linS:{name:'林曜光博士',pic:'linS',cls:''},owl:{name:'夜鴞 NOX',pic:'owl',cls:'owl'},owlG:{name:'夜鴞 NOX',pic:'owlGold',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+const WHO={lin:{name:'林曜光博士',pic:'lin',cls:''},linS:{name:'林曜光博士',pic:'linS',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},owlG:{name:'夜鴞',pic:'owlGold',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
 function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
 function nextLine(){
   if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
@@ -444,7 +445,7 @@ let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classLis
 function say(text,sec=4){bubble={text,until:nowS+sec}}
 const PROLOGUE=[
   {who:'sys',text:'【頂樓・稜鏡工坊】天窗外是滿天星星。右邊立著一座發紫光的光牢，左上角的台子上，稜鏡之心正在發光。'},
-  {who:'linS',text:'{name}！你真的上來了！夜鴞用「光之鎖」把我關在光牢裡，稜鏡之心也被它搶走了！'},
+  {who:'linS',text:'{name}！你真的上來了！夜鴞用「光之鎖」把我關在光牢裡，稜鏡之心也被他搶走了！'},
   {who:'owl',text:'白光？哼……那一下只讓我卡住了幾秒，連重新開機都算不上。我說過了，我在最上面等你。'},
   {who:'owl',text:'光牢上有兩道鎖：縮光鎖、繞路鎖。雷射砲、架上的四個三稜鏡、光具座上的稜鏡夾，全都借你用。'},
   {who:'linS',text:'那些稜鏡是我做研究用的……拜託你，一定要把光牢打開！'},
@@ -736,8 +737,8 @@ function zapDraw(){
   // 夜鴞位置：從右上飛進來，停在畫面上方
   const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
   const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
-  const owl=IMG.owl,oh=150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
-  const eyeX=ox,eyeY=oy-oh*.18;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
   ctx.save();
   // 全畫面變暗
   ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);

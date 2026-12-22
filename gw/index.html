@@ -438,7 +438,7 @@ setInterval(()=>{ // 夜鴞身邊的紫色像素干擾
 function lvRow(l,r){
   const b=document.createElement('button');const done=!!prog.cleared[l.id],plan=l.status==='planned';
   b.className='lv'+(done?' done':'')+(plan?' plan':'');b.style.setProperty('--rc',r.color);
-  const tag=plan?'<span class="tag">籌備中</span>':l.status==='needs-port'?'<span class="tag">舊版待移植</span>':l.status==='no-report'?'<span class="tag">測試</span>':'';
+  const tag=plan?'<span class="tag">籌備中</span>':l.status==='no-report'?'<span class="tag">測試</span>':'';
   b.innerHTML=`<span class="n">${done?'✔':l.order}</span><span class="t"><b>${l.title}${tag}</b><small>${l.law}${done?'　・已修復':''}</small></span>`;
   if(!plan)b.onclick=()=>openLevel(l);return b;
 }
@@ -473,8 +473,7 @@ function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${
 let cur=null; // {kind:'level'|'boss', l, boss}
 function openLevel(l){
   cur={kind:'level',l};att(l.id).plays++;saveProg();
-  const hash=l.proto==='optics'?`#lv=${l.lv}&seat=${encodeURIComponent(me.seat)}&name=${encodeURIComponent(me.name)}&first=1&next=0`
-    :`#seat=${encodeURIComponent(me.seat)}&name=${encodeURIComponent(me.name)}&gw=1`;
+  const hash=`#seat=${encodeURIComponent(me.seat)}&name=${encodeURIComponent(me.name)}&gw=1`;
   $('fake').style.display='none';$('frame').style.display='';$('frame').src=l.url+hash;
   $('markClear').style.display=(l.status!=='ready'||devFlags.mark)?'':'none';showScreen('play');
 }
@@ -498,7 +497,7 @@ function onCleared(l,data){
 function onBossBeaten(b){prog.bossBeaten[b.id]={at:Date.now()};saveProg();toast(`擊敗 ${b.title}！`)}
 function onTimeout(l){att(l.id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
 
-/* 關卡 → 外殼 訊息（新介面 gw-level ＋ 舊光之學徒 __optics 轉接） */
+/* 關卡 → 外殼 訊息（gw-level；舊 __optics 轉接已於 2026-12-22 移除） */
 addEventListener('message',e=>{
   const m=e.data;if(!m||typeof m!=='object'||!cur||cur.kind!=='level')return;
   if(e.source!==$('frame').contentWindow)return;
@@ -510,12 +509,6 @@ addEventListener('message',e=>{
     else if(m.event==='wrong'){att(l.id).wrongs++;saveProg()}
     else if(m.event==='exit')closePlay();
     return;
-  }
-  if(m.__optics){ // 舊協定
-    if(m.type==='ready')e.source.postMessage({type:'go'},'*');
-    else if(m.type==='cleared')onCleared(l,m);
-    else if(m.type==='next')closePlay();
-    else if(m.type==='retreat')onTimeout(l);
   }
 });
 

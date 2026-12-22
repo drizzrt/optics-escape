@@ -32,6 +32,7 @@ def build_from_src():
         os.symlink(os.path.join(PROTO, 'assets'), os.path.join(tmp, 'assets'))
         for n in OUTS:
             shutil.copy(os.path.join(PROTO, f'build_level{n}.py'), tmp)
+        shutil.copy(os.path.join(PROTO, 'chars_gw.py'), tmp)   # 2026-12-22 男博士＋人型夜鴞共用角色圖
         res = {}
         for n, f in OUTS.items():
             r = subprocess.run([sys.executable, f'build_level{n}.py'], cwd=tmp, capture_output=True, text=True)
@@ -54,6 +55,8 @@ def audio_js():
     vm = {}
     for l in lines:
         vm.setdefault(l['who'] + '|' + l['orig'], l['id'])
+    for k, v in list(vm.items()):   # 夜鴞改人型：台詞的 牠／它 改成 他（同音 tā，舊配音照用）
+        vm.setdefault(k.replace('牠', '他').replace('它', '他'), v)
     js = open(os.path.join(HERE, 'audio.js'), encoding='utf-8').read()
     return js.replace('/*__VOICE_MAP__*/{}', json.dumps(vm, ensure_ascii=False))
 
@@ -63,7 +66,8 @@ def inject(n, html, bridge):
     i = html.index('</head>')
     html = html[:i] + HEAD_INJECT + html[i:]
     j = html.rindex('</script>')
-    return html[:j] + '\n' + audio_js() + '\n' + bridge + '\n' + html[j:]
+    gwport = open(os.path.join(PROTO, 'src', 'gwport.js'), encoding='utf-8').read()   # 格物境移植（色彩恢復、記憶碎片、gw-level 回報）
+    return html[:j] + f'\nwindow.__LVN={n};\n' + gwport + '\n' + audio_js() + '\n' + bridge + '\n' + html[j:]
 
 
 def ui_assets():

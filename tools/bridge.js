@@ -8,12 +8,12 @@
 (function(){
   const HP=new URLSearchParams((location.hash||'').replace(/^#/,'')),QP=new URLSearchParams(location.search);
   const g=k=>HP.has(k)?HP.get(k):QP.get(k);
-  const LV=parseInt(g('lv'))||1,SEAT=(g('seat')||'').trim(),NAME=(g('name')||'').trim();
+  const LV=parseInt(g('lv'))||window.__LVN||1,SEAT=(g('seat')||'').trim(),NAME=(g('name')||'').trim();
   const FIRST=g('first')!=='0',HOLD=g('hold')==='1',DEBUG=g('debug')==='1';
   const PREV_T=parseFloat(g('prevTime'))||0,PREV_W=parseInt(g('prevWrong'))||0;
   const NEXT=g('next')===null||g('next')===undefined||g('next')===''?(LV<7?LV+1:0):(parseInt(g('next'))||0),PREV=g('prev')===null||g('prev')===undefined||g('prev')===''?LV-1:(parseInt(g('prev'))||0);
-  const EMB=window.parent!==window;
-  const post=m=>{if(EMB)try{parent.postMessage(Object.assign({__optics:1,lv:LV},m),'*')}catch(e){}};
+  const EMB=window.parent!==window,GW=g('gw')==='1';   // GW＝格物境外殼（web/gw/）：舊 __optics 訊息、退回／下一關規則都不用，改由 GWPORT 回報 gw-level
+  const post=m=>{if(EMB&&!GW)try{parent.postMessage(Object.assign({__optics:1,lv:LV},m),'*')}catch(e){}};
   const el=id=>document.getElementById(id);
   const shown=id=>{const e=el(id);return !!(e&&e.classList.contains('show'))};
   let paused=false,started=false,wrongTot=0,lastW=0,hints=0,hintCounted=false,sentClear=false,sentRetreat=false,cd=null;
@@ -96,7 +96,7 @@
 
   /* 9) 訊息 */
   addEventListener('message',e=>{
-    if(e.source!==window.parent)return;const m=e.data||{};if(!m.__optics)return;
+    if(e.source!==window.parent)return;const m=e.data||{};if(!m.__optics||GW)return;
     if(m.type==='go')go();
     else if(m.type==='pause'){paused=!!m.on;try{if(ac){paused?ac.suspend():ac.resume()}}catch(err){}}
     else if(m.type==='thumb')post({type:'thumb',data:thumb()});
@@ -111,13 +111,13 @@
     else if(cmd==='hint'&&el('btnHintNow'))el('btnHintNow').click();
     else if(cmd==='solve'&&el('btnSolve'))el('btnSolve').click();
   }
-  window.__bridge={debug,go,get paused(){return paused},thumb,bigThumb};
+  window.__bridge={debug,go,get paused(){return paused},get hints(){return hints},thumb,bigThumb};
 
   /* 10) 狀態回報 */
   setInterval(()=>{
     if(wrongs>lastW)wrongTot+=wrongs-lastW;lastW=wrongs;
-    if(shown('lock'))onLock();
-    if((state==='win'&&shown('win'))||shown('cert'))onWin();
+    if(!GW&&shown('lock'))onLock();
+    if(!GW&&((state==='win'&&shown('win'))||shown('cert')))onWin();
     post({type:'status',state,timeLeft:Math.max(0,Math.round(timeLeft*10)/10),elapsed:Math.round(elapsed*10)/10,wrongs:wrongTot,hints,label:label()});
   },500);
 

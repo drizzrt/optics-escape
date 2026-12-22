@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b1112">
+<title>光之學徒：夜鴞封鎖｜學生</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+#gameArea{position:fixed;left:0;right:0;top:0;bottom:34px;z-index:1;background:var(--bg)}
+#gameArea iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:var(--bg)}
+#bar{position:fixed;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;gap:14px;padding:0 14px calc(env(safe-area-inset-bottom)*0);font-size:14px;color:#d8caa8;background:linear-gradient(#111a1b,#0b1112);border-top:1px solid rgba(201,163,90,.35);z-index:2;white-space:nowrap;overflow:hidden}
+#bar b{color:var(--gold2)}
+#bar .sp{flex:1}
+#bar .lvdots{display:inline-flex;gap:5px;margin-left:4px}#bar .lvdots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--gold);display:block}
+#bar .lvdots i.done{background:var(--gold)}#bar .lvdots i.cur{background:var(--gold2);box-shadow:0 0 6px var(--gold2)}
+#dbg{position:fixed;right:8px;bottom:40px;z-index:30;display:none;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+#dbg button{font-size:13px;padding:6px 10px;background:#152224;color:#e8d9b8;border:1.5px solid #5a4a33;border-radius:999px}
+.hero{display:flex;gap:18px;align-items:center}.hero img{height:120px;flex:none;filter:drop-shadow(0 0 12px rgba(150,100,255,.5))}
+#lobby .card,#pause .card{text-align:center}
+.wait{display:inline-flex;gap:6px;margin-top:10px}.wait i{width:10px;height:10px;border-radius:50%;background:var(--gold);animation:bob 1.2s infinite}.wait i:nth-child(2){animation-delay:.2s}.wait i:nth-child(3){animation-delay:.4s}
+@keyframes bob{50%{transform:translateY(-8px);opacity:.4}}
+#lobby{background:rgba(4,8,9,.86)}
+#pause{z-index:45;background:rgba(4,8,9,.82)}
+#pause h2{font-size:40px}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,32,33,.95);border:1.5px solid var(--gold);border-radius:12px;padding:8px 16px;z-index:60;display:none;font-weight:700}
+#curtain{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:center;color:var(--gold2);font-size:30px;font-weight:700;letter-spacing:.2em;opacity:0;pointer-events:none;transition:opacity .35s}
+#curtain.on{opacity:1;pointer-events:auto;transition:none}
+</style>
+</head>
+<body class="app">
+<div class="bgimg" id="bgimg"></div>
+<div id="gameArea"><div id="curtain"></div></div>
+<div id="bar">
+  <span id="bDemo"></span>
+  <span>房間 <b id="bCode">—</b></span>
+  <span id="bWho">—</span>
+  <span>第 <b id="bLv">1</b> 關<span class="lvdots" id="bDots"></span></span>
+  <span>累計用時 <b id="bTime">0:00</b></span>
+  <span class="sp"></span>
+  <span id="bConn"><i class="dot" id="bDot"></i> <span id="bConnTxt">未連線</span></span>
+</div>
+<div id="dbg">
+  <button data-cmd="timeup">⏩ 強制時間到</button>
+  <button data-cmd="quiz">⏩ 直接觀念題</button>
+  <button data-cmd="fast">⏩ 剩 65 秒</button>
+  <button data-cmd="hint">⏩ 筆記出現</button>
+  <button data-cmd="solve">⏩ 自動解開</button>
+</div>
+<div id="toast"></div>
+
+<div class="overlay show solid" id="login"><div class="card">
+  <div class="hero"><img src="img/owl.webp" alt=""><div>
+    <h2>🔦 光之學徒：夜鴞封鎖</h2>
+    <p>輸入老師給的<b>班級代碼</b>，再填座號和姓名，就能進入研究所。</p>
+  </div></div>
+  <label>班級代碼（4 碼）<input id="inCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="例：4821"></label>
+  <div class="row">
+    <label style="flex:.45">座號<input id="inSeat" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="例：07"></label>
+    <label>姓名<input id="inName" maxlength="8" autocomplete="off" placeholder="例：王小明"></label>
+  </div>
+  <div class="err" id="loginErr"></div>
+  <button class="big" id="btnJoin">進入研究所</button>
+  <p class="help" id="loginHelp"></p>
+</div></div>
+
+<div class="overlay solid" id="lobby"><div class="card">
+  <h2>🧪 研究所大廳</h2>
+  <p><b id="lWho"></b>，歡迎你，光之學徒。</p>
+  <p>等老師按下「全班開始」，夜鴞的封鎖倒數就會啟動。</p>
+  <div class="wait"><i></i><i></i><i></i></div>
+  <p class="help">每關限時 5 分鐘；觀念題答錯扣 20 秒；時間到會被傳送回上一關。</p>
+</div></div>
+
+<div class="overlay" id="pause"><div class="card">
+  <h2>⏸ 暫停</h2>
+  <p>老師暫停了遊戲，計時已經停止。</p>
+  <p class="help">請把手離開螢幕，看前面的老師。</p>
+</div></div>
+
+<div class="overlay" id="ended"><div class="card wide">
+  <h2 id="endTitle">🏁 遊戲結束</h2>
+  <p id="endMsg"></p>
+  <p id="endStory" style="display:none;margin:4px 0 12px;padding:12px 14px;border-left:3px solid #c9a35a;background:rgba(201,163,90,.08);border-radius:8px;line-height:1.7;color:#e8d9b8"></p>
+  <div class="stat" id="endStat"></div>
+  <div class="tblwrap"><table class="res" id="endTbl"></table></div>
+  <div style="text-align:right"><button class="big" id="btnEndClose" style="display:none">回到畫面</button></div>
+</div></div>
+
+<div class="overlay" id="fatal"><div class="card">
+  <h2>⚠️ 無法連線</h2>
+  <p id="fatalMsg"></p>
+</div></div>
+
+<script type="module">
+import { getBackend, DEMO, NOW } from './js/net.js';
+import { $, fmt, esc, seatKey, LEVELS, LEVEL_NAMES, normPerLevel, levelList } from './js/common.js';
+
+const QS = new URLSearchParams(location.search);
+const DEBUG = QS.get('debug') === '1';
+let be = null, code = '', seat = '', name = '', sid = '';
+let control = { status: 'lobby' }, curLv = 0, frame = null, frameReady = false;
+let prog = null, attempt = null, live = { state: 'lobby', timeLeft: 300, label: '' };
+let dirty = true, lastWrite = 0, lastThumb = '', endShown = false, finalOpen = false;
+
+if (DEMO) { $('bDemo').innerHTML = '<span class="badge-demo">離線示範模式</span>'; $('loginHelp').textContent = '離線示範模式：資料只存在這台電腦，請在另一個分頁開 teacher.html?demo=1 當教師端。'; }
+if (DEBUG) { $('dbg').style.display = 'flex'; $('dbg').querySelectorAll('button').forEach(b => b.onclick = () => toFrame({ type: 'debug', cmd: b.dataset.cmd })); }
+const LV_V = '20261221070708';   // 關卡版本號：build_levels.py 每次重建時自動更新，避免 iPad 讀到快取的舊關卡
+const pre = JSON.parse(localStorage.getItem('optics-student') || '{}');
+$('inCode').value = QS.get('code') || pre.code || ''; $('inSeat').value = pre.seat || ''; $('inName').value = pre.name || '';
+let LL = levelList(null);                     // 本場關卡（老師勾選）
+const nextOf = lv => LL.find(n => n > lv) || 0, prevOf = lv => [...LL].reverse().find(n => n < lv) || 0;
+const isLast = lv => nextOf(lv) === 0;
+function buildDots() { $('bDots').innerHTML = ''; LL.forEach(() => $('bDots').appendChild(document.createElement('i'))); }
+buildDots();
+
+function show(id, on = true) { $(id).classList.toggle('show', on); }
+function toast(t, ms = 2500) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', ms); }
+function fatal(msg) { $('fatalMsg').innerHTML = msg; show('fatal'); }
+
+/* ---------- 成績 ---------- */
+const PL = n => (prog.perLevel[n] ||= { time: 0, wrongs: 0, hints: 0, retreats: 0, seen: false });
+const openAttempt = () => attempt && !attempt.closed;
+function totals() {
+  let t = 0; for (let n = 1; n <= LEVELS; n++) t += (prog.perLevel[n]?.time || 0);
+  if (openAttempt()) t += attempt.elapsed;
+  return t;
+}
+function commit() {            // 把這一次挑戰（一個 iframe）的數字併進該關與總計
+  if (!openAttempt()) return;
+  const p = PL(attempt.lv);
+  p.time += attempt.elapsed; p.wrongs += attempt.wrongs; p.hints += attempt.hints;
+  prog.wrongs += attempt.wrongs; prog.hints += attempt.hints;
+  attempt.closed = true; dirty = true;
+}
+function record() {
+  const per = {};
+  for (let n = 1; n <= LEVELS; n++) {
+    const p = prog.perLevel[n]; if (!p) continue;
+    const a = openAttempt() && attempt.lv === n ? attempt : null;
+    per[n] = { time: r1(p.time + (a ? a.elapsed : 0)), wrongs: p.wrongs + (a ? a.wrongs : 0), hints: p.hints + (a ? a.hints : 0), retreats: p.retreats, seen: !!p.seen };
+  }
+  const a = openAttempt() ? attempt : { wrongs: 0, hints: 0 };
+  return {
+    name, sid, level: prog.level, levelTimeLeft: r1(live.timeLeft ?? 300), totalTime: r1(totals()),
+    wrongs: prog.wrongs + a.wrongs, hints: prog.hints + a.hints, retreats: prog.retreats,
+    perLevel: per, finishedAt: prog.finishedAt || null, status: statusText(), online: true
+  };
+}
+const r1 = x => Math.round((x || 0) * 10) / 10;
+function statusText() {
+  if (prog.finishedAt) return 'finished';
+  if (control.status === 'lobby') return 'lobby';
+  return live.state || 'play';
+}
+
+/* ---------- 寫入 Firebase（節流：最多每 2 秒一次；沒變化時每 10 秒心跳） ---------- */
+setInterval(() => {
+  if (!be || !prog) return;
+  const t = Date.now();
+  if ((dirty && t - lastWrite >= 2000) || t - lastWrite >= 10000) { dirty = false; lastWrite = t; be.updatePlayer(code, seat, record()); }
+  updateBar();
+}, 400);
+// 縮圖：每 3 秒向關卡要一張，內容有變才上傳
+setInterval(() => {
+  if (!be || !frame || !frameReady || control.thumbs === false) return;
+  if (!['running', 'paused'].includes(control.status) && !prog?.finishedAt) return;
+  toFrame({ type: 'thumb' });
+}, 3000);
+// 老師點開放大看我：約每 1.5 秒送一張清晰畫面
+setInterval(() => {
+  if (!be || !frame || !frameReady || control.focus !== seat) return;
+  if (!['running', 'paused'].includes(control.status) && !prog?.finishedAt) return;
+  toFrame({ type: 'bigthumb' });
+}, 1500);
+
+function updateBar() {
+  if (!prog) return;
+  $('bLv').textContent = prog.finishedAt ? '✔' : prog.level;
+  const ci = LL.indexOf(prog.level);
+  [...$('bDots').children].forEach((d, i) => { d.className = (prog.finishedAt || i < ci) ? 'done' : (i === ci ? 'cur' : ''); });
+  $('bTime').textContent = fmt(totals());
+}
+
+/* ---------- 關卡 iframe ---------- */
+function toFrame(m) { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ __optics: 1, ...m }, '*'); }
+function curtain(on, txt) { const c = $('curtain'); if (!c) return; clearTimeout(curtain.t); if (on) { c.textContent = txt || ''; c.classList.add('on'); curtain.t = setTimeout(() => c.classList.remove('on'), 8000); } else c.classList.remove('on'); }
+function loadLevel(lv) {
+  curtain(true, `第 ${lv} 關`);
+  curLv = lv; prog.level = lv;
+  const p = PL(lv), first = !p.seen; p.seen = true;
+  attempt = { lv, elapsed: 0, wrongs: 0, hints: 0, closed: false };
+  live = { state: 'login', timeLeft: 300, label: '' };
+  const h = new URLSearchParams({ lv, seat, name, first: first ? 1 : 0, hold: 1 });
+  if (DEBUG) h.set('debug', 1);
+  h.set('next', nextOf(lv)); h.set('prev', prevOf(lv));
+  if (!nextOf(lv)) { h.set('prevTime', r1(totals())); h.set('prevWrong', prog.wrongs); }
+  if (frame) frame.remove();
+  frame = document.createElement('iframe'); frameReady = false;
+  frame.setAttribute('allow', 'autoplay'); frame.setAttribute('scrolling', 'no'); frame.title = `第 ${lv} 關`;
+  frame.src = `levels/level${lv}.html?v=${LV_V}#${h}`;
+  $('gameArea').appendChild(frame);
+  if (nextOf(lv)) { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = `levels/level${nextOf(lv)}.html?v=${LV_V}`; document.head.appendChild(l); }
+  dirty = true; updateBar();
+}
+addEventListener('message', e => {
+  if (!frame || e.source !== frame.contentWindow) return;
+  const m = e.data || {}; if (!m.__optics || m.lv !== curLv) return;
+  if (m.type === 'shown') curtain(false);
+  else if (m.type === 'ready') { frameReady = true; syncFrame(); }
+  else if (m.type === 'status') {
+    live = { state: m.state, timeLeft: m.timeLeft, label: m.label };
+    if (openAttempt()) { if (m.elapsed !== attempt.elapsed || m.wrongs !== attempt.wrongs || m.hints !== attempt.hints) dirty = true; attempt.elapsed = m.elapsed; attempt.wrongs = m.wrongs; attempt.hints = m.hints; }
+    if (DEBUG) window.__live = live;
+  }
+  else if (m.type === 'cleared') {
+    if (!openAttempt()) return;
+    Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); commit();
+    if (isLast(curLv)) { prog.finishedAt = be.now(); prog.level = curLv; }
+    else prog.level = nextOf(curLv);          // 過關畫面停留時，排行榜已算這關
+    live.state = 'win'; dirty = true; lastWrite = 0; flushSoon();
+  }
+  else if (m.type === 'next') {
+    if (isLast(curLv)) showSummary('final');
+    else loadLevel(nextOf(curLv));
+  }
+  else if (m.type === 'retreat') {
+    if (!openAttempt()) return;
+    Object.assign(attempt, { elapsed: m.elapsed, wrongs: m.wrongs, hints: m.hints }); commit();
+    PL(curLv).retreats++; prog.retreats++;
+    const back = prevOf(curLv);
+    toast(back ? `被夜鴞傳送回第 ${back} 關！` : '本關重來！');
+    loadLevel(back || curLv); flushSoon();
+  }
+  else if (m.type === 'bigthumb') {
+    if (typeof m.data === 'string' && m.data.length < 150000 && control.focus === seat) be.setBig(code, seat, m.data);
+  }
+  else if (m.type === 'thumb') {
+    if (typeof m.data === 'string' && m.data.length < 20000 && m.data !== lastThumb) { lastThumb = m.data; be.setThumb(code, seat, m.data); }
+    if (DEBUG) window.__thumbLen = m.data.length;
+  }
+});
+function flushSoon() { setTimeout(() => { dirty = false; lastWrite = Date.now(); be.updatePlayer(code, seat, record()); }, 50); }
+function syncFrame() {          // 依老師的控制狀態決定關卡要不要開始／暫停
+  if (!frameReady) return;
+  const st = control.status;
+  if (st === 'running' || st === 'paused' || prog.finishedAt) toFrame({ type: 'go' });
+  else curtain(false);          // 還在大廳：有大廳遮罩，不用黑幕
+  toFrame({ type: 'pause', on: st === 'paused' || st === 'ended' });
+}
+
+/* ---------- 老師的控制 ---------- */
+function onControl(c) {
+  if (!c) { fatal('這個房間已經不存在了。請向老師確認班級代碼。'); return; }
+  const prev = control.status; control = c;
+  const nl = levelList(c);
+  if (nl.join() !== LL.join()) {
+    LL = nl; buildDots();
+    if (prog && !prog.finishedAt && !LL.includes(prog.level)) {        // 目前這關被老師取消 → 換到清單裡的下一關（或第一關）
+      if (openAttempt()) commit();
+      const to = nextOf(prog.level) || LL[0]; if (frame) loadLevel(to); else prog.level = to;
+    } else if (frame && curLv) loadLevel(curLv);                        // 讓過關／退回按鈕的關卡號碼更新
+    updateBar();
+  }
+  show('lobby', c.status === 'lobby');
+  show('pause', c.status === 'paused');
+  if (c.status === 'ended') { if (!endShown) { endShown = true; showSummary('ended'); } }
+  else if (prev === 'ended') { endShown = false; show('ended', false); }
+  if (c.status === 'running' && prev === 'lobby') toast('開始！夜鴞的封鎖倒數啟動了');
+  syncFrame(); dirty = true;
+}
+
+/* ---------- 結算畫面（老師按結束，或自己全部破關） ---------- */
+function showSummary(kind) {
+  const t = totals(), done = prog.finishedAt ? LL.length : Math.max(0, LL.indexOf(prog.level));
+  // 結局：最後一關是 7＝博士在頂樓工坊獲救、領證書；沒勾第 7 關＝博士沒救出，夜鴞說下次再來
+  const lastLv = LL[LL.length - 1], rescued = lastLv === 7, sb = $('endStory');   // 只有勾第 7 關才救出博士（用戶 21:15 定）
+  if (kind === 'final' && !rescued) {
+    $('endTitle').textContent = '🌙 本場任務完成！';
+    $('endMsg').textContent = `${name}，你闖過了第 ${lastLv} 關「${LEVEL_NAMES[lastLv]}」！`;
+    sb.textContent = `夜鴞從光塔頂探出頭來：「哼，${name}，算你有兩下子。不過林博士還在我手上，稜鏡之心也是！等你下次再來拯救博士、拿回稜鏡之心吧！」`;
+    sb.style.display = '';
+  } else {
+    $('endTitle').textContent = kind === 'final' ? '🏅 全部破關！' : '🏁 遊戲結束';
+    $('endMsg').textContent = kind === 'final' ? `恭喜 ${name}，你救出了林博士！等老師公布全班排名吧。` : '老師結束了這一場。這是你的紀錄：';
+    sb.style.display = 'none';
+  }
+  $('endStat').innerHTML = `<span>破關 <b>${done}</b> / ${LL.length}</span><span>總用時 <b>${fmt(t)}</b></span><span>答錯 <b>${record().wrongs}</b></span><span>被退回 <b>${prog.retreats}</b></span>`;
+  let h = '<tr><th>關卡</th><th>用時</th><th>答錯</th><th>看提示</th><th>被退回</th></tr>';
+  const rec = record();
+  for (const n of LL) { const p = rec.perLevel[n]; h += `<tr><td class="l">第 ${n} 關 ${LEVEL_NAMES[n]}</td><td>${p ? fmt(p.time) : '—'}</td><td>${p ? p.wrongs : '—'}</td><td>${p ? p.hints : '—'}</td><td>${p ? p.retreats : '—'}</td></tr>`; }
+  $('endTbl').innerHTML = h;
+  $('btnEndClose').style.display = kind === 'final' ? '' : 'none';
+  show('ended');
+}
+$('btnEndClose').onclick = () => show('ended', false);
+
+/* ---------- 登入 ---------- */
+$('btnJoin').onclick = join;
+['inCode', 'inSeat', 'inName'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') join(); }));
+async function join() {
+  const c = $('inCode').value.trim(), s = $('inSeat').value.trim(), n = $('inName').value.trim();
+  const err = t => { $('loginErr').textContent = t; $('btnJoin').disabled = false; };
+  if (!/^\d{4}$/.test(c)) return err('班級代碼是 4 位數字');
+  if (!/^\d{1,2}$/.test(s) || +s < 1) return err('座號請填 1～99 的數字');
+  if (!n) return err('請填姓名');
+  $('btnJoin').disabled = true; $('loginErr').textContent = '連線中…';
+  try { be = be || await getBackend(); }
+  catch (e) { return err(e.message === 'NOT_CONFIGURED' ? '這個網站還沒設定 Firebase（請老師完成設定；試玩請在網址加 ?demo=1）' : '無法連上伺服器，請檢查網路'); }
+  code = c; seat = seatKey(s); name = n.slice(0, 8);
+  if (!(await be.roomExists(code))) return err('找不到這個班級代碼，請再確認一次');
+  const sidKey = `optics-sid:${code}:${seat}`;
+  sid = localStorage.getItem(sidKey) || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+  const old = await be.getPlayer(code, seat);
+  if (old && old.name && old.name !== name) return err(`座號 ${seat} 已經是「${old.name}」在用，請確認座號`);
+  prog = { level: 1, wrongs: 0, hints: 0, retreats: 0, perLevel: {}, finishedAt: null };
+  if (old && old.name === name) {                     // 斷線／重新整理後接續
+    const pl = normPerLevel(old.perLevel);
+    for (const k in pl) prog.perLevel[k] = { time: +pl[k].time || 0, wrongs: +pl[k].wrongs || 0, hints: +pl[k].hints || 0, retreats: +pl[k].retreats || 0, seen: !!pl[k].seen };
+    Object.assign(prog, { level: Math.min(LEVELS, Math.max(1, old.level || 1)), wrongs: old.wrongs || 0, hints: old.hints || 0, retreats: old.retreats || 0, finishedAt: old.finishedAt || null });
+  }
+  attempt = null;
+  const ok = await be.claimPlayer(code, seat, record());
+  if (!ok) return err(`座號 ${seat} 正在另一台平板上使用中`);
+  localStorage.setItem(sidKey, sid); localStorage.setItem('optics-student', JSON.stringify({ code, seat, name }));
+  be.presence(code, seat, on => { $('bDot').className = 'dot ' + (on ? 'on' : 'off'); $('bConnTxt').textContent = on ? '已連線' : '連線中斷'; });
+  $('bCode').textContent = code; $('bWho').textContent = `${seat} 號 ${name}`; $('lWho').textContent = `${seat} 號 ${name}`;
+  show('login', false); $('bgimg').style.display = 'none';
+  be.onControl(code, onControl);
+  if (prog.finishedAt) { updateBar(); showSummary('final'); }
+  else loadLevel(prog.level);
+  lastWrite = 0; dirty = true;
+  if (DEBUG) Object.assign(window, { __st: () => ({ prog, attempt, live, control, curLv }) });
+}
+addEventListener('pagehide', () => { if (be && seat) be.leave(code, seat); });
+</script>
+</body>
+</html>

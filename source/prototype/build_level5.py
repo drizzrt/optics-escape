@@ -28,7 +28,8 @@ def spr(name,f,target,by='w',erode=False):
     i=i.crop(i.getchannel('A').getbbox())
     i=i.resize((target,round(i.height*target/i.width)) if by=='w' else (round(i.width*target/i.height),target),Image.LANCZOS)
     out[name]=b64(i,'WEBP',86)
-spr('owl','chr_owl.png',220,'h');spr('lin','chr_drlin_cut.png',320,'h',erode=True)
+import sys as _s,os as _o;_s.path.insert(0,_o.path.dirname(_o.path.abspath(__file__)));import chars_gw
+chars_gw.add(out,b64)   # 2026-12-22 男博士＋人型夜鴞
 for c in ['idle','panic','cheer']: spr(c,'chr_'+c+'.png',480,'h')
 spr('key','spr_lens_key.png',180,'h',erode=True)
 head=open('src/level1.template.html').read().split('</head>')[0]+'</head>\n'
