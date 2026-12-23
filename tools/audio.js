@@ -24,7 +24,8 @@
   function load(url){return getBuf(url)
     .then(a=>new Promise((res,rej)=>C.decodeAudioData(a,res,rej)))}
   const track={};
-  Object.keys(BGM).forEach(k=>load(BGM[k]).then(b=>{const s=C.createBufferSource();s.buffer=b;s.loop=true;
+  if(!window.__NOBGM)Object.keys(BGM).forEach(  // __NOBGM：魔王／機械域只接配音（voice_inject.py）
+  k=>load(BGM[k]).then(b=>{const s=C.createBufferSource();s.buffer=b;s.loop=true;
     const g=C.createGain();g.gain.value=0;s.connect(g);g.connect(bgmBus);s.start();track[k]={s,g,v:0}}).catch(()=>{}));
 
   /* ---------- 配音 ---------- */

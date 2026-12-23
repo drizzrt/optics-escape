@@ -37,6 +37,7 @@ import re
 head=re.sub(r'<title>.*?</title>','<title>格物之塔｜機械域 第1關 巨石閘門（試作）</title>',head)
 body=open('src/mech1.body.html').read()
 g="\nwindow.__GWID='mech1';\n"+open('src/gwcmd.js').read()   # 格物境外殼指令（2026-12-23）
+import voice_inject;g+=voice_inject.js()   # 配音（2026-12-23；只配音不加 BGM）
 i=body.rindex('</script>');body=body[:i]+g+body[i:]
 open('mech1-lever.html','w').write(head+body.replace('/*__ASSETS__*/','const ASSETS='+json.dumps(out)+';\n'))
 os.makedirs('../web/mech',exist_ok=True);shutil.copy('mech1-lever.html','../web/mech/mech1.html')
