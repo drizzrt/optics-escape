@@ -396,7 +396,7 @@ function fillZoom() {
   const can = inLevel(p) && online(p) && control.status === 'running';['zHint', 'zTime', 'zSkip'].forEach(i => $(i).disabled = !can);
   const src = bigImg || thumbs[zSeat] || '', z = $('zImg');
   if (src && z.dataset.src !== src) { z.style.backgroundImage = `url("${src}")`; z.dataset.src = src; }
-  $('zPh').style.display = src ? 'none' : ''; $('zPh').textContent = inLevel(p) ? '正在向學生要清晰畫面…' : '學生在地圖上（進入關卡後才有畫面）';
+  $('zPh').style.display = src ? 'none' : ''; $('zPh').textContent = inLevel(p) ? '正在向學生要清晰畫面…' : '正在向學生要地圖畫面…';
 }
 const stepZ = d => { const l = seats(); if (!l.length) return; openZoom(l[(l.indexOf(zSeat) + d + l.length) % l.length]); };
 $('zPrev').onclick = () => stepZ(-1); $('zNext').onclick = () => stepZ(1); $('zClose').onclick = closeZoom;

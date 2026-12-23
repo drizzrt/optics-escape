@@ -135,6 +135,7 @@ g=Image.composite(Image.new('RGB',c.size,(18,16,20)),g,ov.filter(ImageFilter.Gau
   - `hint` → `gw-cmd hint`；`addTime` → `gw-cmd addTime sec:60`（關卡還在開場對話時外殼每 2 秒重送，最多 30 次）
   - `skip` → 外殼直接記 `cleared[id]={assisted:true,…}`（也給記憶碎片），關閉關卡；地圖與清單顯示「協／老師協助」（虛線圈、不發光）。
 - 小畫面：`control.thumbs`（預設關）開時外殼每 5 秒向關卡要 `thumb`；教師點格放大時 `control.focus=座號`，該生每 1.5 秒送 640×357 到 `big`。
+- 學生不在關卡裡（地圖／成績頁，12-23）：沒有關卡 canvas，外殼 `mapThumb(big)` 自己畫一張地圖縮圖（灰階地圖＋各區修復比例上色、失序點／魔王狀態、目前選的區域框、左上字條「地圖・光域 2/7」）。同樣的節奏（小 5 秒、放大 1.5 秒），但畫面沒變就不重送（小畫面最多 30 秒補一次、放大 10 秒）；小約 4.5 KB、大約 30 KB。
 
 ### 外殼 → 關卡：`gw-cmd`（`prototype/src/gwcmd.js`，光域七關、mech1、lightboss 共用）
 ```js

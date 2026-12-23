@@ -640,6 +640,44 @@ function onThumb(d){
 }
 setInterval(()=>{if(NET&&cur&&NET.control.thumbs&&NET.control.status==='running'&&NET.control.focus!==me.seat)cmdFrame({cmd:'thumb',big:false})},5000);
 setInterval(()=>{if(NET&&cur&&NET.control.focus===me.seat&&NET.control.status!=='ended')cmdFrame({cmd:'thumb',big:true})},1500);
+/* 學生不在關卡裡（地圖／成績頁）時的小畫面（12-23）：關卡 iframe 不在，沒有 canvas 可截，改畫一張簡易地圖縮圖
+   （灰階地圖＋各區修復比例上色＋失序點／魔王狀態＋目前選的區域），內容沒變就不重送（小畫面最多 30 秒補送一次、放大最多 10 秒）。 */
+const _mt=document.createElement('canvas'),_mx=_mt.getContext('2d'),_mImg={};
+function _img(src){if(!_mImg[src]){const i=new Image();i.src=src;_mImg[src]=i}return _mImg[src]}
+function _ok(i){return i&&i.complete&&i.naturalWidth>0}
+function mapThumb(big){
+  const w=big?640:192,h=big?357:107,x=_mx;_mt.width=w;_mt.height=h;
+  const f=M.focus;let fw=f[2]-f[0],fh=f[3]-f[1];const cx=(f[0]+f[2])/2,cy=(f[1]+f[3])/2;if(fw/fh>w/h)fh=fw*h/w;else fw=fh*w/h;
+  const sx=fw<=M.w?Math.max(0,Math.min(M.w-fw,cx-fw/2)):(M.w-fw)/2,sy=fh<=M.h?Math.max(0,Math.min(M.h-fh,cy-fh/2)):(M.h-fh)/2,k=w/fw,T=q=>[(q[0]-sx)*k,(q[1]-sy)*k];
+  x.fillStyle='#0d0b12';x.fillRect(0,0,w,h);
+  const gi=_img(M.grey);if(_ok(gi))x.drawImage(gi,-sx*k,-sy*k,M.w*k,M.h*k);
+  const poly=p=>{x.beginPath();p.forEach((q,i)=>{const t=T(q);i?x.lineTo(t[0],t[1]):x.moveTo(t[0],t[1])});x.closePath()};
+  const scr=(document.querySelector('.screen.on')||{}).id||'';
+  R.forEach(r=>{const is=r.island;if(!is)return;const ro=regionOn(r),pct=ro?regionPct(r):0,done=ro&&regionDone(r);
+    if(is.img){const g2=_img(is.img.grey);if(_ok(g2)){const t=T([is.img.x,is.img.y]);x.drawImage(g2,t[0],t[1],is.img.w*k,is.img.h*k)}}
+    if(ro&&pct>0){const ci=_img(is.img?is.img.color:M.color);if(_ok(ci)){x.save();poly(is.poly);x.clip();x.globalAlpha=.25+.75*pct;
+      if(is.img){const t=T([is.img.x,is.img.y]);x.drawImage(ci,t[0],t[1],is.img.w*k,is.img.h*k)}else x.drawImage(ci,-sx*k,-sy*k,M.w*k,M.h*k);x.restore()}}
+    if(!ro){x.save();poly(is.poly);x.fillStyle='rgba(120,116,135,.55)';x.fill();x.restore()}
+    if(done||selRegion===r.id){x.save();poly(is.poly);x.strokeStyle=selRegion===r.id?'#fff':r.color;x.lineWidth=big?3:1.5;if(selRegion===r.id&&!done)x.setLineDash(big?[8,5]:[3,2]);x.stroke();x.restore()}
+    if(ro)levelsOf(r).forEach((l,i)=>{const d=is.dots&&is.dots[i];if(!d)return;const c=prog.cleared[l.id],pl=l.status==='planned'||!allowed(l.id),t=T(d);
+      x.beginPath();x.arc(t[0],t[1],(pl?5:10)*k,0,7);x.fillStyle=c?(c.assisted?'#2a1f3a':'#fff6cf'):(pl?'rgba(0,0,0,.4)':'#1a1612');x.fill();x.lineWidth=Math.max(1,3*k);x.strokeStyle=c?r.color:'#e6dcc4';x.stroke()});
+    if(r.boss&&is.boss){const bt=prog.bossBeaten[r.boss.id],op=bossOpen(r),t=T(is.boss),z=20*k;
+      x.beginPath();x.moveTo(t[0],t[1]-z);x.lineTo(t[0]+z,t[1]);x.lineTo(t[0],t[1]+z);x.lineTo(t[0]-z,t[1]);x.closePath();x.fillStyle=bt?r.color:(op?'#6b2d9c':'#2a2630');x.fill();x.strokeStyle=op?'#e0c2ff':'#8a8295';x.lineWidth=Math.max(1,3*k);x.stroke()}
+  });
+  // 上方字條：在哪個畫面、目前選的區域與修復數
+  const sel=R.find(r=>r.id===selRegion),n=sel?playable(sel).filter(l=>prog.cleared[l.id]).length:0,m=sel?playable(sel).length:0;
+  const txt=scr==='result'?'本場成績':scr==='map'?('地圖'+(selRegion==='@core'?'・核心':sel?`・${sel.name} ${n}/${m}`:'')):scr==='intro'?'開場劇情':scr==='login'?'登入中':'地圖';
+  const fs=big?22:11;x.font=`bold ${fs}px "PingFang TC","Noto Sans TC",sans-serif`;const tw=x.measureText(txt).width;
+  x.fillStyle='rgba(10,8,14,.8)';x.fillRect(0,0,tw+fs*1.2,fs*1.7);x.fillStyle='#ffe7a8';x.textBaseline='middle';x.fillText(txt,fs*.6,fs*.85);
+  return _mt.toDataURL('image/jpeg',big?.6:.5);
+}
+let _mtLast='',_mtAt=0,_mbLast='',_mbAt=0,_mbFor='';
+setInterval(()=>{if(cur)_mtLast='';   // 在關卡裡送過關卡畫面 → 回地圖要重送地圖
+  if(!NET||cur||!me||!prog||!NET.control.thumbs||NET.control.status!=='running'||NET.control.focus===me.seat)return;
+  const img=mapThumb(false),now=Date.now();if(img===_mtLast&&now-_mtAt<30000)return;_mtLast=img;_mtAt=now;onThumb({img,big:false})},5000);
+setInterval(()=>{if(cur)_mbLast='';
+  if(!NET||cur||!me||!prog||NET.control.focus!==me.seat||NET.control.status==='ended'){_mbFor='';return}
+  const img=mapThumb(true),now=Date.now();if(img===_mbLast&&_mbFor===me.seat&&now-_mbAt<10000)return;_mbLast=img;_mbAt=now;_mbFor=me.seat;onThumb({img,big:true})},1500);
 // 老師的協助指令（cmd/{座號}：n 遞增；做過的記在 prog.cmdN，所以重登不會重複執行）
 function onCmd(c){
   if(!c||!prog||!(c.n>(prog.cmdN||0)))return;prog.cmdN=c.n;

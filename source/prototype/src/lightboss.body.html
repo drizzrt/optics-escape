@@ -105,7 +105,7 @@ const LENS=[kp(443,172),kp(370,167),kp(300,171)].map(p=>({x:p[0],y:p[1]}));   //
 const STAFF=(()=>{const p=kp(121,288);return {x:p[0],y:p[1],r:95*KS}})();     // 杖頭旋轉透鏡（紫光發射點）
 const HEAD=(()=>{const p=kp(366,350);return {x:p[0],y:p[1],r:70*KS}})();
 const BODY=[[290,405],[190,490],[160,570],[129,650],[104,970],[73,1130],[36,1290],[60,1581],[600,1581],[656,1290],[611,810],[560,490],[470,405]].map(p=>kp(p[0],p[1]));   // 斗篷輪廓（擋光；杖不擋）
-const TARGET_R=13,ML=34;
+const TARGET_R=13,ML=34,ML_SHELF=24,SNAP_R=72;   // ML_SHELF＝鏡架上顯示的半長（三面分開）；SNAP_R＝放開時吸附鏡座的半徑（12-23 放寬）
 const CHX=70,CHB=566,CHH=175;                 // 學生（左下）
 const SHELF={x0:146,x1:352,y:530};            // 大燈前的工具台
 const HINT_AT=70,TIME_LIMIT_MIN=8,TOTAL=TIME_LIMIT_MIN*60;   // 時間限制（分鐘）：老師要討論 6 分鐘，目前 8
@@ -226,6 +226,11 @@ function genP1(){
   return null;
 }
 let mirrors=[],prot=false;   // {home:{x,y}, mount:null|idx, a, x,y}；prot＝量角器開關
+function snapMount(m,ptr){   // 放開時要吸附的鏡座：鏡子中心或手指位置離空鏡座 SNAP_R 以內，取最近的；沒有回 -1
+  if(!P1)return -1;let bi=-1,bd=SNAP_R;
+  P1.mounts.forEach((q,i)=>{if(mirrors.some(o=>o!==m&&o.mount===i))return;
+    let dd=Math.hypot(q.x-m.x,q.y-m.y);if(ptr)dd=Math.min(dd,Math.hypot(q.x-ptr[0],q.y-ptr[1]));if(dd<bd){bd=dd;bi=i}});
+  return bi}
 function mirrorsHome(){mirrors.forEach(m=>{m.mount=null;m.drag=false;m.x=m.home.x;m.y=m.home.y;m.a=-Math.PI/2})}
 function setupP1(){
   P1=genP1();
@@ -474,7 +479,8 @@ function drawMount(m,glow,t){
   ctx.fillStyle='#2a2216';ctx.beginPath();ctx.arc(m.x,m.y,5,0,7);ctx.fill();ctx.restore();
 }
 function drawMirror(m,t,sel){
-  ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.a);
+  const ML=(m.mount==null&&!m.drag)?ML_SHELF:34;   // 鏡架上畫短一點，三面才不會連在一起
+  ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.a);if(m.drag)ctx.globalAlpha=.8;
   if(sel){ctx.strokeStyle='rgba(255,220,140,.35)';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.arc(0,0,ML+16,0,7);ctx.stroke();ctx.setLineDash([])}
   ctx.fillStyle='#8a6a35';ctx.fillRect(-6,-ML-2,6,2*ML+4);                       // 黃銅背面
   const g=ctx.createLinearGradient(0,-ML,0,ML);g.addColorStop(0,'#e8f4ff');g.addColorStop(.5,'#9fc4dc');g.addColorStop(1,'#eef8ff');
@@ -501,7 +507,12 @@ function drawProtractor(r){   // 量角器：法線＋入射角、反射角（�
 function drawP1(t){
   if(!P1)return;
   const dragging=mirrors.find(m=>m.drag);
-  P1.mounts.forEach((m,i)=>{const near=dragging&&Math.hypot(dragging.x-m.x,dragging.y-m.y)<40&&!mirrors.some(q=>q!==dragging&&q.mount===i);drawMount(m,near,t)});
+  const snapI=dragging?snapMount(dragging,drag&&drag.px!=null?[drag.px,drag.py]:null):-1;
+  P1.mounts.forEach((m,i)=>{drawMount(m,i===snapI,t);
+    if(dragging&&!mirrors.some(q=>q!==dragging&&q.mount===i)){const p=.5+.5*Math.sin(t*6);ctx.save();   // 拖曳中：空鏡座都亮起來；會吸附的那個畫大圈
+      if(i===snapI){ctx.fillStyle='rgba(140,255,170,.18)';ctx.beginPath();ctx.arc(m.x,m.y,26,0,7);ctx.fill();ctx.strokeStyle=`rgba(140,255,170,${.7+.3*p})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(m.x,m.y,26,0,7);ctx.stroke()}
+      else{ctx.strokeStyle=`rgba(255,215,120,${.35+.4*p})`;ctx.lineWidth=2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(m.x,m.y,18+3*p,0,7);ctx.stroke()}
+      ctx.restore()}});
   P1.crystals.forEach(c=>drawCrystal(c,t));
   if(state==='play'||state==='hitfx'||state==='quiz'){const r=p1Trace();
     beam(r.path,'rgba(235,210,255,.95)',4.5);
@@ -759,7 +770,7 @@ $('btnSage').onclick=()=>{$('sageCard').classList.remove('show');sfx.click();nex
 
 /* ========== 操作（器材優先；筆記在 HUD 上，不在畫布裡） ========== */
 function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
-let drag=null,selM=null,backSaid=false,crySaid=false,lastDeg=null,concaveSaid=false;
+let drag=null,selM=null,mountSaid=false,backSaid=false,crySaid=false,lastDeg=null,concaveSaid=false;
 let rotSaid=false,aimSaid=false,yellowSaid=false,rbSaid=false,cutSaid=false,tintT=0,tintSaid='',lensSaid=false,virtSaid=false,atFSaid=false,missT=0,missSaid='',twoT=0,twoSaid=false,protSaid=false;
 function rotMirror(m,d){const k=Math.round(m.a/STEP)+d;m.a=((k%NSTEP)+NSTEP)%NSTEP*STEP;sfx.tick();sfx.click();
   if(!protSaid&&!prot){protSaid=true;setTimeout(()=>say('左上角的「📐 量角器」可以看法線和角度。',4),600)}}
@@ -767,11 +778,11 @@ function updProt(){const b=$('btnProt');if(!b)return;b.textContent=prot?'📐 �
 $('btnProt').addEventListener('pointerdown',e=>e.stopPropagation());
 $('btnProt').onclick=()=>{au();prot=!prot;sfx.click();updProt()};
 cv.addEventListener('pointerdown',e=>{
-  au();const [x,y]=pos(e);if(state!=='play')return;
+  au();if(drag)endDrag();const [x,y]=pos(e);if(state!=='play')return;
   if(phase===1){
     if(selM&&selM.mount!=null)for(const b of rotBtns(selM))if(Math.hypot(x-b.x,y-b.y)<b.r+3){rotMirror(selM,b.d);return}
     let best=null,bd=1e9;for(const m of mirrors){const d=Math.hypot(x-m.x,y-m.y);if(d<bd){bd=d;best=m}}
-    if(best&&(bd<18||(best.mount==null&&bd<ML+6))){drag={kind:'mmove',m:best,ox:best.x-x,oy:best.y-y,sx:x,sy:y,moved:false};selM=best;cv.setPointerCapture(e.pointerId);sfx.click();return}
+    if(best&&(bd<18||(best.mount==null&&bd<ML+6))){drag={kind:'mmove',m:best,ox:best.x-x,oy:best.y-y,sx:x,sy:y,px:x,py:y,moved:false};selM=best;cv.setPointerCapture(e.pointerId);sfx.click();return}
     if(best&&best.mount!=null&&bd<ML+28){drag={kind:'mrot',m:best,ang0:Math.atan2(y-best.y,x-best.x),a0:best.a,moved:false};selM=best;cv.setPointerCapture(e.pointerId);sfx.click();return}
     selM=null;
   }
@@ -789,20 +800,22 @@ cv.addEventListener('pointerdown',e=>{
   if(Math.hypot(x-850,y-330)<110){popSay('keep',pick(['想贏我？直接問答案啊，多省事。','思考？那是答案還沒送到的人才做的事。','你還在想？夜鴞大人早就給好答案了。']),3)}
 });
 function aimTo(s,x,y){if(y>s.y-8)y=s.y-8;s.ang=Math.round(Math.atan2(y-s.y,x-s.x)/D2R*4)/4*D2R}
-cv.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=pos(e);
-  if(drag.kind==='mmove'){const m=drag.m;if(!drag.moved&&Math.hypot(x-drag.sx,y-drag.sy)<8)return;drag.moved=true;m.drag=true;m.x=x+drag.ox;m.y=y+drag.oy;m.mount=null}
+cv.addEventListener('pointermove',e=>{if(!drag||drag.viaTouch)return;const [x,y]=pos(e);dragMove(x,y)});
+function dragMove(x,y){
+  if(drag.kind==='mmove'){const m=drag.m;if(!drag.moved&&Math.hypot(x-drag.sx,y-drag.sy)<8)return;drag.moved=true;m.drag=true;drag.px=x;drag.py=y;drag.ox*=.8;drag.oy*=.8;m.x=x+drag.ox;m.y=y+drag.oy;m.mount=null}
   if(drag.kind==='mrot'){const m=drag.m,ang=Math.atan2(y-m.y,x-m.x);let a=drag.a0+(ang-drag.ang0);const k=Math.round(a/STEP),na=((k%NSTEP)+NSTEP)%NSTEP*STEP;if(Math.abs(na-m.a)>1e-6){m.a=na;drag.moved=true;sfx.tick()}}
   if(drag.kind==='lens'){const L=drag.L;L.x=x+drag.ox;L.y=y+drag.oy}
   if(drag.kind==='candle'){const ls=lockS(),s=Math.max(0,Math.min(ls!=null?ls-1:BLEN,Math.round((x-BX0)/BCM)));if(s!==candle.s){candle.s=s;sfx.tick()}}
   if(drag.kind==='chip'){drag.c.x=x;drag.c.y=y}
   if(drag.kind==='aim'){aimTo(drag.s,x,y);const deg=Math.round(drag.s.ang/D2R);if(deg!==lastDeg){lastDeg=deg;sfx.tick()}}
-});
+}
 function endDrag(){if(!drag)return;const d=drag;drag=null;
   if(d.kind==='mmove'){const m=d.m;
     if(!d.moved){if(m.mount!=null)rotMirror(m,1);return}
-    m.drag=false;let bi=-1,bd=44;P1.mounts.forEach((q,i)=>{const dd=Math.hypot(q.x-m.x,q.y-m.y);if(dd<bd&&!mirrors.some(o=>o!==m&&o.mount===i)){bd=dd;bi=i}});
+    const bi=snapMount(m,[d.px,d.py]);m.drag=false;
     if(bi>=0){m.mount=bi;m.x=P1.mounts[bi].x;m.y=P1.mounts[bi].y;if(Math.abs(m.a+Math.PI/2)<1e-6)m.a=0;sfx.clink();if(!rotSaid){rotSaid=true;say('點一下鏡子＝轉 15°；按 ↺ ↻ 也可以。拖中間的圓鈕換鏡座。',5)}}
-    else{m.mount=null;m.x=m.home.x;m.y=m.home.y;m.a=-Math.PI/2;if(selM===m)selM=null}}
+    else{m.mount=null;m.x=m.home.x;m.y=m.home.y;m.a=-Math.PI/2;if(selM===m)selM=null;
+      if(!mountSaid){mountSaid=true;say('鏡子要放在金色圓環（鏡座）上才固定得住！拖過去時圓環會變綠。',5)}}}
   if(d.kind==='mrot'){if(!d.moved)rotMirror(d.m,1)}
   if(d.kind==='candle'){candle.drag=false;if(lenses.some(l=>l.u===candle.s&&!l.drag)){const l=lenses.find(l=>l.u===candle.s);l.u=null;l.x=l.home.x;l.y=l.home.y}sfx.clink()}
   if(d.kind==='lens'){const L=d.L;L.drag=false;const u=Math.round((L.x-BX0)/BCM);
@@ -815,7 +828,14 @@ function endDrag(){if(!drag)return;const d=drag;drag=null;
     if(bs){if(bs.chip!=null){const o=chips[bs.chip];o.at=null;o.x=o.home.x;o.y=o.home.y}bs.chip=chips.indexOf(c);c.at=stands.indexOf(bs);sfx.clink();if(!aimSaid){aimSaid=true;say('拖燈頭，讓光照向第三片透鏡！燈下的＋－調亮度。',5)}}
     else{c.at=null;c.x=c.home.x;c.y=c.home.y}}
 }
-cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('pointerup',endDrag);
+/* iPad（12-23 用戶回報「鏡子拉出來又跑回去」）：Safari 在 iframe 裡有時把拖曳當成捲動／系統手勢，送 pointercancel → 以前直接當放開，鏡子沒在鏡座上就回鏡架。
+   改成：觸控的 pointercancel 不結束拖曳，改用 touch 事件接手到手指真的放開；canvas 上的 touchstart/touchmove 一律 preventDefault。 */
+cv.addEventListener('pointercancel',e=>{if(drag&&e.pointerType==='touch'){drag.viaTouch=true;return}endDrag()});
+cv.addEventListener('lostpointercapture',()=>{if(drag&&!drag.viaTouch)endDrag()});
+cv.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+cv.addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault();if(drag&&drag.viaTouch&&e.touches[0]){const [x,y]=pos(e.touches[0]);dragMove(x,y)}},{passive:false});
+cv.addEventListener('touchend',e=>{if(drag&&drag.viaTouch&&!e.touches.length)endDrag()});cv.addEventListener('touchcancel',()=>{if(drag&&drag.viaTouch)endDrag()});
 
 /* ========== 守燈人「重置」：同一階段每 90 秒沒過關，就把器材打亂（前 5 秒警告） ========== */
 let resetT=0,resetWarned=false,resets=0;
@@ -1006,7 +1026,7 @@ function loop(now){
   if(state==='play'){
     resetT+=dt;
     if(!resetWarned&&resetT>=RESET_EVERY-RESET_WARN){resetWarned=true;popSay('keep','太慢了。五秒後，我要「重置」你擺好的東西！',4)}
-    if(resetT>=RESET_EVERY)scatter();
+    if(resetT>=RESET_EVERY&&!drag)scatter();
   }
   if(state==='play'){
     if(phase===1&&hitT>=.6)phaseSolved();
