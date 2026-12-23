@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>格物境｜教師端</title>
+<style>
+:root{--ink:#e9e1cf;--dim:#8d8676;--bg:#14110d;--panel:#1f1a14;--line:#4a3f30;--acc:#ffcf4a;--gold:#c9a35f;--ok:#7dff9a;--bad:#ff7a6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{background:radial-gradient(ellipse at 40% 30%,#2a231a 0%,#14110d 70%);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.btn{background:#3a2f22;border:2px solid #7a6545;border-radius:9px;padding:7px 13px;font-size:15px;box-shadow:0 2px 0 #0008;white-space:nowrap}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.pri{background:#6b4f1d;border-color:var(--acc);color:#fff4d0}
+.btn.red{border-color:#a5483c;color:#ffc0b5}
+.btn.sm{padding:3px 8px;font-size:13px;border-width:1.5px;border-radius:7px}
+.hide{display:none!important}
+/* 登入 */
+#auth{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50;background:#0b0a0d url(img/keyart.webp) center/cover}
+#auth:before{content:"";position:absolute;inset:0;background:#0b0a0dcc}
+.card{position:relative;background:linear-gradient(160deg,#2a2219,#1a150f);border:2px solid #8a6328;border-radius:14px;padding:20px 24px;box-shadow:0 18px 40px #000c;width:min(520px,92vw)}
+.card h2{margin:0 0 10px;color:#f3dca0;letter-spacing:.1em}
+.card label{display:block;margin:10px 0 4px;font-size:14px;color:#d9b36a}
+.card input[type=password],.card input[type=text]{width:100%;font-size:20px;padding:8px 10px;background:#0d0b08;border:1.5px solid #7a6545;border-radius:8px;color:#fff3d0}
+.tabs{display:flex;gap:8px;margin:4px 0 6px}.tabs .btn{flex:1}.tabs .btn.on{border-color:var(--acc);color:#fff3d0;background:#4a3a1c}
+.err{color:#ff9b8a;min-height:1.3em;margin-top:8px;font-weight:700}
+.help{color:var(--dim);font-size:13px;line-height:1.5}
+.big{width:100%;margin-top:14px;font-size:19px;font-weight:900;letter-spacing:.2em;padding:11px;border-radius:10px;color:#fff3d0;background:linear-gradient(180deg,#a8742a,#6b4517);border:2px solid #3a260c}
+.demo{font-size:12px;background:#4a2d6b;color:#e6d2ff;border-radius:6px;padding:1px 7px;margin-left:6px}
+/* 主畫面 */
+#main{display:none;height:100%;flex-direction:column}
+#main.on{display:flex}
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:linear-gradient(#2a2219,#1c1711);border-bottom:2px solid #7a6545;flex-wrap:wrap}
+header h1{margin:0;font-size:19px;letter-spacing:.15em;color:#f3dca0;line-height:1.15}
+header h1 small{display:block;font-size:12px;letter-spacing:.05em;color:var(--dim);font-weight:400}
+.codebox{display:flex;align-items:center;gap:8px;border:2px solid var(--acc);border-radius:12px;padding:0 12px;background:#0d0b08;box-shadow:0 0 16px #ffcf4a33}
+.codebox span{font-size:12px;color:#d9b36a;line-height:1.2}
+.codebox b{font-size:40px;letter-spacing:8px;color:#fff3c8;font-variant-numeric:tabular-nums}
+.status{font-weight:800;padding:4px 12px;border-radius:999px;border:1.5px solid var(--gold);font-size:15px}
+.status.running{border-color:var(--ok);color:#bfffd0}.status.paused{border-color:#ffb347;color:#ffd08a;animation:bl 1.2s infinite}.status.ended{border-color:var(--bad);color:#ffc0b8}
+@keyframes bl{50%{opacity:.45}}
+.ctrls{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.sub{display:flex;gap:14px;align-items:center;padding:5px 14px;font-size:13px;color:#cfc3a8;background:#0d0b08aa;flex-wrap:wrap;border-bottom:1px solid #3a3124}
+.sub code{background:#0d0b08;border:1px solid #7a6545;border-radius:6px;padding:1px 7px;color:#fff3c8;font-family:inherit;user-select:all;-webkit-user-select:all}
+.sub label{display:flex;align-items:center;gap:5px}
+.sub select{background:#0d0b08;border:1px solid #7a6545;border-radius:6px;padding:1px 4px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#777}.dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}.dot.off{background:var(--bad)}
+#lvRow{align-items:flex-start}
+#lvPick{display:flex;gap:10px;flex-wrap:wrap;flex:1}
+.rg{display:flex;align-items:center;gap:4px;flex-wrap:wrap;border:1px solid #4a3f30;border-radius:9px;padding:2px 6px;background:#1a160f}
+.rg>b{font-size:13px;margin-right:2px;cursor:pointer}
+.rg label{gap:3px;padding:1px 6px;border-radius:999px;background:#0d0b08;border:1px solid #3e3426;cursor:pointer;font-size:12.5px}
+.rg label.on{border-color:var(--rc);color:#fff3d0}
+.rg label.boss{border-style:dashed}
+.rg input{margin:0;accent-color:#c9a35f}
+.body{flex:1;display:flex;gap:10px;padding:8px 10px;min-height:0}
+.gwrap{flex:1;min-width:0;display:flex;flex-direction:column}
+#grid{flex:1;display:grid;gap:6px;min-height:0}
+#pager{display:none;justify-content:center;align-items:center;gap:10px;padding-top:6px;font-size:14px}#pager.on{display:flex}
+.empty{grid-column:1/-1;align-self:center;text-align:center;color:var(--dim);font-size:17px;line-height:1.8}
+.st{position:relative;background:linear-gradient(#262017,#1c1711);border:1.5px solid #5d4d36;border-radius:9px;overflow:hidden;display:flex;flex-direction:column;min-height:0;cursor:pointer}
+.st.off{opacity:.5;filter:grayscale(.8)}
+.st.warn{border-color:#ff7a6b;box-shadow:0 0 8px #ff3c2866}
+.st .hd{display:flex;align-items:center;gap:5px;padding:3px 6px 1px;font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden}
+.st .hd .seat{color:var(--acc);font-variant-numeric:tabular-nums}
+.st .hd .nm{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.st .th{position:relative;flex:1;min-height:0;background:#070b0c center/cover no-repeat;display:none}
+.thumbs .st .th{display:block}
+.st .th .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6f6754;font-size:11px}
+.st .wh{padding:0 6px;font-size:12px;color:#d9cbb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .wh .rgn{color:var(--rc,#d9b36a);font-weight:700}
+.st .ln{display:flex;gap:7px;padding:0 6px;font-size:12px;color:#cfc3a8;white-space:nowrap;align-items:center}
+.st .ln b{color:#ffd59a;font-variant-numeric:tabular-nums}
+.st .tl{margin-left:auto;font-size:15px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff3d0}
+.st .tl.warn{color:#ff7a6b}
+.st .ab{display:flex;gap:3px;padding:3px 4px 4px;margin-top:auto}
+.st .ab button{flex:1;min-width:0;background:#2e251a;border:1px solid #6b5a40;border-radius:6px;font-size:12px;padding:2px 0;white-space:nowrap;overflow:hidden}
+.st .ab button:disabled{opacity:.3}
+.st .ab button.sk{border-color:#8a5fbf;color:#e6d2ff}
+.st .flash{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#1c1626e6;color:#f2e6ff;font-weight:800;font-size:13px;opacity:0;pointer-events:none;transition:opacity .3s}
+.st .flash.on{opacity:1}
+aside{width:236px;flex:none;background:#1a160fdd;border:1.5px solid #5d4d36;border-radius:12px;padding:10px;overflow:auto}
+aside h2{margin:0 0 2px;font-size:17px;color:#f3dca0}
+.lb{list-style:none;margin:6px 0 0;padding:0}
+.lb li{display:grid;grid-template-columns:24px 1fr auto;gap:6px;align-items:center;padding:5px 2px;border-bottom:1px solid #3a3124;font-size:14px}
+.lb .rk{font-weight:900;text-align:center;color:#cfc3a8}
+.lb li:nth-child(1) .rk{color:#ffd76a}.lb li:nth-child(2) .rk{color:#d9dde2}.lb li:nth-child(3) .rk{color:#e3a06a}
+.lb .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb small{color:var(--dim)}
+.lb .tm{font-variant-numeric:tabular-nums;color:#e2c487;font-size:13px;text-align:right}
+/* 疊層 */
+.ov{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:#000a}
+.ov.on{display:flex}
+.ov .card.wide{width:min(1200px,96vw);max-height:92vh;display:flex;flex-direction:column}
+.tblwrap{overflow:auto;flex:1;min-height:0;border:1px solid #4a3f30;border-radius:8px}
+table.res{border-collapse:collapse;font-size:13px;width:100%}
+table.res th,table.res td{border-bottom:1px solid #3a3124;padding:5px 7px;text-align:center;white-space:nowrap}
+table.res th{position:sticky;top:0;background:#2a2219;color:#d9b36a}
+table.res td.l{text-align:left}
+#zImg{position:relative;width:100%;aspect-ratio:640/357;background:#070b0c center/contain no-repeat;border-radius:10px;border:1.5px solid #5d4d36}
+#zImg .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6f6754}
+.zh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.zh h2{margin:0}.zh .zi{color:#cfc3a8;font-size:15px}.zh .zi b{color:#ffd59a}
+.zb{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+#btnLB{display:none}
+@media (max-width:1100px){#btnLB{display:inline-block}aside{display:none;position:fixed;right:8px;top:118px;bottom:8px;z-index:30;box-shadow:0 10px 30px #000c;background:#1a160f}body.lbon aside{display:block}header h1 small{display:none}.codebox b{font-size:34px}}
+</style>
+</head>
+<body>
+
+<div id="auth"><div class="card">
+  <h2>格物境・教師端<span id="demoBadge"></span></h2>
+  <div class="tabs"><button class="btn on" id="tabNew">開新房間</button><button class="btn" id="tabOld">回到既有房間</button></div>
+  <div id="paneNew">
+    <label>設定教師密碼（換電腦或重新整理時要用）</label><input id="pwNew" type="password" autocomplete="new-password" placeholder="至少 4 個字">
+    <button class="big" id="btnCreate">開新房間</button>
+  </div>
+  <div id="paneOld" class="hide">
+    <label>房間代碼</label><input id="oldCode" type="text" inputmode="numeric" maxlength="4" placeholder="例：4821">
+    <label>教師密碼</label><input id="pwOld" type="password" autocomplete="current-password">
+    <button class="big" id="btnEnter">進入房間</button>
+  </div>
+  <div class="err" id="authErr"></div>
+  <div class="help" id="authHelp">開新房間會產生 4 碼代碼；學生在格物境登入畫面填這個代碼（或直接開學生網址），就會進入連線上課模式，進度存在雲端。</div>
+</div></div>
+
+<div id="main">
+  <header>
+    <h1>格物境<small>教師端<span id="demoBadge2"></span></small></h1>
+    <div class="codebox"><span>房間<br>代碼</span><b id="bigCode">----</b></div>
+    <span class="status" id="stBadge">大廳</span>
+    <div class="ctrls">
+      <button class="btn pri" id="btnStart">▶ 開始</button>
+      <button class="btn" id="btnPause">⏸ 全班暫停</button>
+      <button class="btn red" id="btnEnd">🏁 結算</button>
+      <button class="btn" id="btnLB">🏆 排行</button>
+      <button class="btn" id="btnResults">📊 成績表</button>
+      <button class="btn red" id="btnClear">🧹 清空紀錄</button>
+    </div>
+  </header>
+  <div class="sub">
+    <span>學生網址：<code id="stuUrl"></code></span>
+    <span>在線 <b id="cntOn">0</b>／已登入 <b id="cntAll">0</b>（上限 60）</span>
+    <label><input type="checkbox" id="chkThumb"> 傳送學生小畫面（預設關，省流量）</label>
+    <label>一頁 <select id="perPage"><option>12</option><option>20</option><option>24</option><option>30</option><option selected>35</option><option>40</option><option>48</option><option>60</option><option value="custom">自訂…</option></select> 格</label>
+    <span class="help" style="margin:0">點格子放大</span>
+    <span style="margin-left:auto"><i class="dot" id="connDot"></i> <span id="connTxt">連線中</span></span>
+  </div>
+  <div class="sub" id="lvRow"><span style="padding-top:3px">本場開放：</span><div id="lvPick"></div></div>
+  <div class="body">
+    <div class="gwrap"><div id="grid"><div class="empty" id="empty">還沒有學生進來。<br>請學生打開學生網址，或在格物境登入畫面填房間代碼 <b id="emptyCode"></b>、座號與姓名。</div></div>
+      <div id="pager"><button class="btn sm" id="pgPrev">◀ 上一頁</button><span id="pgTxt"></span><button class="btn sm" id="pgNext">下一頁 ▶</button></div></div>
+    <aside><h2>🏆 排行</h2><div class="help">修復數多者先；同數看總用時少者先（老師協助通過不算修復）。</div><ol class="lb" id="lb"></ol></aside>
+  </div>
+</div>
+
+<div class="ov" id="results"><div class="card wide">
+  <h2>📊 成績表</h2><div class="help" id="resNote"></div>
+  <div class="tblwrap" style="margin-top:8px"><table class="res" id="resTbl"></table></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn pri" id="btnCSV">⬇ 下載 CSV（Excel 可開）</button><button class="btn" id="btnResClose">關閉</button></div>
+</div></div>
+
+<div class="ov" id="zoom"><div class="card wide" style="width:min(1000px,96vw)">
+  <div class="zh"><h2 id="zName"></h2><span class="zi" id="zInfo"></span>
+    <div class="zb"><button class="btn sm" id="zHint">📜 送提示</button><button class="btn sm" id="zTime">⏱ +60 秒</button><button class="btn sm" id="zSkip">⏭ 跳關</button>
+      <button class="btn sm" id="zPrev">◀</button><button class="btn sm" id="zNext">▶</button><button class="btn sm red" id="zDel">移除座號</button><button class="btn sm pri" id="zClose">關閉</button></div></div>
+  <div id="zImg"><div class="ph" id="zPh">正在向學生要清晰畫面…</div></div>
+  <div class="help" style="margin-top:6px">放大時這位學生約每 1.5 秒傳一張畫面（不論小畫面開關）；關閉後停止。</div>
+</div></div>
+
+<div class="ov" id="confirm"><div class="card">
+  <h2 id="cfT"></h2><p id="cfM" style="line-height:1.6"></p>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cfNo">取消</button><button class="btn pri" id="cfYes">確定</button></div>
+</div></div>
+
+<script src="levels.js"></script>
+<script type="module">
+import * as N from './gwnet.js';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = s => { if (s == null || s < 0 || isNaN(s)) return '—'; s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const REG = GW_REGIONS, LV = GW_LEVELS;
+// 可勾選的失序點：已開放區域中已製作的關卡＋有檔案的區域魔王
+const PICK = REG.filter(r => r.open).map(r => ({ r, items: LV.filter(l => l.region === r.id && l.status !== 'planned').sort((a, b) => a.order - b.order).map(l => ({ id: l.id, title: l.title, n: l.order }))
+  .concat(r.boss && r.boss.url ? [{ id: r.boss.id, title: '魔王', full: r.boss.title, boss: 1 }] : []) })).filter(g => g.items.length);
+const INFO = {}; PICK.forEach(g => g.items.forEach(it => INFO[it.id] = { ...it, region: g.r }));
+const ALL_IDS = PICK.flatMap(g => g.items.map(i => i.id));
+const STATE = { load: '載入中', login: '準備中', story: '開場劇情', dialog: '劇情', play: '解謎中', cam: '輸入密碼', code: '輸入密碼', quiz: '觀念題', hitfx: '解謎中', door: '開門', finale: '過關', ending: '過關劇情', win: '過關', zap: '格式化！', lock: '格式化！', map: '在地圖', ended: '已結算' };
+
+let db = null, code = '', hash = '', control = {}, players = {}, prog = {}, cmds = {}, thumbs = {}, unThumbs = null;
+if (N.DEMO) { $('demoBadge').innerHTML = $('demoBadge2').innerHTML = '<span class="demo">離線示範模式</span>'; $('authHelp').textContent = '離線示範模式：不連網路，資料只存在這台電腦。學生端請在同一個瀏覽器另開分頁：../gw/?demo=1&room=代碼'; }
+const err = t => $('authErr').textContent = t;
+const show = (id, on = true) => $(id).classList.toggle('on', on);
+function ask(t, m) { return new Promise(res => { $('cfT').textContent = t; $('cfM').textContent = m; show('confirm'); $('cfYes').onclick = () => { show('confirm', false); res(true); }; $('cfNo').onclick = () => { show('confirm', false); res(false); }; }); }
+$('tabNew').onclick = () => { $('tabNew').classList.add('on'); $('tabOld').classList.remove('on'); $('paneNew').classList.remove('hide'); $('paneOld').classList.add('hide'); err(''); };
+$('tabOld').onclick = () => { $('tabOld').classList.add('on'); $('tabNew').classList.remove('on'); $('paneOld').classList.remove('hide'); $('paneNew').classList.add('hide'); err(''); };
+async function getDB() { if (db) return db; try { db = await N.getDB(); return db; } catch (e) { err('無法連上 Firebase：' + e.message); throw e; } }
+
+$('btnCreate').onclick = async () => {
+  const pw = $('pwNew').value; if (pw.length < 4) return err('密碼至少 4 個字');
+  $('btnCreate').disabled = true; err('建立中…');
+  try {
+    await getDB();
+    for (let i = 0; i < 20; i++) {
+      const c = String(1000 + Math.floor(Math.random() * 9000)), h = await N.teacherHash(c, pw);
+      if (await N.createRoom(db, c, h, ALL_IDS.join(','))) { err(''); enter(c, h); return; }
+    }
+    err('暫時產生不了代碼，請再按一次');
+  } catch (e) { err('建立失敗：' + (e.message || e) + '（若是 PERMISSION_DENIED：Firebase 規則還沒更新）'); }
+  finally { $('btnCreate').disabled = false; }
+};
+$('btnEnter').onclick = async () => {
+  const c = $('oldCode').value.trim(), pw = $('pwOld').value;
+  if (!/^\d{4}$/.test(c)) return err('房間代碼是 4 位數字');
+  try { await getDB(); } catch (e) { return; }
+  if (!(await N.roomControl(db, c))) return err('找不到這個房間');
+  const h = await N.teacherHash(c, pw);
+  if (!(await N.verifyTeacher(db, c, h))) return err('密碼不對');
+  enter(c, h);
+};
+['pwNew', 'pwOld', 'oldCode'].forEach(i => $(i).addEventListener('keydown', e => { if (e.key === 'Enter') (i === 'pwNew' ? $('btnCreate') : $('btnEnter')).click(); }));
+const SKEY = 'gw-teacher' + (N.DEMO ? '-demo' : '');
+(async () => { const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); if (!s) return; try { await getDB(); if (await N.verifyTeacher(db, s.code, s.hash)) enter(s.code, s.hash); } catch (e) { } })();
+
+const P = p => N.rp(code, p);
+function enter(c, h) {
+  code = c; hash = h; sessionStorage.setItem(SKEY, JSON.stringify({ code, hash }));
+  $('auth').classList.add('hide'); $('main').classList.add('on');
+  $('bigCode').textContent = code; $('emptyCode').textContent = code; document.title = `格物境教師端｜${code}`;
+  const u = new URL('./', location.href); u.search = (N.DEMO ? '?demo=1&' : '?') + 'room=' + code; $('stuUrl').textContent = u.href;
+  db.onConnected(on => { $('connDot').className = 'dot ' + (on ? 'on' : 'off'); $('connTxt').textContent = on ? '已連線' : '連線中斷'; });
+  db.on(P('control'), v => { control = v || {}; renderControl(); });
+  db.on(P('players'), v => { players = v || {}; render(); });
+  db.on(P('prog'), v => { prog = v || {}; render(); });
+  db.on(P('cmd'), v => { cmds = v || {}; });
+  window.__t = { get code() { return code; }, get control() { return control; }, get players() { return players; }, get prog() { return prog; }, csv: csvText, assist };
+}
+async function setC(o) { try { await N.setControl(db, code, hash, o); } catch (e) { alert('控制失敗（密碼、規則或網路問題）：' + e.message); } }
+
+/* ---------- 控制 ---------- */
+$('btnStart').onclick = () => setC(control.startedAt && control.status !== 'ended' ? { status: 'running' } : { status: 'running', startedAt: N.NOW, endedAt: null });
+$('btnPause').onclick = () => setC({ status: control.status === 'paused' ? 'running' : 'paused' });
+$('btnEnd').onclick = async () => { if (await ask('結算？', '全班的遊戲會停止，學生畫面顯示本場成績。之後仍可查看與下載成績表，也可以按「重新開放」繼續。')) { await setC({ status: 'ended', endedAt: N.NOW, focus: '' }); openResults(); } };
+$('btnResults').onclick = openResults;
+$('btnLB').onclick = () => document.body.classList.toggle('lbon');
+$('btnClear').onclick = async () => {
+  const n = Object.keys(players).length;
+  if (!await ask('清空全部紀錄？', `會刪除這個房間所有學生（${n} 人）的登入、進度與成績，回到大廳。無法復原，需要的話請先下載 CSV。請先讓學生關掉遊戲網頁。`)) return;
+  try { await N.clearRoom(db, code, hash, [...new Set(Object.keys(players).concat(Object.keys(prog), Object.keys(cmds), Object.keys(thumbs)))]); } catch (e) { alert('清空失敗：' + e.message); }
+};
+$('chkThumb').onchange = () => setC({ thumbs: $('chkThumb').checked });
+function renderPick() {
+  const sel = new Set(String(control.levels || '').split(',').filter(Boolean)), box = $('lvPick');
+  box.innerHTML = PICK.map(g => `<div class="rg" style="--rc:${g.r.color}"><b data-r="${g.r.id}" style="color:${g.r.color}" title="全選／全不選">${esc(g.r.name)}</b>` +
+    g.items.map(it => `<label class="${sel.has(it.id) ? 'on' : ''}${it.boss ? ' boss' : ''}" title="${esc(it.full || it.title)}"><input type="checkbox" data-id="${it.id}" ${sel.has(it.id) ? 'checked' : ''}>${it.boss ? '👑魔王' : it.n + ' ' + esc(it.title)}</label>`).join('') + '</div>').join('');
+  const save = () => setC({ levels: [...box.querySelectorAll('input:checked')].map(x => x.dataset.id).join(',') });
+  box.querySelectorAll('input').forEach(c => c.onchange = save);
+  box.querySelectorAll('.rg>b').forEach(b => b.onclick = () => { const cs = [...b.parentNode.querySelectorAll('input')], on = !cs.every(c => c.checked); cs.forEach(c => c.checked = on); save(); });
+}
+function renderControl() {
+  renderPick();
+  const s = control.status || 'lobby';
+  $('stBadge').className = 'status ' + s; $('stBadge').textContent = { lobby: '大廳・等待開始', running: '進行中', paused: '已暫停', ended: '已結算' }[s] || s;
+  $('btnStart').disabled = !(s === 'lobby' || s === 'ended'); $('btnStart').textContent = s === 'ended' ? '▶ 重新開放' : '▶ 開始';
+  $('btnPause').disabled = !(s === 'running' || s === 'paused'); $('btnPause').textContent = s === 'paused' ? '▶ 繼續' : '⏸ 全班暫停'; $('btnPause').classList.toggle('pri', s === 'paused');
+  $('btnEnd').disabled = !(s === 'running' || s === 'paused');
+  $('btnClear').disabled = s === 'running' || s === 'paused';
+  $('chkThumb').checked = !!control.thumbs; document.body.classList.toggle('thumbs', !!control.thumbs);
+  if (control.thumbs && !unThumbs) unThumbs = db.on(P('thumbs'), t => { thumbs = t || {}; renderThumbs(); });
+  if (!control.thumbs && unThumbs) { unThumbs(); unThumbs = null; thumbs = {}; renderThumbs(); }
+  render();
+}
+
+/* ---------- 學生資料 ---------- */
+const online = p => p && p.online !== false && db.now() - (p.lastSeen || 0) < db.staleMs;
+const seats = () => Object.keys(players).filter(s => players[s] && players[s].name).sort((a, b) => +a - +b);
+function liveLeft(p) {   // 學生約每 3 秒回報一次剩餘時間；兩次回報之間由教師端自己倒數
+  if (!(p.timeLeft >= 0)) return -1;
+  return control.status === 'running' && ['play', 'quiz', 'code', 'cam', 'hitfx'].includes(p.state) ? p.timeLeft - Math.max(0, (db.now() - (p.lastSeen || 0)) / 1000) : p.timeLeft;
+}
+function where(p) {
+  const w = p.where || '';
+  if (!w || w === 'map') return '<span>在地圖</span>';
+  if (w === 'result') return '<span>看成績</span>';
+  const it = INFO[w] || (LV.find(l => l.id === w) && { ...LV.find(l => l.id === w), region: REG.find(r => r.id === LV.find(l => l.id === w).region) });
+  if (!it) return esc(w);
+  return `<span class="rgn" style="--rc:${it.region.color}">${esc(it.region.name)}</span>・${it.boss ? '魔王' : esc((it.n || it.order) + ' ' + it.title)}`;
+}
+const inLevel = p => p && p.where && p.where !== 'map' && p.where !== 'result';
+// 每位學生每個失序點的紀錄（成績表、CSV、排行共用）
+function rows() {
+  return seats().map(s => {
+    const p = players[s], g = prog[s] || {}, cl = { ...(g.cleared || {}), ...(g.bossBeaten || {}) }, at = g.attempts || {}, as = g.assists || {};
+    const self = Object.values(cl).filter(x => !x.assisted).length, assisted = Object.values(cl).filter(x => x.assisted).length;
+    const totalTime = Object.values(at).reduce((t, a) => t + (a.time || 0), 0), wrongs = Object.values(at).reduce((t, a) => t + (a.wrongs || 0), 0);
+    const hints = Object.values(at).reduce((t, a) => t + (a.hints || 0), 0), outs = Object.values(at).reduce((t, a) => t + (a.timeouts || 0), 0);
+    return { seat: s, name: p.name, p, g, cl, at, as, self, assisted, totalTime, wrongs, hints, outs };
+  });
+}
+const rank = rs => rs.slice().sort((a, b) => b.self - a.self || a.totalTime - b.totalTime || +a.seat - +b.seat);
+
+/* ---------- 格子 ---------- */
+const cards = {}; let perPage = +(localStorage.getItem('gw-perpage') || 35) || 35, page = 0;
+function card(s) {
+  const c = document.createElement('div'); c.className = 'st'; c.dataset.seat = s;
+  c.innerHTML = `<div class="hd"><span class="seat"></span><span class="nm"></span><i class="dot"></i></div><div class="th"><div class="ph">等待畫面…</div></div>
+    <div class="wh"></div><div class="ln"><span>錯 <b class="w">0</b></span><span>修 <b class="c">0</b></span><span class="as"></span><span class="tl"></span></div>
+    <div class="ab"><button data-a="hint" title="送提示：本關筆記立即可開">📜提示</button><button data-a="addTime" title="本關 +60 秒">⏱+60</button><button data-a="skip" class="sk" title="跳關（記為協助通過）">⏭跳關</button></div><div class="flash"></div>`;
+  c.onclick = e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); assist(s, b.dataset.a); return; } openZoom(s); };
+  return c;
+}
+function render() {
+  if (!db) return;
+  const g = $('grid'), list = seats(); let on = 0;
+  $('empty').classList.toggle('hide', list.length > 0);
+  for (const s in cards) if (!players[s]) { cards[s].remove(); delete cards[s]; }
+  const R = Object.fromEntries(rows().map(r => [r.seat, r]));
+  list.forEach((s, i) => {
+    const p = players[s], r = R[s]; let c = cards[s] || (cards[s] = card(s));
+    if (g.children[i + 1] !== c) g.insertBefore(c, g.children[i + 1] || null);
+    const o = online(p); if (o) on++;
+    c.classList.toggle('off', !o);
+    c.querySelector('.seat').textContent = s; c.querySelector('.nm').textContent = p.name;
+    c.querySelector('.dot').className = 'dot ' + (o ? 'on' : 'off'); c.querySelector('.dot').title = o ? '在線' : '離線';
+    const st = control.status === 'paused' && inLevel(p) ? '暫停中' : (STATE[p.state] || '');
+    c.querySelector('.wh').innerHTML = where(p) + (inLevel(p) && st ? ` <small style="color:#8d8676">${esc(st)}</small>` : '');
+    c.querySelector('.w').textContent = r.wrongs; c.querySelector('.c').textContent = r.self;
+    c.querySelector('.as').innerHTML = r.assisted ? `協 <b>${r.assisted}</b>` : '';
+    const tl = liveLeft(p), te = c.querySelector('.tl'); te.textContent = inLevel(p) && tl >= 0 ? fmt(tl) : ''; te.classList.toggle('warn', tl >= 0 && tl <= 60 && inLevel(p));
+    c.classList.toggle('warn', inLevel(p) && tl >= 0 && tl <= 60);
+    const can = inLevel(p) && o && control.status === 'running';
+    c.querySelectorAll('.ab button').forEach(b => b.disabled = !can);
+  });
+  $('cntOn').textContent = on; $('cntAll').textContent = list.length;
+  renderLB(); renderThumbs(); layout(); fillZoom();
+  if ($('results').classList.contains('on')) fillResults();
+}
+function renderThumbs() {
+  for (const s in cards) {
+    const th = cards[s].querySelector('.th'), d = thumbs[s];
+    if (d && th.dataset.src !== d) { th.style.backgroundImage = `url("${d}")`; th.dataset.src = d; }
+    if (!d && th.dataset.src) { th.style.backgroundImage = ''; th.dataset.src = ''; }
+    th.querySelector('.ph').style.display = d ? 'none' : '';
+    th.querySelector('.ph').textContent = inLevel(players[s]) ? '等待畫面…' : '在地圖';
+  }
+}
+function layout() {
+  const g = $('grid'), list = [...g.querySelectorAll('.st')], total = list.length, n = perPage, pages = Math.max(1, Math.ceil(total / n));
+  page = Math.min(Math.max(page, 0), pages - 1);
+  list.forEach((c, i) => c.classList.toggle('hide', Math.floor(i / n) !== page));
+  $('pager').classList.toggle('on', pages > 1); $('pgTxt').textContent = `第 ${page + 1}／${pages} 頁`; $('pgPrev').disabled = page === 0; $('pgNext').disabled = page >= pages - 1;
+  // 一頁 n 格：依可用區域的長寬比決定欄數（35 格在 iPad 橫放＝7×5）
+  const W = g.clientWidth || 800, H = g.clientHeight || 500, k = Math.max(1, Math.min(n, total || n));
+  let best = { c: 1, s: 0 };
+  for (let c = 1; c <= k; c++) { const r = Math.ceil(k / c), cw = W / c, ch = H / r, sc = Math.min(cw / 1.25, ch); if (sc > best.s) best = { c, s: sc }; }
+  const cols = best.c, rowsN = Math.ceil(Math.min(n, Math.max(total, 1)) / cols);
+  g.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; g.style.gridTemplateRows = total ? `repeat(${rowsN},minmax(0,1fr))` : '1fr';
+}
+addEventListener('resize', layout);
+$('pgPrev').onclick = () => { page--; layout(); }; $('pgNext').onclick = () => { page++; layout(); };
+function syncPer() { const sel = $('perPage'), v = String(perPage); if (![...sel.options].some(o => o.value === v || o.text === v)) { const o = document.createElement('option'); o.text = v; sel.insertBefore(o, sel.lastElementChild); } sel.value = v; }
+syncPer();
+$('perPage').onchange = () => { let v = $('perPage').value; if (v === 'custom') { const x = parseInt(prompt('一頁要顯示幾格？（1–60）', perPage), 10); if (!(x >= 1 && x <= 60)) { syncPer(); return; } v = x; } perPage = +v; page = 0; localStorage.setItem('gw-perpage', perPage); syncPer(); layout(); };
+function renderLB() {
+  $('lb').innerHTML = rank(rows()).map((r, i) => `<li style="${online(r.p) ? '' : 'opacity:.5'}"><span class="rk">${i + 1}</span><div class="who">${esc(r.seat)} ${esc(r.name)}<br><small>修 ${r.self}${r.assisted ? `・協 ${r.assisted}` : ''}・錯 ${r.wrongs}</small></div><span class="tm">${fmt(r.totalTime)}</span></li>`).join('');
+}
+setInterval(() => { if (code) render(); }, 1000);
+
+/* ---------- 協助破關 ---------- */
+async function assist(s, a) {
+  const p = players[s]; if (!inLevel(p)) return;
+  const it = INFO[p.where], nm = it ? (it.boss ? it.region.name + '魔王' : it.title) : p.where;
+  if (a === 'skip' && !await ask('跳關？', `讓 ${s} 號 ${p.name} 直接通過「${nm}」，記為「老師協助通過」（地圖上會和自己破的分開顯示）。`)) return;
+  const n = ((cmds[s] && cmds[s].n) || 0) + 1;
+  try { await N.sendCmd(db, code, hash, s, n, a, p.where); cmds[s] = { n }; } catch (e) { alert('送出失敗：' + e.message); return; }
+  const f = cards[s] && cards[s].querySelector('.flash');
+  if (f) { f.textContent = { hint: '📜 已送提示', addTime: '⏱ 已加 60 秒', skip: '⏭ 已跳關' }[a]; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1600); }
+}
+
+/* ---------- 放大 ---------- */
+let zSeat = '', unBig = null, bigImg = '';
+function openZoom(s) {
+  zSeat = s; bigImg = ''; show('zoom');
+  if (!unBig) unBig = db.on(P('big'), b => { if (b && b.seat === zSeat && b.img) { bigImg = b.img; fillZoom(); } });
+  setC({ focus: s }); fillZoom();
+}
+function closeZoom() { if (!zSeat) return; zSeat = ''; show('zoom', false); if (unBig) { unBig(); unBig = null; } setC({ focus: '' }); }
+function fillZoom() {
+  if (!zSeat || !$('zoom').classList.contains('on')) return;
+  const p = players[zSeat]; if (!p) { closeZoom(); return; }
+  const r = rows().find(x => x.seat === zSeat), tl = liveLeft(p);
+  $('zName').textContent = `${zSeat} ${p.name}`;
+  $('zInfo').innerHTML = `${where(p)}${inLevel(p) && tl >= 0 ? `・剩 <b>${fmt(tl)}</b>` : ''}・答錯 <b>${r.wrongs}</b>・修復 <b>${r.self}</b>${r.assisted ? `・協助 <b>${r.assisted}</b>` : ''}${online(p) ? '' : '・<b>離線</b>'}`;
+  const can = inLevel(p) && online(p) && control.status === 'running';['zHint', 'zTime', 'zSkip'].forEach(i => $(i).disabled = !can);
+  const src = bigImg || thumbs[zSeat] || '', z = $('zImg');
+  if (src && z.dataset.src !== src) { z.style.backgroundImage = `url("${src}")`; z.dataset.src = src; }
+  $('zPh').style.display = src ? 'none' : ''; $('zPh').textContent = inLevel(p) ? '正在向學生要清晰畫面…' : '學生在地圖上（進入關卡後才有畫面）';
+}
+const stepZ = d => { const l = seats(); if (!l.length) return; openZoom(l[(l.indexOf(zSeat) + d + l.length) % l.length]); };
+$('zPrev').onclick = () => stepZ(-1); $('zNext').onclick = () => stepZ(1); $('zClose').onclick = closeZoom;
+$('zHint').onclick = () => assist(zSeat, 'hint'); $('zTime').onclick = () => assist(zSeat, 'addTime'); $('zSkip').onclick = () => assist(zSeat, 'skip');
+$('zoom').addEventListener('click', e => { if (e.target.id === 'zoom') closeZoom(); });
+$('zDel').onclick = async () => { const s = zSeat, p = players[s]; if (p && await ask('移除座號？', `把 ${s} 號 ${p.name} 從房間移除（進度與紀錄會刪除，學生可重新登入）。`)) { closeZoom(); N.removeSeat(db, code, hash, s).catch(e => alert(e.message)); } };
+addEventListener('keydown', e => { if (!zSeat) return; if (e.key === 'Escape') closeZoom(); if (e.key === 'ArrowRight') stepZ(1); if (e.key === 'ArrowLeft') stepZ(-1); });
+
+/* ---------- 成績表／CSV ---------- */
+const sel = () => ALL_IDS.filter(id => String(control.levels || '').split(',').includes(id));
+function openResults() { fillResults(); show('results'); }
+function fillResults() {
+  const ids = sel(), rs = rank(rows());
+  let h = '<tr><th>名次</th><th>座號</th><th>姓名</th><th>修復</th><th>協助</th><th>總用時</th><th>答錯</th><th>提示</th><th>格式化</th>';
+  ids.forEach(id => { const it = INFO[id]; h += `<th>${esc(it.region.name)}${it.boss ? '魔王' : it.n}<br><small>用時／錯／退</small></th>`; });
+  h += '</tr>';
+  rs.forEach((r, i) => {
+    h += `<tr><td>${i + 1}</td><td>${esc(r.seat)}</td><td class="l">${esc(r.name)}</td><td>${r.self}</td><td>${r.assisted}</td><td>${fmt(r.totalTime)}</td><td>${r.wrongs}</td><td>${r.hints}</td><td>${r.outs}</td>`;
+    ids.forEach(id => { const c = r.cl[id], a = r.at[id]; h += `<td>${c ? (c.assisted ? '協助' : fmt(c.elapsed)) : (a ? '未破' : '—')}${a ? `／${a.wrongs || 0}／${a.timeouts || 0}` : ''}</td>`; });
+    h += '</tr>';
+  });
+  $('resTbl').innerHTML = h;
+  $('resNote').textContent = `房間 ${code}・${rs.length} 人・${control.status === 'ended' ? '已結算' : '進行中（即時更新）'}。用時＝關卡計時進行的時間（不含暫停；老師送提示時推進的提示計時已扣回）。「協助」＝老師跳關。`;
+}
+function csvText() {
+  const q = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const out = [['名次', '座號', '姓名', '區域', '失序點', '結果', '過關用時(秒)', '累計用時(秒)', '挑戰次數', '答錯', '看提示', '被退回(格式化)次數', '是否被協助', '老師送提示', '老師加時', '老師跳關']];
+  rank(rows()).forEach((r, i) => sel().forEach(id => {
+    const it = INFO[id], c = r.cl[id], a = r.at[id] || {}, as = r.as[id] || {};
+    if (!c && !r.at[id] && !r.as[id]) return;
+    const helped = !!(as.hint || as.addTime || as.skip || (c && c.assisted));
+    out.push([i + 1, r.seat, r.name, it.region.name, it.boss ? it.full : it.title, c ? (c.assisted ? '老師協助通過' : '修復') : '未完成', c && !c.assisted && c.elapsed != null ? c.elapsed : '', a.time != null ? a.time : '', a.plays || 0, a.wrongs || 0, a.hints || 0, a.timeouts || 0, helped ? '是' : '否', as.hint || 0, as.addTime || 0, as.skip ? '是' : '否']);
+  }));
+  return '\uFEFF' + out.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+}
+$('btnCSV').onclick = () => {
+  const d = new Date(), p2 = x => String(x).padStart(2, '0'), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csvText()], { type: 'text/csv;charset=utf-8' }));
+  a.download = `格物境_${code}_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.csv`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+};
+$('btnResClose').onclick = () => show('results', false);
+</script>
+</body>
+</html>

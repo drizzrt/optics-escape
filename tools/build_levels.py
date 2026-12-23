@@ -67,7 +67,8 @@ def inject(n, html, bridge):
     html = html[:i] + HEAD_INJECT + html[i:]
     j = html.rindex('</script>')
     gwport = open(os.path.join(PROTO, 'src', 'gwport.js'), encoding='utf-8').read()   # 格物境移植（色彩恢復、記憶碎片、gw-level 回報）
-    return html[:j] + f'\nwindow.__LVN={n};\n' + gwport + '\n' + audio_js() + '\n' + bridge + '\n' + html[j:]
+    gwcmd = open(os.path.join(PROTO, 'src', 'gwcmd.js'), encoding='utf-8').read()     # 格物境外殼指令（暫停、送提示、加時、縮圖、狀態；2026-12-23）
+    return html[:j] + f'\nwindow.__LVN={n};\n' + gwport + '\n' + audio_js() + '\n' + bridge + '\n' + gwcmd + '\n' + html[j:]
 
 
 def ui_assets():

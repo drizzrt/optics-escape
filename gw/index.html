@@ -158,6 +158,31 @@ canvas.static{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
 body:not(.onmap) #dev{display:none}
 #dev label{display:flex;gap:6px;align-items:center}
 @media (max-width:1100px){#mapR{width:290px}}
+/* 連線上課模式（2026-12-23） */
+.idcard .rm{padding:2px 20px 0}
+.idcard .rm label{flex-direction:row;align-items:center;gap:10px;letter-spacing:.1em}
+.idcard .rm input{width:120px;flex:none;font-size:20px;letter-spacing:.3em;text-align:center}
+.idcard .rm small{font-weight:400;letter-spacing:0;color:#7a5f35;font-size:11.5px;line-height:1.3}
+.lv.asst .n{background:#0d0b08;color:var(--rc,#ffcf4a);border:2px dashed var(--rc,#ffcf4a)}
+.tag.as{background:#2a1f3a;color:#d6b8ff}
+.tag.off{background:#0006;color:#8d8676}
+.lv.na{opacity:.4;cursor:default}
+#netBadge{display:none;font-size:13px;padding:3px 10px;border-radius:999px;border:1.5px solid #7dff9a;color:#bfffd0;background:#0b1a10cc;text-shadow:none}
+#netBadge.on{display:inline-block}#netBadge.bad{border-color:#ff7a6b;color:#ffc0b8;background:#1a0b0bcc}
+#hold{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#0b0a0dd9;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);text-align:center}
+#hold.on{display:flex}
+#hold .hb{font-size:44px;font-weight:900;letter-spacing:.2em;color:#f3dca0;text-shadow:0 0 20px #ffcf4a55}
+#hold .hs{font-size:19px;color:#d8cfbd;max-width:80vw;line-height:1.6}
+#hold .hi{width:120px;height:150px;background:url(img/stu.webp) center/contain no-repeat;opacity:.9}
+#result{flex-direction:column;align-items:center;justify-content:flex-start;padding:24px;overflow:auto;background:radial-gradient(ellipse at 50% 30%,#2a231a,#0c0a08 75%)}
+#result h2{margin:6px 0 4px;font-size:32px;letter-spacing:.2em;color:#f3dca0}
+#result .sum{display:flex;gap:26px;font-size:18px;color:#d8cfbd;margin:8px 0 14px}
+#result .sum b{font-size:30px;color:var(--acc);margin:0 4px}
+#result table{border-collapse:collapse;min-width:min(720px,92vw);background:#1a160fdd;border:2px solid var(--line);border-radius:10px;overflow:hidden}
+#result th,#result td{padding:8px 14px;border-bottom:1px solid #3a3124;text-align:center;font-size:16px}
+#result th{background:#2a2219;color:#d9b36a;font-weight:700}
+#result td.l{text-align:left}
+#result .note{color:var(--dim);font-size:14px;margin-top:12px}
 </style>
 </head>
 <body>
@@ -173,6 +198,7 @@ body:not(.onmap) #dev{display:none}
     <div class="bd"><div class="ph"></div>
       <div class="fs"><label>座號 No.<input id="seat" inputmode="numeric" maxlength="3" autocomplete="off"></label>
       <label>姓名 Name<input id="name" maxlength="10" autocomplete="off"></label></div></div>
+    <div class="rm"><label>房間代碼<input id="room" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="----"><small>老師上課給的 4 碼<br>自己玩不用填</small></label></div>
     <div id="loginErr"></div>
     <button class="go" id="goLogin">進入格物境</button>
     <div class="ft">林博士意識研究室 · 格物境同步裝置 Mk.Ⅲ</div>
@@ -197,7 +223,7 @@ body:not(.onmap) #dev{display:none}
       <canvas class="static" id="wStatic"></canvas>
     </div>
     <div id="topbar">
-      <span class="ttl">格物境</span><span class="who" id="whoami"></span><span class="sp"></span>
+      <span class="ttl">格物境</span><span class="who" id="whoami"></span><span id="netBadge"></span><span class="sp"></span>
       <button class="btn sm" id="replay">重看開場</button>
       <button class="btn sm" id="logout">登出</button>
     </div>
@@ -219,6 +245,14 @@ body:not(.onmap) #dev{display:none}
   </div>
 </section>
 
+<!-- 5 本場成績（連線上課模式，老師按結算） -->
+<section id="result" class="screen">
+  <h2>本場成績</h2><div id="resWho" style="color:#d8cfbd"></div>
+  <div class="sum" id="resSum"></div>
+  <table id="resTbl"></table>
+  <div class="note">老師按下結算，這一場已經結束。辛苦了，格物者！</div>
+</section>
+<div id="hold"><div class="hi"></div><div class="hb" id="holdT">等待老師開始</div><div class="hs" id="holdS"></div></div>
 <div id="toast"></div>
 <div id="dev">
   <b>開發工具</b>
@@ -236,34 +270,50 @@ const DEV=QS.get('dev')==='1';
 const R=GW_REGIONS, L=GW_LEVELS, CORE=GW_CORE;
 const KEY='gw.v1';
 
-/* ===== 資料層（之後換 Firebase 時只改這段） ===== */
+/* ===== 資料層 =====
+   單機模式（沒有房間代碼）：localStorage，完全不連 Firebase。
+   連線上課模式（登入時填房間代碼或網址 ?room=1234）：進度存 Firebase gwrooms/{代碼}/prog/{座號}（gwnet.js），換平板重登同座號就接回。 */
 let me=null, prog=null, devFlags={boss:false,mark:false};
-function blankProgress(){return{v:1,mode:'breakthrough',team:null,cleared:{},bossBeaten:{},fragments:[],attempts:{},seenIntro:false,sages:{},teacher:{forcedBoss:{},assists:{}}}}
+let NET=null;   // 連線模式：{mod,db,code,sid,control,allowed:Set,...}
+function blankProgress(){return{v:1,mode:NET?'class':'breakthrough',team:null,cleared:{},bossBeaten:{},fragments:[],attempts:{},seenIntro:false,sages:{},cmdN:0,teacher:{forcedBoss:{},assists:{}}}}
 function progKey(){return KEY+'.p.'+me.seat+'.'+me.name}
 function loadProg(){try{prog=Object.assign(blankProgress(),JSON.parse(localStorage.getItem(progKey())||'{}'))}catch(e){prog=blankProgress()}}
-function saveProg(){localStorage.setItem(progKey(),JSON.stringify(prog))}
-function att(id){return prog.attempts[id]||(prog.attempts[id]={plays:0,timeouts:0,wrongs:0})}
+function saveProg(){
+  if(NET){NET.db.set(NET.mod.rp(NET.code,'prog/'+me.seat),NET.mod.progToNet(prog,NET.sid,me.name)).catch(e=>netErr('進度存檔失敗',e));pushSummary();return}
+  localStorage.setItem(progKey(),JSON.stringify(prog));
+}
+function att(id){return prog.attempts[id]||(prog.attempts[id]={plays:0,timeouts:0,wrongs:0,hints:0,time:0})}
+const allowed=id=>!NET||NET.allowed.has(id);
 
 /* ===== 規則 ===== */
-const playable=r=>L.filter(l=>l.region===r.id&&l.status!=='planned');
+const playable=r=>L.filter(l=>l.region===r.id&&l.status!=='planned'&&allowed(l.id));
 const levelsOf=r=>L.filter(l=>l.region===r.id).sort((a,b)=>a.order-b.order);
 function regionPct(r){const p=playable(r);if(!p.length)return 0;return p.filter(l=>prog.cleared[l.id]).length/p.length}
 function regionDone(r){return playable(r).length>0&&regionPct(r)===1}
-function bossOpen(r){return devFlags.boss||!!prog.teacher.forcedBoss[r.boss.id]||regionDone(r)}
-function coreOpen(){const o=R.filter(r=>r.open&&playable(r).length);return devFlags.boss||!!prog.teacher.forcedBoss[CORE.id]||(o.length&&o.every(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]))}
+function regionOn(r){return r.open&&(!NET||levelsOf(r).some(l=>allowed(l.id))||!!(r.boss&&allowed(r.boss.id)))}   // 連線模式：老師沒勾任何關卡的區域＝本場未開放
+function bossOpen(r){if(NET)return allowed(r.boss.id)&&(playable(r).length===0||regionDone(r));return devFlags.boss||!!prog.teacher.forcedBoss[r.boss.id]||regionDone(r)}
+function coreOpen(){if(NET&&!allowed(CORE.id))return false;const o=R.filter(r=>r.open&&playable(r).length);return devFlags.boss||!!prog.teacher.forcedBoss[CORE.id]||(o.length&&o.every(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]))}
 
 /* ===== 登入 ===== */
 function showScreen(id){document.body.classList.toggle('onmap',id==='map');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
-(function(){const p=JSON.parse(localStorage.getItem(KEY+'.me')||'null');if(p){$('seat').value=p.seat;$('name').value=p.name}})();
-$('goLogin').onclick=()=>{
-  const seat=$('seat').value.trim().replace(/^0+(?=\d)/,''),name=$('name').value.trim();
+(function(){const p=JSON.parse(localStorage.getItem(KEY+'.me')||'null');if(p){$('seat').value=p.seat;$('name').value=p.name}
+  const r=QS.get('room');if(r&&/^\d{4}$/.test(r))$('room').value=r;})();
+$('goLogin').onclick=async()=>{
+  const seat=$('seat').value.trim().replace(/^0+(?=\d)/,''),name=$('name').value.trim(),room=$('room').value.trim();
   if(!/^\d{1,3}$/.test(seat)){$('loginErr').textContent='請輸入座號（數字）';return}
   if(!name){$('loginErr').textContent='請輸入姓名';return}
-  me={seat:seat.padStart(2,'0'),name};localStorage.setItem(KEY+'.me',JSON.stringify(me));loadProg();
+  if(room&&!/^\d{4}$/.test(room)){$('loginErr').textContent='房間代碼是 4 位數字（自己玩請留空白）';return}
+  me={seat:seat.padStart(2,'0'),name};
+  if(room){if(!(+me.seat>=1&&+me.seat<=60)){$('loginErr').textContent='上課模式座號要在 1–60 之間';return}
+    $('goLogin').disabled=true;$('loginErr').textContent='連線中……';
+    try{if(!await netLogin(room))return}finally{$('goLogin').disabled=false}
+    $('loginErr').textContent='';localStorage.setItem(KEY+'.me',JSON.stringify(me));
+    if(prog.seenIntro)enterMap();else startIntro();applyControl();return}
+  localStorage.setItem(KEY+'.me',JSON.stringify(me));loadProg();
   if(prog.seenIntro)enterMap();else startIntro();
 };
-['seat','name'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')$('goLogin').click()}));
-$('logout').onclick=()=>{me=null;showScreen('login')};
+['seat','name','room'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')$('goLogin').click()}));
+$('logout').onclick=()=>{if(NET){NET.bye();location.reload();return}me=null;showScreen('login')};
 
 /* ===== 像素雜訊（夜鴞的格式化干擾）：小畫布放大成像素塊 ===== */
 function staticFx(cv,opt){
@@ -360,10 +410,10 @@ function drawMap(){
   const top=sv('g',{},s); // 名牌、魔王等放最上層
   R.forEach(r=>{
     const is=r.island;if(!is)return;
-    const pct=r.open?regionPct(r):0,done=r.open&&regionDone(r);
-    const g=sv('g',{class:'isle'+(r.open?'':' locked')+(done?' done':'')+(selRegion===r.id?' sel':''),'data-r':r.id},s);
+    const ro=regionOn(r),pct=ro?regionPct(r):0,done=ro&&regionDone(r);
+    const g=sv('g',{class:'isle'+(ro?'':' locked')+(done?' done':'')+(selRegion===r.id?' sel':''),'data-r':r.id},s);
     if(is.img)sv('image',{href:is.img.grey,x:is.img.x,y:is.img.y,width:is.img.w,height:is.img.h},g); // 獨立島的灰階版
-    if(r.open){
+    if(ro){
       const cl=colourLayer(g,r.id,is.poly,is.img);cl.setAttribute('opacity',(pct>0?.25+.75*pct:0).toFixed(2));
       if(done)g.setAttribute('filter','url(#glow)');
     }else{
@@ -378,14 +428,14 @@ function drawMap(){
     const hot=sv('polygon',{points:pts(is.poly),class:'hot'},g);
     hot.addEventListener('pointerdown',()=>selectRegion(r.id));
     // 失序點小點
-    if(r.open)levelsOf(r).forEach((l,i)=>{const d=is.dots&&is.dots[i];if(!d)return;const c=!!prog.cleared[l.id],pl=l.status==='planned';
-      sv('circle',{cx:d[0],cy:d[1],r:pl?6:11,class:'dot',fill:c?'#fff6cf':(pl?'#0006':'#1a1612'),stroke:c?r.color:'#e6dcc4','stroke-width':pl?2:3.5,'stroke-dasharray':pl?'4 3':'',filter:c?'url(#glow)':''},top)});
-    plate(top,is.label[0],is.label[1],r.name,!r.open?'未開放':(playable(r).length?Math.round(pct*100)+'%':'籌備中'),r.open?(pct>0?r.color:'#a3957d'):'#5d566a');
+    if(ro)levelsOf(r).forEach((l,i)=>{const d=is.dots&&is.dots[i];if(!d)return;const c=!!prog.cleared[l.id],pl=l.status==='planned'||!allowed(l.id),as=c&&prog.cleared[l.id].assisted;
+      sv('circle',{cx:d[0],cy:d[1],r:pl?6:11,class:'dot',fill:c?(as?'#2a1f3a':'#fff6cf'):(pl?'#0006':'#1a1612'),stroke:c?r.color:'#e6dcc4','stroke-width':pl?2:3.5,'stroke-dasharray':(pl||as)?'4 3':'',filter:c&&!as?'url(#glow)':''},top)});
+    plate(top,is.label[0],is.label[1],r.name,!ro?(NET&&r.open?'本場未開放':'未開放'):(playable(r).length?Math.round(pct*100)+'%':'籌備中'),ro?(pct>0?r.color:'#a3957d'):'#5d566a');
     // 區域魔王
     if(r.boss&&is.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id];
       const b=sv('g',{class:'bossN',transform:`translate(${is.boss[0]},${is.boss[1]})`},top);
       sv('polygon',{points:'0,-22 21,0 0,22 -21,0',fill:bt?r.color:(op?'#6b2d9c':'#2a2630'),stroke:op?'#e0c2ff':'#8a8295','stroke-width':3.5},b);
-      const bl=sv('text',{y:7,'text-anchor':'middle','font-size':19,'font-weight':900,fill:'#fff',style:'pointer-events:none'},b);bl.textContent=bt?'✔':(op?'魔':'🔒');
+      const bl=sv('text',{y:7,'text-anchor':'middle','font-size':19,'font-weight':900,fill:'#fff',style:'pointer-events:none'},b);bl.textContent=bt?(bt.assisted?'協':'✔'):(op?'魔':'🔒');
       b.addEventListener('pointerdown',e=>{e.stopPropagation();selectRegion(r.id)});}
   });
   // 核心島：開啟時心臟恢復色彩＋紫光脈動
@@ -436,23 +486,23 @@ setInterval(()=>{ // 夜鴞身邊的紫色像素干擾
     sv('rect',{x:O.x+O.w*(.18+Math.random()*.7),y:O.y+O.h*(.1+Math.random()*.8),width:z,height:z,fill:Math.random()<.5?'#b06bff':'#d9a8ff',opacity:(.35+Math.random()*.6).toFixed(2)},g)}
 },140);
 function lvRow(l,r){
-  const b=document.createElement('button');const done=!!prog.cleared[l.id],plan=l.status==='planned';
-  b.className='lv'+(done?' done':'')+(plan?' plan':'');b.style.setProperty('--rc',r.color);
-  const tag=plan?'<span class="tag">籌備中</span>':l.status==='no-report'?'<span class="tag">測試</span>':'';
-  b.innerHTML=`<span class="n">${done?'✔':l.order}</span><span class="t"><b>${l.title}${tag}</b><small>${l.law}${done?'　・已修復':''}</small></span>`;
-  if(!plan)b.onclick=()=>openLevel(l);return b;
+  const b=document.createElement('button');const done=!!prog.cleared[l.id],plan=l.status==='planned',na=!plan&&!allowed(l.id),as=done&&prog.cleared[l.id].assisted;
+  b.className='lv'+(done?' done':'')+(as?' asst':'')+(plan?' plan':'')+(na?' na':'');b.style.setProperty('--rc',r.color);
+  const tag=plan?'<span class="tag">籌備中</span>':na?'<span class="tag off">本場未開放</span>':as?'<span class="tag as">老師協助</span>':l.status==='no-report'?'<span class="tag">測試</span>':'';
+  b.innerHTML=`<span class="n">${done?(as?'協':'✔'):l.order}</span><span class="t"><b>${l.title}${tag}</b><small>${l.law}${done?(as?'　・協助通過':'　・已修復'):''}</small></span>`;
+  if(!plan&&!na)b.onclick=()=>openLevel(l);return b;
 }
 function selectRegion(id){
   const r=R.find(x=>x.id===id);selRegion=id;drawMap();
   $('pName').textContent=r.name;$('pName').style.color=r.open?r.color:'#888';
   const list=$('list');list.innerHTML='';
-  if(!r.open){$('pLaw').textContent='此區域未開放';$('pBar').style.width='0';list.innerHTML='<div style="color:#8d8676;padding:10px">這片區域還在沉睡……（未開放）</div>';return}
+  if(!regionOn(r)){$('pLaw').textContent=NET&&r.open?'這一堂課沒有開放這個區域':'此區域未開放';$('pBar').style.width='0';list.innerHTML='<div style="color:#8d8676;padding:10px">這片區域還在沉睡……（未開放）</div>';return}
   const p=playable(r),c=p.filter(l=>prog.cleared[l.id]).length;
   $('pLaw').textContent=`${r.law}　已修復 ${c}／${p.length}`+(levelsOf(r).length>p.length?`（另有 ${levelsOf(r).length-p.length} 個籌備中）`:'');
   $('pBar').style.width=Math.round(regionPct(r)*100)+'%';$('pBar').style.background=r.color;
   levelsOf(r).forEach(l=>list.appendChild(lvRow(l,r)));
-  if(r.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id],b=document.createElement('button');
-    b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${bt?'✔':(op?'魔':'🔒')}</span><span class="t"><b>${r.boss.title}</b><small>${bt?'已擊敗':(op?'已開啟':'修復本區所有失序點後開啟')}</small></span>`;
+  if(r.boss&&!(NET&&!allowed(r.boss.id))){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id],b=document.createElement('button');
+    b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${bt?(bt.assisted?'協':'✔'):(op?'魔':'🔒')}</span><span class="t"><b>${r.boss.title}</b><small>${bt?(bt.assisted?'老師協助通過':'已擊敗'):(op?'已開啟':'修復本區所有失序點後開啟')}</small></span>`;
     if(op)b.onclick=()=>openBoss(r.boss,r);list.appendChild(b)}
 }
 function selectCore(){
@@ -467,62 +517,162 @@ function drawFrags(){
   const f=$('fragList');if(!prog.fragments.length){f.innerHTML='<div class="empty">修復失序點就能找回博士的記憶碎片。</div>';return}
   f.innerHTML='<ul>'+prog.fragments.map(id=>{const l=L.find(x=>x.id===id);return`<li>${l?l.fragment:id}</li>`}).join('')+'</ul>';
 }
-function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;drawFrags();if(selRegion==='@core')selectCore();else selectRegion(selRegion||'light');requestAnimationFrame(fitWorld)}
+function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;if(NET)pushSummary({where:'map',timeLeft:-1,state:'map',lvWrongs:0});drawFrags();if(selRegion==='@core')selectCore();else selectRegion(selRegion||'light');requestAnimationFrame(fitWorld)}
 
 /* ===== 關卡外殼 ===== */
-let cur=null; // {kind:'level'|'boss', l, boss}
+let cur=null; // {kind:'level'|'boss', l, boss, id, adj, st, logged}
+const curId=()=>cur?(cur.kind==='level'?cur.l.id:cur.boss.id):null;
+function cmdFrame(m){try{$('frame').contentWindow.postMessage(Object.assign({type:'gw-cmd'},m),'*')}catch(e){}}
 function openLevel(l){
-  cur={kind:'level',l};att(l.id).plays++;saveProg();
+  if(NET&&(!allowed(l.id)||NET.control.status!=='running'))return;
+  cur={kind:'level',l,id:l.id,adj:0,st:null,logged:false};att(l.id).plays++;saveProg();
   const hash=`#seat=${encodeURIComponent(me.seat)}&name=${encodeURIComponent(me.name)}&gw=1`;
   $('fake').style.display='none';$('frame').style.display='';$('frame').src=l.url+hash;
   $('markClear').style.display=(l.status!=='ready'||devFlags.mark)?'':'none';showScreen('play');
+  if(NET)pushSummary({where:l.id,region:l.region,timeLeft:-1,state:'load',lvWrongs:0});
 }
 function openBoss(boss,r){
-  cur={kind:'boss',boss,r};att(boss.id).plays++;saveProg();$('frame').src='about:blank';
+  if(NET&&(!allowed(boss.id)||NET.control.status!=='running'))return;
+  cur={kind:'boss',boss,r,id:boss.id,adj:0,st:null,logged:false};att(boss.id).plays++;saveProg();$('frame').src='about:blank';
   if(boss.url){$('frame').src=boss.url+`#seat=${me.seat}&name=${encodeURIComponent(me.name)}&gw=1`;$('fake').style.display='none'}
   else{$('frame').style.display='none';$('fake').style.display='flex';$('fakeT').textContent=boss.title}
   $('markClear').style.display=(!boss.url||boss.status!=='ready'||devFlags.mark)?'':'none';showScreen('play');
+  if(NET)pushSummary({where:boss.id,region:r?r.id:'core',timeLeft:-1,state:'load',lvWrongs:0});
 }
-function closePlay(){$('frame').src='about:blank';$('frame').style.display='';cur=null;enterMap()}
+// 這一次挑戰的用時／提示記進 attempts（每次進關只記一次）
+function logAttempt(elapsed){
+  if(!cur||cur.logged)return;cur.logged=true;const a=att(cur.id),st=cur.st||{};
+  const el=Math.max(0,(elapsed!=null?elapsed:(st.elapsed||0))-(cur.adj||0));
+  a.time=Math.round(((a.time||0)+el)*10)/10;a.hints=(a.hints||0)+(st.hints||0);
+}
+function closePlay(){if(cur&&!cur.logged){logAttempt();saveProg()}$('frame').src='about:blank';$('frame').style.display='';cur=null;enterMap()}
 $('back').onclick=closePlay;
 $('markClear').onclick=()=>{if(!cur)return;if(cur.kind==='level')onCleared(cur.l,{test:true});else onBossBeaten(cur.boss);closePlay()};
 function toast(html,ms){const t=$('toast');t.innerHTML=html;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms||2600)}
 function onCleared(l,data){
-  const first=!prog.cleared[l.id];
-  prog.cleared[l.id]=prog.cleared[l.id]||{at:Date.now(),elapsed:data&&data.elapsed||null,wrongs:data&&data.wrongs||0,assisted:false,test:!!(data&&data.test)};
+  data=data||{};const first=!prog.cleared[l.id];
+  let el=data.elapsed!=null?Math.max(0,data.elapsed-(cur&&cur.id===l.id?cur.adj:0)):null;
+  if(cur&&cur.id===l.id&&!data.assisted){if(cur.st)cur.st.hints=Math.max(cur.st.hints||0,data.hints||0);logAttempt(data.elapsed)}
+  if(el!=null)el=Math.round(el*10)/10;
+  prog.cleared[l.id]=prog.cleared[l.id]||{at:Date.now(),elapsed:data.assisted?null:el,wrongs:att(l.id).wrongs||0,hints:data.hints||0,assisted:!!data.assisted,test:!!data.test};
   if(first&&!prog.fragments.includes(l.id))prog.fragments.push(l.id);saveProg();
   const r=R.find(x=>x.id===l.region);
-  toast(first?`✦ 法則修復：${l.law}<br><small>取得記憶碎片「${l.fragment}」</small>`+(regionDone(r)?`<br><b style="color:${r.color}">${r.name}恢復了色彩！</b>`:''):`已修復過：${l.title}`,3200);
+  if(data.assisted)toast(`老師協助你通過了「${l.title}」<br><small>取得記憶碎片「${l.fragment}」</small>`,3600);
+  else toast(first?`✦ 法則修復：${l.law}<br><small>取得記憶碎片「${l.fragment}」</small>`+(regionDone(r)?`<br><b style="color:${r.color}">${r.name}恢復了色彩！</b>`:''):`已修復過：${l.title}`,3200);
 }
-function onBossBeaten(b,data){const first=!prog.bossBeaten[b.id];
-  prog.bossBeaten[b.id]=prog.bossBeaten[b.id]||{at:Date.now(),elapsed:data&&data.elapsed||null,wrongs:data&&data.wrongs||0,test:!data};
+function onBossBeaten(b,data){const first=!prog.bossBeaten[b.id];data=data||null;
+  if(cur&&cur.id===b.id&&data&&!data.assisted)logAttempt(data.elapsed);
+  prog.bossBeaten[b.id]=prog.bossBeaten[b.id]||{at:Date.now(),elapsed:data&&!data.assisted&&data.elapsed!=null?Math.round(Math.max(0,data.elapsed-(cur&&cur.id===b.id?cur.adj:0))*10)/10:null,wrongs:att(b.id).wrongs||0,assisted:!!(data&&data.assisted),test:!data};
   const sg=(data&&data.sage)||b.sage;prog.sages=prog.sages||{};
   if(first&&sg&&!prog.sages[sg])prog.sages[sg]={at:Date.now(),from:b.id,used:null};   // 智者協助卡（每位智者一張；用於普通失序點，之後由外殼/教師端處理使用）
-  saveProg();toast(first?`擊敗 ${b.title}！`+(sg?'<br><small>取得智者協助卡</small>':''):`已擊敗過：${b.title}`,3200)}
-function onTimeout(l){att(l.id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
+  saveProg();toast(data&&data.assisted?`老師協助你通過了 ${b.title}`:(first?`擊敗 ${b.title}！`+(sg?'<br><small>取得智者協助卡</small>':''):`已擊敗過：${b.title}`),3200)}
+function onTimeout(id,data){logAttempt(data&&data.elapsed);att(id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
 
 /* 關卡 → 外殼 訊息（gw-level；舊 __optics 轉接已於 2026-12-22 移除） */
 addEventListener('message',e=>{
   const m=e.data;if(!m||typeof m!=='object'||!cur)return;
   if(e.source!==$('frame').contentWindow)return;
-  if(cur.kind==='boss'){if(m.type!=='gw-level')return;const b=cur.boss;   // 區域魔王（例：光域 lightboss）
-    if(m.level&&m.level!==(b.level||b.id))console.warn('boss id 不符',m.level,b.level||b.id);
-    if(m.event==='cleared')onBossBeaten(b,m.data||{});
-    else if(m.event==='timeout'){att(b.id).timeouts++;saveProg();closePlay();toast('時間到……你被夜鴞格式化成碎片，重組回地圖。',3200)}
+  if(m.type!=='gw-level')return;
+  const want=cur.kind==='boss'?(cur.boss.level||cur.boss.id):cur.l.id;
+  if(m.level&&m.level!==want)console.warn('level id 不符',m.level,want);
+  const d=m.data||{};
+  if(m.event==='status'){cur.st=d;if(NET)onLevelStatus(d);return}
+  if(m.event==='assist'){if(d.cmd==='hint'&&d.adj)cur.adj+=d.adj;
+    if(!d.ok&&(cur.retry=(cur.retry||0)+1)<30){const c=cur;setTimeout(()=>{if(cur===c)cmdFrame(d.cmd==='hint'?{cmd:'hint'}:{cmd:'addTime',sec:60})},2000)}   // 劇情對話中還沒計時：稍後再送
+    return}
+  if(m.event==='thumb'){if(NET)onThumb(d);return}
+  if(cur.kind==='boss'){const b=cur.boss;   // 區域魔王（例：光域 lightboss）
+    if(m.event==='cleared')onBossBeaten(b,d);
+    else if(m.event==='timeout')onTimeout(b.id,d);
     else if(m.event==='wrong'){att(b.id).wrongs++;saveProg()}
     else if(m.event==='exit')closePlay();
     return}
-  if(cur.kind!=='level')return;
   const l=cur.l;
-  if(m.type==='gw-level'){
-    if(m.level&&m.level!==l.id)console.warn('level id 不符',m.level,l.id);
-    if(m.event==='cleared')onCleared(l,m.data||{});
-    else if(m.event==='timeout')onTimeout(l);
-    else if(m.event==='wrong'){att(l.id).wrongs++;saveProg()}
-    else if(m.event==='exit')closePlay();
-    return;
-  }
+  if(m.event==='cleared')onCleared(l,d);
+  else if(m.event==='timeout')onTimeout(l.id,d);
+  else if(m.event==='wrong'){att(l.id).wrongs++;saveProg()}
+  else if(m.event==='exit')closePlay();
 });
+
+/* ===== 連線上課模式（gwnet.js；單機模式不會執行到這裡） ===== */
+function netErr(t,e){console.warn(t,e);const nb=$('netBadge');nb.classList.add('on','bad');nb.textContent='⚠ '+t}
+async function netLogin(code){
+  let mod,db;
+  try{mod=await import('./gwnet.js');db=await mod.getDB()}catch(e){$('loginErr').textContent='無法連線：'+(e.message||e);return false}
+  let control=null;try{control=await mod.roomControl(db,code)}catch(e){$('loginErr').textContent='無法連線：'+(e.message||e);return false}
+  if(!control){$('loginErr').textContent='找不到房間 '+code+'，請確認代碼';return false}
+  let sid=sessionStorage.getItem('gw.sid');if(!sid){sid=Math.random().toString(36).slice(2)+Date.now().toString(36);sessionStorage.setItem('gw.sid',sid)}
+  const c=await mod.claimSeat(db,code,me.seat,me.name,sid);
+  if(!c.ok){$('loginErr').textContent=c.why==='name'?`座號 ${me.seat} 已經是「${c.old}」，請確認座號（或請老師移除）`:c.why==='busy'?`座號 ${me.seat} 正在另一台平板上使用中`:'無法登入：'+(c.err||'');return false}
+  NET={mod,db,code,sid,control,allowed:new Set(),summary:{},lastTL:null,un:[]};
+  let net=null;try{net=await db.get(mod.rp(code,'prog/'+me.seat))}catch(e){}
+  prog=net?mod.progFromNet(net):blankProgress();
+  setAllowed(control);
+  NET.un.push(db.presence(mod.rp(code,'players/'+me.seat),on=>{const nb=$('netBadge');nb.classList.add('on');nb.classList.toggle('bad',!on);nb.textContent=(on?'● 上課連線 ':'⚠ 連線中斷 ')+code}));
+  NET.un.push(db.on(mod.rp(code,'control'),c=>{if(!c)return;NET.control=c;setAllowed(c);applyControl()}));
+  NET.un.push(db.on(mod.rp(code,'cmd/'+me.seat),onCmd));
+  NET.bye=()=>{try{db.update({[mod.rp(code,'players/'+me.seat+'/online')]:false})}catch(e){}NET.un.forEach(f=>{try{f()}catch(e){}})};
+  if(!net)saveProg();else pushSummary();
+  return true;
+}
+function setAllowed(c){NET.allowed=new Set(String(c.levels||'').split(',').filter(Boolean))}
+function summary(){
+  const ids=Object.keys(prog.cleared).concat(Object.keys(prog.bossBeaten));
+  const all=ids.map(id=>prog.cleared[id]||prog.bossBeaten[id]);
+  return{cleared:all.filter(x=>!x.assisted).length,assisted:all.filter(x=>x.assisted).length,
+    wrongs:Object.values(prog.attempts).reduce((s,a)=>s+(a.wrongs||0),0),
+    totalTime:Math.round(Object.values(prog.attempts).reduce((s,a)=>s+(a.time||0),0))};
+}
+function pushSummary(extra){
+  if(!NET||!me)return;Object.assign(NET.summary,summary(),extra||{});
+  const u={},base=NET.mod.rp(NET.code,'players/'+me.seat+'/');for(const k in NET.summary)u[base+k]=NET.summary[k];u[base+'lastSeen']=NET.mod.NOW;
+  NET.db.update(u).catch(e=>netErr('狀態回報失敗',e));
+}
+function onLevelStatus(d){
+  const wantP=NET.control.status!=='running';if(!!d.paused!==wantP)cmdFrame({cmd:'pause',on:wantP});
+  const tl=d.timed?Math.round(d.timeLeft):-1,ch=d.state!==NET.summary.state;
+  if(ch||NET.lastTL===null||Math.abs(tl-NET.lastTL)>=3||(tl>=0)!==(NET.lastTL>=0)){NET.lastTL=tl;pushSummary({timeLeft:tl,state:String(d.state||'').slice(0,20),lvWrongs:d.wrongs||0})}
+}
+function onThumb(d){
+  if(!d.img||!NET)return;
+  if(d.big){if(NET.control.focus===me.seat&&d.img.length<150000)NET.db.set(NET.mod.rp(NET.code,'big'),{seat:me.seat,img:d.img}).catch(()=>{})}
+  else if(d.img.length<20000)NET.db.set(NET.mod.rp(NET.code,'thumbs/'+me.seat),d.img).catch(()=>{});
+}
+setInterval(()=>{if(NET&&cur&&NET.control.thumbs&&NET.control.status==='running'&&NET.control.focus!==me.seat)cmdFrame({cmd:'thumb',big:false})},5000);
+setInterval(()=>{if(NET&&cur&&NET.control.focus===me.seat&&NET.control.status!=='ended')cmdFrame({cmd:'thumb',big:true})},1500);
+// 老師的協助指令（cmd/{座號}：n 遞增；做過的記在 prog.cmdN，所以重登不會重複執行）
+function onCmd(c){
+  if(!c||!prog||!(c.n>(prog.cmdN||0)))return;prog.cmdN=c.n;
+  const lv=c.lv,l=L.find(x=>x.id===lv),bo=!l&&R.map(r=>r.boss).find(b=>b&&b.id===lv),A=prog.teacher.assists[lv]||(prog.teacher.assists[lv]={hint:0,addTime:0,skip:false});
+  const here=curId()===lv;
+  if(c.cmd==='skip'){A.skip=true;
+    if(l&&!prog.cleared[l.id]){if(here)logAttempt();onCleared(l,{assisted:true});if(here){cur.logged=true;closePlay()}}
+    else if(bo&&!prog.bossBeaten[bo.id]){if(here)logAttempt();onBossBeaten(bo,{assisted:true});if(here){cur.logged=true;closePlay()}}
+    else saveProg();return}
+  if(c.cmd==='hint'){A.hint++;if(here){cmdFrame({cmd:'hint'});toast('📜 老師送來提示：右上角的筆記可以打開了！',3600)}}
+  if(c.cmd==='addTime'){A.addTime++;if(here){cmdFrame({cmd:'addTime',sec:60});toast('⏱ 老師幫你加時 60 秒！',3000)}}
+  saveProg();
+}
+function applyControl(){
+  if(!NET||!me)return;const s=NET.control.status||'lobby',h=$('hold');
+  if(cur&&!allowed(curId())&&s!=='ended'){closePlay();toast('老師關閉了這個失序點',3000)}
+  if(s==='ended'){if(cur){cmdFrame({cmd:'pause',on:true});logAttempt();cur.logged=true;closePlay()}h.classList.remove('on');showResult();return}
+  if($('result').classList.contains('on'))enterMap();
+  if(s==='lobby'||s==='paused'){h.classList.add('on');$('holdT').textContent=s==='lobby'?'等待老師開始':'⏸ 老師暫停中';
+    $('holdS').textContent=s==='lobby'?`${me.seat} 號 ${me.name}，你已經連上房間 ${NET.code}。老師按下開始後就能出發。`:'計時已經停止，等老師按繼續。';cmdFrame({cmd:'pause',on:true})}
+  else{h.classList.remove('on');cmdFrame({cmd:'pause',on:false})}
+  if($('map').classList.contains('on'))enterMap();
+}
+function showResult(){
+  showScreen('result');pushSummary({where:'result',timeLeft:-1,state:'ended'});
+  const fm=s=>s==null?'—':Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
+  const rows=[];L.concat(R.filter(r=>r.boss).map(r=>Object.assign({boss:1,region:r.id},r.boss))).forEach(x=>{
+    if(!allowed(x.id))return;const c=x.boss?prog.bossBeaten[x.id]:prog.cleared[x.id],a=prog.attempts[x.id];if(!c&&!a)return;
+    const rg=R.find(r=>r.id===x.region);rows.push(`<tr><td class="l">${rg?rg.name:''}・${x.title}</td><td>${c?(c.assisted?'老師協助':'✔ 修復'):'未完成'}</td><td>${c&&!c.assisted?fm(c.elapsed):'—'}</td><td>${a?a.wrongs||0:0}</td><td>${a?a.timeouts||0:0}</td></tr>`)});
+  const S=summary();$('resWho').textContent=`${me.seat} 號 ${me.name}　房間 ${NET.code}`;
+  $('resSum').innerHTML=`<span>修復<b>${S.cleared}</b>個</span><span>協助通過<b>${S.assisted}</b>個</span><span>總用時<b>${fm(S.totalTime)}</b></span><span>答錯<b>${S.wrongs}</b>次</span>`;
+  $('resTbl').innerHTML='<tr><th>失序點</th><th>結果</th><th>過關用時</th><th>答錯</th><th>被格式化</th></tr>'+(rows.join('')||'<tr><td colspan="5">這一場還沒有挑戰紀錄</td></tr>');
+}
 
 /* ===== 開發工具（?dev=1） ===== */
 if(DEV){$('dev').classList.add('on');

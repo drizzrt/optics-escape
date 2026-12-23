@@ -32,6 +32,7 @@ head = open('src/level1.template.html').read().split('</head>')[0] + '</head>\n'
 head = re.sub(r'<title>.*?</title>', '<title>格物境｜光域魔王 燈塔頂・守燈人</title>', head)
 body = open('src/lightboss.body.html').read()
 z = open('src/zapfx.js').read()
+z += "\nwindow.__GWID='lightboss';\n" + open('src/gwcmd.js').read()   # 格物境外殼指令（2026-12-23）
 i = body.rindex('</script>'); body = body[:i] + z + body[i:]
 open('lightboss.html', 'w').write(head + body.replace('/*__ASSETS__*/', 'const ASSETS=' + json.dumps(out) + ';\n'))
 os.makedirs('../web/boss', exist_ok=True); shutil.copy('lightboss.html', '../web/boss/lightboss.html')

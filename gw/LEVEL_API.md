@@ -64,14 +64,15 @@ mech1 目前**不送任何訊息**、也不讀 hash，所以外殼暫時顯示�
  "seenIntro":true,
  "teacher":{"forcedBoss":{},"assists":{}}}
 ```
-- 外殼的讀寫集中在 `loadProg/saveProg`，第二階段換 Firebase 只改這段。
+- 外殼的讀寫集中在 `loadProg/saveProg`。
+- **連線上課模式（12-23）**：進度改存 Firebase `gwrooms/{代碼}/prog/{座號}`（見 §12）；`prog.mode='class'`、多 `cmdN`（已執行的老師指令序號）、`attempts[id]` 多 `hints`、`time`（每次挑戰累計用時）、`cleared[id]` 多 `hints`。
 
 ## 6. 尚未做（資料結構已預留）
 - **課堂／破關兩模式**：`mode`（'class'|'breakthrough'）。課堂模式將由教師端下發勾選的失序點清單與順序。
-- **協助破關**：`cleared[id].assisted=true` 表示老師跳關；`teacher.assists[id]` 預留記錄送提示/加時。
+- **協助破關**：12-23 已做（§12）。`cleared[id].assisted=true`＝老師跳關；`teacher.assists[id]={hint,addTime,skip}`。
 - **手動開魔王**：`teacher.forcedBoss[bossId]=true`（外殼的 bossOpen/coreOpen 已會讀它）。
 - **分隊**：`team`（隊名/隊號）。
-- 教師端、Firebase、結局動畫、區域專屬恢復色彩過場、夜鴞面具漸裂：皆未做。
+- 教師端、Firebase：12-23 第一階段已做（§12）。結局動畫、區域專屬恢復色彩過場、夜鴞面具漸裂：皆未做。
 
 ## 7. 開發工具
 網址加 `?dev=1`：地圖左下出現「強制開放魔王」「所有關卡顯示標記過關」「清除本人進度」。
@@ -122,3 +123,29 @@ g=Image.composite(Image.new('RGB',c.size,(18,16,20)),g,ov.filter(ImageFilter.Gau
 - 外殼（index.html）：`cur.kind==='boss'` 也收訊息 → `onBossBeaten(b,data)` 記 `prog.bossBeaten[b.id]`，並在 `prog.sages[sage]={at,from,used:null}` 記一張智者協助卡（使用流程尚未做）；`timeout` 記 attempts 並回地圖。`status:'ready'` 的魔王不顯示「標記過關（測試）」（devFlags.mark 時才顯示）。
 - 測試按鈕：單獨開檔（沒有 gw=1）、網址 `#…&debug=1`／`?debug=1`、或外殼網址有 `?dev=1` 時出現（筆記出現、剩 65 秒、自動解開這一段、直接淨化、直接時間到）。自動測試介面 `window.__lb`。
 - 三階段（8 分鐘）：反射（兩面鏡子把杖頭紫光反射回燈罩冠右片透鏡；隨機佈局保證 1 面鏡子打不到、2 面打得到）→ 透鏡（凸/凹兩片不標名，凸透鏡沿月光導軌移到「透鏡到鎖頭＝焦距」熔掉鎖）→ 色光（四座色光燈、色片紅綠藍黃，照到左片透鏡的色光相加三色相等＝白光；一座被紫晶擋住）。每階段後法則宣告（錯 −20 秒、錯兩次出提示）。
+
+## 12. 教師端＋連線上課模式（2026-12-23 第一階段）
+- 教師端：`web/gw/teacher.html`（線上 https://drizzrt.github.io/optics-escape/gw/teacher.html）。學生：`/gw/?room=1234`，或登入卡填「房間代碼」。沒填代碼＝單機模式（localStorage，**完全不載入 gwnet.js、不連 Firebase**；公開版走這條）。
+- 試玩不連網：兩邊網址都加 `?demo=1`（同一個瀏覽器不同分頁，localStorage＋BroadcastChannel 模擬）。測試 `work/gw-class/test_class.py W H [--shots]`。
+- 連線層 `web/gw/gwnet.js`（ES module，外殼用 `import()` 動態載入）：路徑式 get/set/update/on，Firebase 與 demo 同一組；房間邏輯 createRoom/verifyTeacher/setControl/sendCmd/removeSeat/clearRoom/claimSeat、progToNet/progFromNet。教師密碼雜湊 `sha256('gewujing:'+代碼+':'+密碼)`（和舊光之學徒不同）。
+- 資料 `gwrooms/{代碼}`（舊光之學徒仍用 `rooms/`，互不影響）：`teacherHash`、`proof/{hash}`、`control{status,levels,thumbs,focus,createdAt,startedAt,endedAt,ts}`、`players/{座號}`（即時狀態：where 目前關卡 id 或 map/result、timeLeft、state、wrongs、cleared、assisted、totalTime、online、lastSeen）、`prog/{座號}`（進度，fragments 存成 {id:序號}）、`cmd/{座號}{n,cmd,lv,ts}`、`thumbs/{座號}`、`big`。座號限 01–60（＝每房上限 60 人）。規則在 `web/database.rules.json` 的 `gwrooms`。
+- `control.levels`＝本場開放的關卡/魔王 id（逗號分隔，例 `light1,light2,light-boss`）。外殼 `allowed(id)`：只顯示/只能玩勾選的；沒勾任何東西的區域顯示「本場未開放」；勾了的區域魔王照常「本區勾選的關卡全修復後開啟」（手動開魔王＝第二階段）。
+- 狀態：lobby／paused → 外殼蓋「等待老師開始／老師暫停中」並送關卡 `gw-cmd pause`；ended → 關閉關卡、顯示「本場成績」；ended→running（重新開放）回地圖。
+- 協助（教師格子按鈕／放大畫面）：寫 `cmd/{座號}`（n 遞增），學生外殼執行一次並記 `prog.cmdN`、`prog.teacher.assists[id]`：
+  - `hint` → `gw-cmd hint`；`addTime` → `gw-cmd addTime sec:60`（關卡還在開場對話時外殼每 2 秒重送，最多 30 次）
+  - `skip` → 外殼直接記 `cleared[id]={assisted:true,…}`（也給記憶碎片），關閉關卡；地圖與清單顯示「協／老師協助」（虛線圈、不發光）。
+- 小畫面：`control.thumbs`（預設關）開時外殼每 5 秒向關卡要 `thumb`；教師點格放大時 `control.focus=座號`，該生每 1.5 秒送 640×357 到 `big`。
+
+### 外殼 → 關卡：`gw-cmd`（`prototype/src/gwcmd.js`，光域七關、mech1、lightboss 共用）
+```js
+iframe.contentWindow.postMessage({type:'gw-cmd', cmd:'pause', on:true}, '*')   // 整個迴圈停（計時不走），音效 suspend
+{type:'gw-cmd', cmd:'hint'}            // 把提示計時推到 HINT_AT（魔王推 phaseT），由關卡原流程點亮筆記
+{type:'gw-cmd', cmd:'addTime', sec:60} // timeLeft += sec（計時中才有效）
+{type:'gw-cmd', cmd:'thumb', big:false}
+```
+關卡回（`type:'gw-level'`）：`status`（每秒 `{state,timed,timeLeft,elapsed,wrongs,hints,paused}`）、`assist`（`{cmd,ok,adj}`；adj＝hint 推進的 elapsed 秒數，外殼從成績扣回）、`thumb`（`{img,big}`）。
+- 只在 iframe 內且 `#…gw=1` 時作用。插入：`build_levels.py`（bridge.js 之後）、`build_mech1.py`／`build_lightboss.py`（先寫 `window.__GWID`）。**新關卡**：沿用 `state/timeLeft/elapsed/wrongs/hintReady/HINT_AT/loop/lastT/cv/ac` 這組全域變數名就能直接插 gwcmd.js；跳關不需要關卡支援。
+- 注意：關卡 JS（含註解）裡不能出現字面的 `</script>`。
+
+### Firebase 規則
+`web/database.rules.json`（舊 `rooms` ＋新 `gwrooms`）整份貼到 Firebase 主控台 → Realtime Database → 規則 → 發布。沒貼之前：連線模式建房會 PERMISSION_DENIED，單機模式不受影響。
