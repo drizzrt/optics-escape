@@ -363,6 +363,8 @@ function drawBarWhole(t,fresh){
   ctx.strokeStyle='rgba(60,35,12,.5)';ctx.lineWidth=1;for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(10+k*97,-3+k%2*4);ctx.lineTo(70+k*97,-2+k%2*4);ctx.stroke()}
   // 孔：每 10 cm
   const sc=len/L;for(let p=10;p<L;p+=10){ctx.fillStyle='#1c1208';ctx.beginPath();ctx.arc(p*sc,0,3.6,0,7);ctx.fill();ctx.strokeStyle='#d6b06a';ctx.lineWidth=1;ctx.stroke()}
+  // 裂痕（支點處）
+  if(fx!=null&&!fresh){const cx=fx*sc;ctx.strokeStyle='#1c1208';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(cx-5,-7);ctx.lineTo(cx-1,-3);ctx.lineTo(cx-4,1);ctx.lineTo(cx+1,5);ctx.lineTo(cx-2,7);ctx.stroke();ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx-1,-3);ctx.lineTo(cx+5,-5);ctx.stroke()}
   // 手把（施力端）
   ctx.fillStyle='#2b2620';roundRect(len-24,-9,30,18,5);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke();
   // 水平儀（木棒中間）：氣泡跑向比較高的那一側
@@ -448,10 +450,10 @@ function drawGauge(t){
 }
 function drawInfo(){
   const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.8)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
-  const rows=[['石閘重',`${G.W} 公斤重`],['木棒長',`${G.L} cm（每 10 cm 一孔）`],['力氣上限',`${G.S} 公斤重`],['手最多壓下',`${G.P} cm（壓到地）`],['鑽過去要抬',`${G.H} cm（到槽頂擋塊）`],['木棒最多頂',`${lim()} 公斤重`]];
+  const rows=[['石閘重',`${G.W} 公斤重`],['木棒長',`${G.L} cm（每 10 cm 一孔）`],['力氣上限',`${G.S} 公斤重`],['手最多壓下',`${G.P} cm（壓到地）`],['鑽過去要抬',`${G.H} cm（到槽頂擋塊）`],['木棒狀況','支點處有一道裂痕']];
   ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚙ 石室數據',x+10,y+19);
   rows.forEach((r,i)=>{const hot=i===5;ctx.font=`13px ${FONT}`;ctx.fillStyle=hot?'#ffb08a':'#a99f8a';ctx.fillText(r[0],x+10,y+42+i*20);ctx.fillStyle=hot?'#ffd0b0':'#f1e6cf';ctx.font=`bold 13px ${FONT}`;ctx.fillText(r[1],x+92,y+42+i*20)});
-  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText('↑ 再重，木棒就會從支點斷掉',x+10,y+h-22);
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText('↑ 只怕猛力一撞，會從裂痕斷掉',x+10,y+h-22);
   ctx.fillStyle='#7e7564';ctx.fillText('忽略木棒重量與摩擦',x+10,y+h-7);
 }
 function drawPoster(t){
@@ -705,7 +707,7 @@ function stepAnim(dt){
       a.chips=[];for(let i=0;i<22;i++){const an=-Math.PI*Math.random();a.chips.push({x:barX(fx),y:Y0,vx:Math.cos(an)*(80+Math.random()*220),vy:Math.sin(an)*(120+Math.random()*260),r:Math.random()*6,vr:(Math.random()-.5)*30,w:4+Math.random()*9,c:Math.random()<.5?'#c9944f':'#e8c486',fy:Math.random()*40,rest:false})}
       sfx.crack();shake=16;charMood='panic';flashT=nowS}
     if(a.broke){const S=a.t-SNAP_T;a.gl=a.gl0*Math.max(0,1-(S/.3)*(S/.3));if(S>=.3&&!a.thud){a.thud=1;a.gl=0;sfx.thud();shake=Math.max(shake,10)}
-      if(S>=.75&&!a.said){a.said=1;wrongB++;say('太重了！木棒撐不住，從支點斷了。',3.6);owlSay(OWL_B[Math.min(wrongB-1,3)],2.6);checkNums()}
+      if(S>=.75&&!a.said){a.said=1;wrongB++;say('太重了！石閘猛撞上擋塊，木棒從裂痕斷了。',3.6);owlSay(OWL_B[Math.min(wrongB-1,3)],2.6);checkNums()}
       if(a.t>=SNAP_RESET&&!a.newBar){a.newBar=1;sfx.click();say('換一根新木棒，再試一次。',2.6)}
       if(a.t>=SNAP_END){anim=null;d=0;weights.forEach(o=>o.fly=0);if(timeLeft>60)charMood='idle'}}}
   if(a.kind==='level'){                        // 剛好平衡：木棒停到水平，石閘底的卡孔對準門框卡榫
