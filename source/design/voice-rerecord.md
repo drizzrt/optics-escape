@@ -1,4 +1,4 @@
-# 格物境配音狀態與待錄清單（2026-12-23 每晚補錄：已錄 100 句，剩 19 句學生泡泡）
+# 格物境配音狀態（2026-12-24 每晚補錄：累計 119 句全部錄完，待錄 0）
 
 林博士＝男性（chr_lin_m）。12-22 老師決定換回 12-17 錄的舊男聲（Gemini Sadaltager；linS＝同一聲音＋無線電濾波 highpass400,lowpass3000,acrusher,acompressor,loudnorm）。
 - 原始男聲：prototype/audio/voice/work/old_male/ → 已放回 prototype/audio/voice/（同檔名）；網頁版轉成 48 kbps／24 kHz／單聲道放 web/audio/voice/。
@@ -38,19 +38,5 @@ lin/linS＝Sadaltager（linS 加無線電濾波）；owl/owlS＝Algenib；owlG�
 - 機械域 mech1 對話＋夜鴞泡泡 11 句（sys 2、lin 3、linS 1、owl 1、me 1、owlS 3）。
 - 魔王與 mech1 原本沒有配音機制：12-23 起 build_lightboss.py／build_mech1.py 用 prototype/voice_inject.py 插入 audio.js（window.__NOBGM＝只配音、不加背景音樂）。
 
-### 待錄（明晚續錄；Gemini 免費額度一天 10 次，12-23 用完）
-- 光域魔王學生泡泡 meB 8 句：打到鏡子的黃銅背面…／光會聚成最小最亮的一點＝焦點…／沒有月光了…用蠟燭當物體…／剩一分鐘了！快！／兩面鏡子怎麼轉都繞不過紫晶…／第一道鎖熔了！／蠟燭剛好在焦點上…／灰色減光片把光吃掉了…
-- 機械域 mech1 學生泡泡 meB 11 句（現在先把閘門撬開吧、壓不下去！力氣條爆了！…換一根新木棒，再試一次。）
-- 清單以 `python3 audio/voice/gather_missing.py`（在 prototype/ 下跑）為準。
-
-### 刻意不錄
-- 非 gw（舊光之學徒）劇情句：第6關「頂樓工坊／光塔頂／證書／第6頁筆記」、第7關「光牢救博士」等（VMUTE 或舊版專用，近期不用）。
-- 操作說明泡泡（拖曳、點一下轉 15°、量角器、色片插槽、先點石閘…）。
-
-## 只有字幕、不需錄音的 gw 改字（12-22）
-- 提示卡標題「📜 光之筆記・第 N 頁」→ gw「📜 林博士的筆記・第 N 頁」（gwport.js，七關）。
-- 時間到卡片 → gw「夜鴞：「時間到。這段記憶……格式化。」」（gwport.js，七關）。
-- 時間到畫面泡泡（zapfx.js，畫在 canvas 上）→ gw「時間到。格式化吧，格物者！」（非 gw 仍「再見了，小學徒！」）。
-
-## 已知問題
-- 配音靠「角色|台詞原文」對應，gw 改寫的句子自然不播；所以 linS_01–03 未加入 VMUTE（非 gw 模式文字沒變，照播）。
+### 待錄（12-24 已清空）
+- 12-24 補錄 meB 19 句（魔王 8、mech1 11），gather_missing.py 回報 0 缺。新增台詞明晚再掃。
