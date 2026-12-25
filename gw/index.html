@@ -295,7 +295,7 @@ function bossOpen(r){if(NET)return allowed(r.boss.id)&&(playable(r).length===0||
 function coreOpen(){if(NET&&!allowed(CORE.id))return false;const o=R.filter(r=>r.open&&playable(r).length);return devFlags.boss||!!prog.teacher.forcedBoss[CORE.id]||(o.length&&o.every(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]))}
 
 /* ===== 登入 ===== */
-function showScreen(id){document.body.classList.toggle('onmap',id==='map');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+function showScreen(id){try{THEME.on(id!=='play')}catch(e){}document.body.classList.toggle('onmap',id==='map');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
 (function(){const p=JSON.parse(localStorage.getItem(KEY+'.me')||'null');if(p){$('seat').value=p.seat;$('name').value=p.name}
   const r=QS.get('room');if(r&&/^\d{4}$/.test(r))$('room').value=r;})();
 $('goLogin').onclick=async()=>{
@@ -720,6 +720,22 @@ if(DEV){$('dev').classList.add('on');
   $('devBoss').onchange=e=>{devFlags.boss=e.target.checked;sd()};$('devMark').onchange=e=>{devFlags.mark=e.target.checked;sd()};
   $('devReset').onclick=()=>{if(me&&confirm('清除 '+me.name+' 的進度？')){localStorage.removeItem(progKey());loadProg();prog.seenIntro=true;saveProg();enterMap()}};
 }
+
+/* ===== 主題曲（12-25）：登入／開場／地圖／成績頁循環播放，進關卡淡出；要點一下才能出聲（iOS） ===== */
+const THEME=(function(){
+  const URL='../audio/bgm/gw_theme.mp3',VOL=.32,MKEY='optics_mute';
+  const AC=window.AudioContext||window.webkitAudioContext;let C=null,g=null,src=null,buf=null,want=true,loading=false;
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  const muted=()=>{try{return localStorage.getItem(MKEY)==='1'}catch(e){return false}};
+  function start(){if(!C||!buf||src)return;src=C.createBufferSource();src.buffer=buf;src.loop=true;src.connect(g);src.start()}
+  function apply(){if(!C)return;const t=C.currentTime,v=(want&&!muted())?VOL:0;g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(v,t,want?.8:.35);
+    if(want)start();else setTimeout(()=>{if(!want&&src){try{src.stop()}catch(e){}src=null}},2500)}
+  function unlock(){if(!AC)return;if(!C){try{C=new AC();g=C.createGain();g.gain.value=0;g.connect(C.destination)}catch(e){return}}
+    if(C.state!=='running')C.resume().catch(()=>{});
+    if(!buf&&!loading){loading=true;fetch(URL).then(r=>r.arrayBuffer()).then(a=>new Promise((res,rej)=>C.decodeAudioData(a,res,rej))).then(b=>{buf=b;apply()}).catch(()=>{loading=false})}else apply()}
+  ['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
+  return{on(x){want=x;apply()}};
+})();
 </script>
 </body>
 </html>
