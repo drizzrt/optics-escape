@@ -1083,7 +1083,7 @@ window.__LVN=3;
   ['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
   unlock();
   function tick(){
-    if(isPaused()){if(C.state==='running')C.suspend().catch(()=>{});return}
+    if(isPaused()||document.hidden){if(C.state==='running')C.suspend().catch(()=>{});return}
     let st='';try{st=typeof state!=='undefined'?state:''}catch(e){}
     let tl=99;try{if(typeof timeLeft==='number')tl=timeLeft}catch(e){}
     const t={base:0,A:0,B:0,C:0};
@@ -1097,6 +1097,7 @@ window.__LVN=3;
     for(const k in track){const tr=track[k];if(Math.abs(tr.v-t[k])>.001){tr.v=t[k];tr.g.gain.cancelScheduledValues(now);tr.g.gain.setTargetAtTime(t[k],now,k==='A'?.25:.6)}}
   }
   setInterval(tick,200);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(C.state==='running')C.suspend().catch(()=>{})}else if(!isPaused())C.resume().catch(()=>{})});
 
   /* ---------- 靜音鍵 ---------- */
   const b=document.createElement('button');b.id='muteBtn';b.type='button';
