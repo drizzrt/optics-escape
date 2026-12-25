@@ -106,7 +106,7 @@ let dirty = true, lastWrite = 0, lastThumb = '', endShown = false, finalOpen = f
 
 if (DEMO) { $('bDemo').innerHTML = '<span class="badge-demo">離線示範模式</span>'; $('loginHelp').textContent = '離線示範模式：資料只存在這台電腦，請在另一個分頁開 teacher.html?demo=1 當教師端。'; }
 if (DEBUG) { $('dbg').style.display = 'flex'; $('dbg').querySelectorAll('button').forEach(b => b.onclick = () => toFrame({ type: 'debug', cmd: b.dataset.cmd })); }
-const LV_V = '20261224133511';   // 關卡版本號：build_levels.py 每次重建時自動更新，避免 iPad 讀到快取的舊關卡
+const LV_V = '20261225001025';   // 關卡版本號：build_levels.py 每次重建時自動更新，避免 iPad 讀到快取的舊關卡
 const pre = JSON.parse(localStorage.getItem('optics-student') || '{}');
 $('inCode').value = QS.get('code') || pre.code || ''; $('inSeat').value = pre.seat || ''; $('inName').value = pre.name || '';
 let LL = levelList(null);                     // 本場關卡（老師勾選）

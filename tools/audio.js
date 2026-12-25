@@ -8,8 +8,10 @@
 (function(){
   const VMAP=/*__VOICE_MAP__*/{};
   const BASE='../audio/',MKEY='optics_mute';
-  const BGM={base:'bgm/sample.mp3',A:'bgm/A_musicbox.mp3',B:'bgm/B_clock.mp3',C:'bgm/C_heartbeat.mp3'};
-  const VOL={base:.2,A:.24,B:.16,C:.22};
+  // 12-25 試玩：第1關底音換自寫弦樂循環（格物境主題同氣氛，響度較大故音量 .12）
+  const L1=window.__LVN===1;
+  const BGM={base:L1?'bgm/level_strings.mp3':'bgm/sample.mp3',A:'bgm/A_musicbox.mp3',B:'bgm/B_clock.mp3',C:'bgm/C_heartbeat.mp3'};
+  const VOL={base:L1?.12:.2,A:.24,B:.16,C:.22};
   let muted=false;try{muted=localStorage.getItem(MKEY)==='1'}catch(e){}
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   let C,master,bgmBus,voiceBus;
