@@ -1,0 +1,667 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i class="cur"></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>🎵 格物之塔：聲域</h2>
+  <p>第 7 關試作：共鳴音叉。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入共鳴室</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 聲音筆記・第 7 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>共鳴：</b>每個物體都有自己的「固有頻率」。外來的聲音頻率跟它<b>相同</b>時，它就會跟著振動起來；頻率不同，聲音再大也不會共鳴。</p>
+  <p>📈 <b>數波形</b>：示波器橫軸 0.02 秒裡有 N 個完整的波 → 頻率 ＝ N ÷ 0.02 ＝ 50 × N（Hz）。<br>🧪 <b>共鳴管</b>：水面封住管底，空氣柱長 <b>L ＝ 聲速 ÷（4 × 頻率）</b>時，空氣柱和音叉共鳴，聲音突然變得很大。</p>
+  <p class="help">音叉放在共鳴箱上，聲音才夠大，傳得到遠處。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 共鳴只看「頻率是否相同」：固有頻率跟甲一樣的音叉才會跟著響。敲得多用力、頻率剛好一半或兩倍，都不算。</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。這間共鳴室，從此只剩下你的回音。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，鎖音叉的頻率和架上的音叉都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 聲域第 7 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「聲音筆記」<b>7 / 7</b>　＋　🎵 核心碎片 <b>7 / 7</b></p></div>
+  <p>聲域七個失序點全部修復！最後一關：<b>失調的交響塔</b>（響度、音調、音色要一起對上）。</p>
+  <button class="big" id="btnAgain">再玩一次第 7 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 sound7_bg_front.jpg 1376×768 → 1024×571；正面平視的共鳴室石牆）==========
+   中央：拱形銅門（門板 x 434–592、y 168–485，上緣半圓、圓心 (513,248)、半徑 79）；門上半部有一個圓形銅框（圓心 (513,263)、半徑 33）＝鎖音叉的玻璃罩。
+   左半：音叉架（6 支）＋共鳴箱；右半：段B 共鳴管（玻璃管＋水，從底部進水）。 */
+const W=1024,H=571;
+const DOOR={x:434,y:168,w:158,h:317,cx:513,cy:248,r:79};
+const MED={x:513,y:263,r:31};                  // 鎖音叉玻璃罩
+const LK=[{x:483,y:442},{x:543,y:442}];         // 門上兩顆鎖燈：①音叉 ②空氣柱
+const SHELF={x:26,y:452,w:272};                 // 音叉架（架面 y）
+const RX=i=>52+i*44;                            // 6 個插座
+const BOX={x:318,y:466,w:100,h:40};             // 共鳴箱（音叉插在箱頂中央）
+const SCOPE={x:22,y:50,w:330,h:128};
+const BTN_REC={x:SCOPE.x+SCOPE.w-118,y:SCOPE.y+6,w:110,h:22};
+const INFO={x:640,y:50,w:364,h:128};
+const POSTER={x:632,y:196,w:44,h:58};
+const TUBE={x:800,y:262,w:44,cm:5,len:50};      // 共鳴管：管口 y、每 cm 5 px、長 50 cm
+const TB=TUBE.y+TUBE.len*TUBE.cm;               // 管底 y＝512
+const CLAMP={x:822,pole:906};                   // 音叉夾（管口正上方）
+const BTN_FILL={x:648,y:300,w:116,h:30},BTN_DRAIN={x:648,y:340,w:116,h:30},BTN_HIT={x:648,y:380,w:116,h:30};
+const METER={x:868,y:262,w:14,h:250};
+const CHX=978,CHB=566,CHH=184;                 // 學生（右下）
+const LANT=[{x:97,y:194,on:.7},{x:343,y:194,on:.95},{x:988,y:194,on:1.2}];
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 物理 ==========
+   段A 音叉共鳴：鎖音叉（玻璃罩裡，碰不到）的固有頻率 T。只有頻率「相同」的音叉才能隔空讓它共鳴。
+     T 從 250–500 Hz（每 50 Hz）抽，示波器橫軸 0.02 秒 → 剛好 T×0.02＝5–10 個完整波，數得出來。
+     架上 6 支音叉：T（唯一）、2T（波數兩倍的陷阱）、T±50（很接近的陷阱）、另外 3 支隨機（200–1000 Hz、每 50 Hz、全部不同）。
+     音叉越長音越低（音叉頻率 ∝ 1 ÷ 叉長²，畫面叉長 ∝ 1 ÷ √f 只為了看得出差別）。
+     放在共鳴箱上敲才夠大聲：在架上直接敲，聲音很小，鎖音叉只會微微抖一下（頻率對時）。
+   段B 共鳴管：管長 50 cm，從底部進水；水面＝封閉端。最短共鳴空氣柱 L＝v ÷ (4f)，v＝340 m/s。
+     L*＝8500 ÷ T cm＝17–34 cm；下一個共鳴點 3L*＝51–102 cm 超過管長 → 管內只有一個共鳴位置（唯一解）。
+     音量曲線 r＝1 ÷ (1＋((L−L*) ÷ 0.7)²)；|L−L*|≤0.6 cm、音叉還在響（振幅＞0.12）、水面靜止 1 秒 → 鎖② 打開。
+     水只能「按住加水」（3 cm/s，點一下至少 0.5 cm）或「全部排掉」，加過頭只能排水重來。 */
+const V=340,WIN=0.02,TOL=0.6,RW=0.7;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function makeLayout(){
+  const T=[250,300,350,400,450,500][Math.floor(Math.random()*6)];
+  const set=[T,2*T,Math.random()<.5?T+50:T-50];
+  const pool=[];for(let f=200;f<=1000;f+=50)if(!set.includes(f))pool.push(f);
+  shuffle(pool);while(set.length<6)set.push(pool.pop());
+  let order;do{order=shuffle(set.slice())}while(order.every((v,i)=>i===0||v>order[i-1])||order.every((v,i)=>i===0||v<order[i-1]));
+  const Ls=V/(4*T)*100;
+  return {T,forks:order,Ls,h0:4};
+}
+let G=null;
+let forks=[];                                   // {f,slot,onBox,drag}
+let stage='A',heard=false,lockVib=0,lockAt=0,wrongA=0,showNums=false,lit=[0,0],keyFly=null,tubeA=0;
+let water=4,filling=false,fillH0=0,draining=false,ring=null,resHold=0,wrongB=0,strikesB=0,bPeak=0,fillSnd=0;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0;
+let scope={f:0,until:0,t0:0,amp:1,text:'',right:'',rcol:'#f1e6cf'};
+function newLayout(){
+  G=makeLayout();
+  forks=G.forks.map((f,i)=>({f,slot:i,onBox:false,drag:null}));
+  stage='A';heard=false;lockVib=0;lockAt=0;wrongA=0;showNums=false;lit=[0,0];keyFly=null;tubeA=0;
+  water=G.h0;filling=false;draining=false;stopRing();ring=null;resHold=0;wrongB=0;strikesB=0;bPeak=0;crawl=0;
+  scope={f:0,until:0,t0:0,amp:1,text:'',right:'',rcol:'#f1e6cf'};
+}
+
+/* ========== 幾何 ========== */
+const PL=f=>85*Math.sqrt(250/f);                // 叉長（px，縮放 1 時）
+const forkH=(f,s=1)=>(35+PL(f))*s;              // 總高（底座到叉尖）
+function forkBase(k){                           // 音叉底座位置 [x,y]
+  if(k.drag)return [k.drag.x,k.drag.y];
+  if(k.onBox)return [BOX.x+BOX.w/2,BOX.y];
+  return [RX(k.slot),SHELF.y];
+}
+const keyFork=()=>forks.find(k=>k.f===G.T);
+const airL=()=>TUBE.len-water;
+const clampTop=()=>TUBE.y-6-forkH(G.T,.6);      // 倒掛音叉的握柄端 y（叉尖距管口 6 px）
+const ringAmp=()=>ring?Math.exp(-(nowS-ring.t0)/3.2):0;
+const resR=()=>1/(1+Math.pow((airL()-G.Ls)/RW,2));
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function panel(x,y,w,h,hot){ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle=hot?'#ffd27a':'rgba(201,163,90,.55)';ctx.lineWidth=hot?2.2:1.5;ctx.stroke()}
+function button(r,txt,on,t,pressed){const p=on?.5+.5*Math.sin(t*4):0;
+  ctx.fillStyle=pressed?'rgba(70,140,190,.95)':on?`rgba(${120+60*p},${80+40*p},30,.95)`:'rgba(60,50,38,.9)';roundRect(r.x,r.y,r.w,r.h,8);ctx.fill();ctx.strokeStyle=pressed?'#9fdcff':on?'#ffd27a':'#7a6a4a';ctx.lineWidth=1.6;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle=on||pressed?'#fff2cc':'#a99f8a';ctx.textAlign='center';ctx.fillText(txt,r.x+r.w/2,r.y+r.h/2+5);ctx.textAlign='left'}
+/* 音叉：(x,by)＝握柄底端；rot＝旋轉（π＝倒掛）；vib＝振動幅度 0–1 */
+function drawFork(x,by,f,s,o={}){
+  const pl=PL(f)*s,vib=o.vib||0,ph=nowS*Math.min(70,f/9);
+  ctx.save();ctx.translate(x,by);if(o.rot)ctx.rotate(o.rot);if(o.alpha!=null)ctx.globalAlpha*=o.alpha;
+  if(o.glow){ctx.shadowColor='rgba(255,210,120,.95)';ctx.shadowBlur=16}
+  const sp=7*s,y0=-35*s;
+  const path=d=>{ctx.beginPath();ctx.moveTo(-sp-d,y0-pl);ctx.lineTo(-sp,y0);ctx.arc(0,y0,sp,Math.PI,0,true);ctx.lineTo(sp+d,y0-pl)};
+  const d=vib*3.2*s*Math.sin(ph);
+  if(vib>.02){ctx.save();ctx.globalAlpha*=.35;ctx.strokeStyle='#e8eef2';ctx.lineWidth=4*s;path(-d);ctx.stroke();ctx.restore()}
+  ctx.strokeStyle='#2b2f33';ctx.lineWidth=6.2*s;path(d);ctx.stroke();
+  ctx.strokeStyle=o.dim?'#7d8388':'#c9d0d5';ctx.lineWidth=4*s;path(d);ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.2*s;ctx.beginPath();ctx.moveTo(-sp-1*s-d,y0-pl+3);ctx.lineTo(-sp-1*s,y0);ctx.stroke();
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#2b2f33';ctx.fillRect(-3*s,-28*s-1,6*s,28*s+1);ctx.fillStyle=o.dim?'#6d7378':'#aab2b8';ctx.fillRect(-2*s,-28*s,4*s,28*s);   // 握柄
+  ctx.fillStyle='#8a6a35';ctx.beginPath();ctx.ellipse(0,-2*s,6*s,3.5*s,0,0,7);ctx.fill();ctx.strokeStyle='#3a240f';ctx.lineWidth=1;ctx.stroke();
+  if(vib>.08){ctx.globalCompositeOperation='lighter';for(let i=0;i<3;i++){const rr=(10+i*9+(nowS*40%9))*s;ctx.strokeStyle=`rgba(255,230,170,${(.45-.13*i)*Math.min(1,vib*1.5)})`;ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.arc(0,y0-pl*.7,rr+sp,-Math.PI*.35,Math.PI*.35);ctx.stroke();ctx.beginPath();ctx.arc(0,y0-pl*.7,rr+sp,Math.PI*.65,Math.PI*1.35);ctx.stroke()}}
+  ctx.restore();
+}
+function drawRack(t){
+  const on=state==='play'&&stage==='A';
+  const {x,y,w}=SHELF;
+  ctx.fillStyle='#3a2410';ctx.fillRect(x,y,w,14);ctx.fillStyle='#5a3a1c';ctx.fillRect(x,y-4,w,6);
+  ctx.fillStyle='#2a1a0b';ctx.fillRect(x+8,y+14,12,500-y);ctx.fillRect(x+w-20,y+14,12,500-y);
+  for(let i=0;i<6;i++){ctx.fillStyle='#120c05';ctx.beginPath();ctx.ellipse(RX(i),y-1,7,2.6,0,0,7);ctx.fill()}
+  // 刻在音叉握柄上的頻率（架子正面的銅牌）
+  for(const k of forks){if(k.onBox||k.drag||((keyFly||stage==='B'||stage==='done')&&k.f===G.T))continue;const xx=RX(k.slot);
+    ctx.save();ctx.font=`bold 11px ${FONT}`;const s=`${k.f}`,tw=ctx.measureText(s).width;ctx.fillStyle=stage==='A'?'rgba(214,176,106,.95)':'rgba(140,120,80,.8)';roundRect(xx-tw/2-5,y+19,tw+10,16,4);ctx.fill();
+    ctx.fillStyle='#2a1c0b';ctx.textAlign='center';ctx.fillText(s,xx,y+31);ctx.restore()}
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#e2c487':'#8a8070';ctx.textAlign='center';ctx.fillText('音叉架（銅牌：頻率 Hz）',x+w/2,y+54);ctx.textAlign='left';
+}
+function drawBox(t){
+  const {x,y,w,h}=BOX,on=state==='play'&&stage==='A';
+  const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#9a6a35');g.addColorStop(1,'#4a2f15');ctx.fillStyle=g;roundRect(x,y,w,h,4);ctx.fill();ctx.strokeStyle='#c9a35a';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle='#120c05';roundRect(x+w-14,y+8,10,h-16,3);ctx.fill();                    // 開口（朝門）
+  ctx.strokeStyle='rgba(60,35,12,.6)';ctx.lineWidth=1;for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x+6,y+10+k*10);ctx.lineTo(x+w-22,y+12+k*10);ctx.stroke()}
+  ctx.fillStyle='#2a1a0b';ctx.fillRect(x+6,y+h,8,8);ctx.fillRect(x+w-14,y+h,8,8);
+  const occ=forks.find(k=>k.onBox&&!k.drag);
+  if(on&&!occ){const p=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.25+.4*p})`;ctx.setLineDash([5,4]);ctx.lineWidth=1.5;ctx.strokeRect(x+w/2-16,y-118,32,116);ctx.setLineDash([])}
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#e2c487':'#8a8070';ctx.textAlign='center';ctx.fillText('共鳴箱',x+w/2,y+h+22);ctx.textAlign='left';
+}
+function drawForks(t){
+  const gone=keyFly||stage==='B'||stage==='done';
+  for(const k of forks){if(k.drag)continue;if(gone&&k.f===G.T)continue;
+    const [x,by]=forkBase(k),act=scope.src===k&&scope.until>nowS,vib=act?scope.amp*Math.max(0,1-(nowS-scope.t0)/2.6):0;
+    drawFork(x,by,k.f,1,{vib,dim:stage!=='A'})}
+  for(const k of forks)if(k.drag){const [x,by]=forkBase(k);drawFork(x,by,k.f,1,{glow:true});
+    if(nearBox(x,by)){ctx.strokeStyle='rgba(120,255,160,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(BOX.x+BOX.w/2,BOX.y,16,5,0,0,7);ctx.stroke()}}
+  const ob=forks.find(k=>k.onBox&&!k.drag);
+  if(ob&&stage==='A'){label(`${ob.f} Hz`,BOX.x+BOX.w/2,BOX.y-forkH(ob.f)-10,'#ffe08a',undefined,12);
+    if(state==='play'&&!(scope.src===ob&&scope.until>nowS)){const p=.5+.5*Math.sin(t*5);ctx.fillStyle=`rgba(255,215,120,${.5+.4*p})`;ctx.font=`bold 15px ${FONT}`;ctx.textAlign='center';ctx.fillText('👆 敲一下',BOX.x+BOX.w/2+54,BOX.y-50-p*3);ctx.textAlign='left'}}
+  if(keyFly){const k=Math.min(1,keyFly.t/1.1),e=1-(1-k)*(1-k),x0=BOX.x+BOX.w/2,y0=BOX.y,x1=CLAMP.x,y1=clampTop();
+    drawFork(x0+(x1-x0)*e,y0+(y1-y0)*e-Math.sin(k*Math.PI)*90,G.T,1-.4*e,{rot:Math.PI*e,glow:true})}
+}
+/* 門上的鎖音叉（玻璃罩裡） */
+function drawLock(t){
+  if(doorOpen>0)return;const {x,y,r}=MED;
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle='rgba(8,12,14,.88)';ctx.fill();ctx.clip();
+  const v=Math.min(1,lockVib);
+  if(v>.05){ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,y,2,x,y,r);g.addColorStop(0,`rgba(255,220,140,${.45*v})`);g.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);ctx.globalCompositeOperation='source-over'}
+  drawFork(x,y+r-7,G.T,.42,{vib:v});
+  ctx.restore();
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle='rgba(200,230,255,.28)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x-8,y-6,r-9,Math.PI*1.05,Math.PI*1.5);ctx.stroke();ctx.restore();   // 玻璃反光
+  ctx.strokeStyle='rgba(190,170,130,.7)';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  if(state==='play'||state==='quiz')label(lit[0]?`鎖① ${G.T} Hz ✔`:'鎖① ？ Hz',x,y+r+18,lit[0]?'#9dffb5':'#ffe08a','rgba(10,16,17,.8)',11);
+  // 門上的兩顆鎖燈
+  LK.forEach((p,i)=>{const on=lit[i];ctx.fillStyle='#1a1410';ctx.beginPath();ctx.arc(p.x,p.y,9,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=2;ctx.stroke();
+    ctx.save();if(on){ctx.shadowColor='#5dff8a';ctx.shadowBlur=14}ctx.fillStyle=on?'#5dff8a':'#5a2a20';ctx.beginPath();ctx.arc(p.x,p.y,5.5,0,7);ctx.fill();ctx.restore();
+    ctx.font=`bold 10px ${FONT}`;ctx.fillStyle=on?'#c9ffd8':'#cdbf9f';ctx.textAlign='center';ctx.fillText(i?'② 空氣柱':'① 音叉',p.x,p.y+22);ctx.textAlign='left'});
+}
+/* ---------- 示波器 ---------- */
+function drawWaveIn(x,y,w,h,f,amp,col,lw,ph0=0){
+  ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();
+  for(let i=0;i<=w;i+=1){const v=f?Math.sin(2*Math.PI*f*(i/w*WIN)+ph0)*amp:0,yy=y+h/2-v*h*.44;i?ctx.lineTo(x+i,yy):ctx.moveTo(x+i,yy)}ctx.stroke();
+}
+function drawScope(t){
+  const {x,y,w,h}=SCOPE;panel(x,y,w,h,scope.until>nowS);
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('〰 示波器',x+10,y+19);
+  if(stage==='A')button(BTN_REC,heard?'▶ 再聽一次':'▶ 鎖音叉錄音',state==='play'&&!heard,t);
+  const gx=x+10,gy=y+28,gw=w-20,gh=h-58;
+  ctx.fillStyle='#061012';ctx.fillRect(gx,gy,gw,gh);
+  ctx.strokeStyle='rgba(90,200,160,.16)';ctx.lineWidth=1;for(let i=1;i<10;i++){ctx.beginPath();ctx.moveTo(gx+gw*i/10,gy);ctx.lineTo(gx+gw*i/10,gy+gh);ctx.stroke()}
+  for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(gx,gy+gh*i/4);ctx.lineTo(gx+gw,gy+gh*i/4);ctx.stroke()}
+  const act=scope.until>nowS,fade=act?1:Math.max(0,1-(nowS-scope.until)/.5);
+  if(stage==='A'&&heard){ctx.save();ctx.setLineDash([5,4]);drawWaveIn(gx,gy,gw,gh,G.T,.9,'rgba(255,215,120,.8)',1.6);ctx.restore();
+    if(showNums){ctx.font=`bold 10px ${FONT}`;ctx.fillStyle='#ffd27a';ctx.textAlign='center';const n=Math.round(G.T*WIN);for(let k=0;k<n;k++){const xx=gx+gw*(k+.25)/n;ctx.fillText(k+1,xx,gy+9)}ctx.textAlign='left'}}
+  if(scope.f&&fade>0){const decay=Math.max(.08,Math.exp(-(nowS-scope.t0)*.9));drawWaveIn(gx,gy,gw,gh,scope.f,Math.min(1,scope.amp*fade*decay),'#5dffb0',2)}
+  else{ctx.strokeStyle='rgba(93,255,176,.6)';ctx.lineWidth=1.5;ctx.beginPath();for(let i=0;i<=gw;i+=3){const yy=gy+gh/2+(Math.random()-.5)*1.5;i?ctx.lineTo(gx+i,yy):ctx.moveTo(gx+i,yy)}ctx.stroke()}
+  ctx.font=`10.5px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.textAlign='right';ctx.fillText('橫軸共 0.02 秒（每格 0.002 秒）',gx+gw,y+h-6);ctx.textAlign='left';
+  ctx.font=`bold 12.5px ${FONT}`;ctx.fillStyle='#f1e6cf';
+  const tx=fade>0&&scope.text?scope.text:stage==='A'?(heard?'數一數黃色虛線有幾個波 → 頻率？':'先按「▶ 鎖音叉錄音」'):stage==='B'?'按「🔨 敲音叉」，聽聽管口':'';
+  ctx.fillText(tx,gx,y+h-19);
+  if(fade>0&&scope.right){ctx.textAlign='right';ctx.fillStyle=scope.rcol;ctx.fillText(scope.right,gx+gw,y+h-19);ctx.textAlign='left'}
+  if(stage==='A'&&heard){ctx.font=`10.5px ${FONT}`;ctx.fillStyle='#ffd27a';ctx.fillText('- - 鎖音叉（錄音）',gx+4,gy+gh-4);if(scope.f&&fade>0){ctx.fillStyle='#5dffb0';ctx.fillText('── 你敲的音叉',gx+112,gy+gh-4)}}
+}
+function setScope(o){Object.assign(scope,{src:null,amp:1,right:'',rcol:'#f1e6cf'},o,{t0:nowS})}
+function drawInfo(){
+  const {x,y,w,h}=INFO;panel(x,y,w,h,false);
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚙ 共鳴室數據',x+10,y+19);
+  const rows=stage==='A'?[['聲速（常溫）','340 m/s'],['示波器','橫軸 0.02 秒，數完整的波'],['鎖① 音叉','頻率 ？ Hz（被玻璃罩住）'],['鎖② 共鳴管','等待鎖①打開…']]
+    :[['聲速（常溫）','340 m/s'],['鑰匙音叉',`${G.T} Hz（掛在管口上方）`],['共鳴管','長 50 cm，水面封住管底'],['共鳴長度','L ＝ 聲速 ÷（4 × 頻率）']];
+  rows.forEach((r,i)=>{ctx.font=`13px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText(r[0],x+10,y+42+i*20);ctx.fillStyle=i===3&&stage!=='A'?'#ffe08a':'#f1e6cf';ctx.font=`bold 13px ${FONT}`;ctx.fillText(r[1],x+104,y+42+i*20)});
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';
+  ctx.fillText(stage==='A'?'敲對頻率，鎖音叉就會自己響起來':wrongB>=2?`↑ L ＝ 340 ÷（4 × ${G.T}）＝ ？ m，再換成 cm`:'空氣柱＝管口到水面的距離',x+10,y+h-9);
+}
+/* ---------- 共鳴管（段B） ---------- */
+function drawTube(t){
+  const a=Math.max(.35,tubeA),x=TUBE.x,w=TUBE.w,on=stage==='B'&&state==='play';
+  ctx.save();ctx.globalAlpha=a;
+  // 底座＋進水管
+  ctx.fillStyle='#3a2a18';ctx.fillRect(x-16,TB,w+32,12);ctx.fillStyle='#8a6a35';ctx.fillRect(x-16,TB,w+32,3);
+  const pg=ctx.createLinearGradient(0,TB+2,0,TB+12);pg.addColorStop(0,'#c79a50');pg.addColorStop(1,'#5a4020');ctx.fillStyle=pg;ctx.fillRect(x+w+16,TB+2,74,9);
+  ctx.fillStyle='#8a2a1a';ctx.beginPath();ctx.arc(x+w+52,TB+6,8,0,7);ctx.fill();ctx.strokeStyle='#e0a948';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+w+44,TB+6);ctx.lineTo(x+w+60,TB+6);ctx.moveTo(x+w+52,TB-2);ctx.lineTo(x+w+52,TB+14);ctx.stroke();
+  // 管子：背後的玻璃
+  ctx.fillStyle='rgba(170,210,225,.08)';ctx.fillRect(x,TUBE.y,w,TB-TUBE.y);
+  // 水
+  const sy=TB-water*TUBE.cm;
+  if(water>0){const g=ctx.createLinearGradient(0,sy,0,TB);g.addColorStop(0,'rgba(110,180,220,.7)');g.addColorStop(1,'rgba(40,90,140,.8)');ctx.fillStyle=g;ctx.fillRect(x+2,sy,w-4,TB-sy);
+    ctx.fillStyle='rgba(200,235,255,.75)';ctx.beginPath();ctx.ellipse(x+w/2,sy,w/2-2,3,0,0,7);ctx.fill();
+    if(filling){ctx.fillStyle='rgba(220,245,255,.7)';for(let k=0;k<5;k++){const bx=x+8+((k*13+nowS*30)%(w-16)),byy=TB-((nowS*80+k*37)%Math.max(4,TB-sy));ctx.beginPath();ctx.arc(bx,byy,1.6,0,7);ctx.fill()}}}
+  // 共鳴：空氣柱裡的駐波（水面＝不動的節點，管口＝振動最大）
+  const A=ringAmp(),rr=stage==='B'||stage==='done'?resR():0,res=A*rr;
+  if(res>.08){ctx.save();ctx.globalCompositeOperation='lighter';const Lpx=sy-TUBE.y;
+    const g=ctx.createLinearGradient(0,TUBE.y,0,sy);g.addColorStop(0,`rgba(255,220,140,${.5*res})`);g.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=g;ctx.fillRect(x+2,TUBE.y,w-4,Lpx);
+    ctx.strokeStyle=`rgba(255,230,170,${.8*res})`;ctx.lineWidth=1.8;for(const sg of [1,-1]){ctx.beginPath();for(let yy=0;yy<=Lpx;yy+=3){const xx=x+w/2+sg*(w/2-5)*Math.cos(Math.PI/2*yy/Lpx)*Math.abs(Math.sin(nowS*30));yy?ctx.lineTo(xx,TUBE.y+yy):ctx.moveTo(xx,TUBE.y)}ctx.stroke()}
+    for(let i=0;i<3;i++){ctx.strokeStyle=`rgba(255,230,170,${(.6-.18*i)*res})`;ctx.beginPath();ctx.arc(x+w/2,TUBE.y,16+i*12+(nowS*50%12),Math.PI*1.1,Math.PI*1.9);ctx.stroke()}
+    ctx.restore()}
+  // 玻璃管外框
+  ctx.strokeStyle='rgba(200,230,240,.75)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,TUBE.y);ctx.lineTo(x,TB);ctx.moveTo(x+w,TUBE.y);ctx.lineTo(x+w,TB);ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.3)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x+6,TUBE.y+6);ctx.lineTo(x+6,TB-6);ctx.stroke();
+  ctx.strokeStyle='rgba(220,240,250,.85)';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(x+w/2,TUBE.y,w/2,4,0,0,7);ctx.stroke();
+  // 尺（從管口往下量）
+  ctx.strokeStyle='rgba(240,225,190,.8)';ctx.lineWidth=1;ctx.font=`10px ${FONT}`;ctx.fillStyle='rgba(240,225,190,.9)';ctx.textAlign='right';
+  for(let c=0;c<=50;c++){const yy=TUBE.y+c*TUBE.cm,L=c%5===0?7:3.5;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+L,yy);ctx.stroke();if(c%10===0)ctx.fillText(c,x-3,yy+3.5)}
+  ctx.textAlign='left';
+  // 音量條
+  const M=METER;ctx.fillStyle='#0b1112';roundRect(M.x,M.y,M.w,M.h,5);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.6)';ctx.lineWidth=1.2;ctx.stroke();
+  const loud=stage!=='A'?A*(.2+.8*rr):0,mh=loud*(M.h-4);
+  if(mh>0){const g=ctx.createLinearGradient(0,M.y+M.h,0,M.y);g.addColorStop(0,'#5fd38a');g.addColorStop(.6,'#f0c94a');g.addColorStop(1,'#ff6a3a');ctx.fillStyle=g;roundRect(M.x+2,M.y+M.h-2-mh,M.w-4,mh,4);ctx.fill()}
+  ctx.font=`bold 11px ${FONT}`;ctx.fillStyle='#e2c487';ctx.textAlign='center';ctx.fillText('管口',M.x+M.w/2,M.y-18);ctx.fillText('音量',M.x+M.w/2,M.y-5);ctx.textAlign='left';
+  // 音叉夾（立桿＋橫臂）
+  const ct=clampTop();ctx.fillStyle='#45423d';ctx.fillRect(CLAMP.pole-3,ct-6,6,TB-ct+6);ctx.fillRect(CLAMP.x,ct-6,CLAMP.pole-CLAMP.x,5);ctx.fillStyle='#8f8a7e';ctx.fillRect(CLAMP.x-6,ct-9,12,10);
+  if((stage==='B'||stage==='done')&&!keyFly)drawFork(CLAMP.x,ct,G.T,.6,{rot:Math.PI,vib:Math.min(1,A*1.2)});
+  // 標籤
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#e2c487':'#8a8070';ctx.textAlign='center';ctx.fillText(stage==='A'?'鎖② 共鳴管（等待中）':'共鳴管',x+w/2,TB+32);ctx.textAlign='left';
+  ctx.restore();
+  if(stage!=='A'&&tubeA>.5&&(state==='play'||state==='quiz'))label(`水面 ${water.toFixed(1)} cm｜空氣柱 L ＝ ${airL().toFixed(1)} cm`,x+w/2-30,TB+52,'#ffe08a','rgba(10,16,17,.9)',12.5);
+  if(stage==='B'&&tubeA>=1){button(BTN_FILL,filling?'🚰 加水中…':'🚰 按住加水',false,t,filling);button(BTN_DRAIN,draining?'排水中…':'🕳 全部排掉',false,t,draining);button(BTN_HIT,'🔨 敲音叉',state==='play'&&!ring,t)}
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=2;for(const xx of [x+12,x+30]){ctx.beginPath();ctx.moveTo(xx-4,y+22);ctx.lineTo(xx-4,y+38);ctx.arc(xx,y+38,4,Math.PI,0,true);ctx.lineTo(xx+4,y+22);ctx.moveTo(xx,y+42);ctx.lineTo(xx,y+50);ctx.stroke()}
+  ctx.strokeStyle='#c22';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x+21,y+30,6,-.8,.8);ctx.stroke();
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記7',x+7,y+12);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.35),w=img.width*hgt/img.height;
+  let cx=CHX-(CHX-DOOR.x-DOOR.w/2)*crawl,y=CHB-crawl*70-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-48;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 共鳴室的顏色：遊戲中灰階壓暗、油燈熄滅。過關：銅門升起 → 光從門口湧進 → 顏色一圈圈擴散回來 → 三盞油燈依序點亮 → 黃銅管線發出金光 → 灰塵。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:DOOR.cx,y:330};
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function doorPath(){const {x,y,w,h,cx,cy,r}=DOOR;ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x,cy);ctx.arc(cx,cy,r,Math.PI,0);ctx.lineTo(x+w,y+h);ctx.closePath()}
+function drawDoor(t){                          // 銅門：過關時往上升進拱頂，門後透出暖光
+  if(doorOpen<=0)return;const {x,y,w,h}=DOOR;
+  ctx.save();doorPath();ctx.clip();
+  const g=ctx.createRadialGradient(x+w/2,y+h*.8,10,x+w/2,y+h*.7,h*.9);g.addColorStop(0,'#fff0c0');g.addColorStop(.45,'#e8a850');g.addColorStop(1,'#5a3416');ctx.fillStyle=g;ctx.fillRect(x,y-4,w,h+8);
+  if(IMG.door)ctx.drawImage(IMG.door,x-2,y-4-doorOpen*(h+10),w+4,h+8);
+  ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,7,13,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:DOOR.x+10+Math.random()*(DOOR.w-20),y:DOOR.y+20+Math.random()*(DOOR.h-40),vx:(Math.random()-.5)*50,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawDoor(t);drawRays(t);drawLock(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawPoster(t);ctx.restore()}
+  drawRack(t);drawBox(t);drawTube(t);
+  if(crawl>0)drawChar(t);
+  drawForks(t);
+  if(state!=='login'&&state!=='story'&&uiA>0){ctx.save();ctx.globalAlpha=uiA;drawScope(t);drawInfo();ctx.restore()}
+  if(crawl<=0)drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400,when=0){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start(ac.currentTime+when)}
+function forkTone(f,d=2.6,v=.2,when=0){          // 音叉：近乎純的正弦波（剛敲時有一點高頻「叮」）
+  if(!ac)return;const t0=ac.currentTime+when,g=ac.createGain();g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(v,t0+.01);g.gain.exponentialRampToValueAtTime(.001,t0+d);g.connect(master);
+  const o=ac.createOscillator();o.type='sine';o.frequency.value=f;o.connect(g);o.start(t0);o.stop(t0+d+.05);
+  const o2=ac.createOscillator(),g2=ac.createGain();o2.type='sine';o2.frequency.value=f*6.27;g2.gain.setValueAtTime(v*.25,t0);g2.gain.exponentialRampToValueAtTime(.0005,t0+.18);o2.connect(g2).connect(master);o2.start(t0);o2.stop(t0+.2);
+}
+let ringOsc=null,ringGain=null;                 // 段B：一直響著的音叉（音量隨共鳴即時變化）
+function startRing(){stopRing();if(!ac)return;ringOsc=ac.createOscillator();ringGain=ac.createGain();ringOsc.type='sine';ringOsc.frequency.value=G.T;ringGain.gain.value=0;ringOsc.connect(ringGain).connect(master);ringOsc.start();
+  const o2=ac.createOscillator(),g2=ac.createGain(),t0=ac.currentTime;o2.frequency.value=G.T*6.27;g2.gain.setValueAtTime(.05,t0);g2.gain.exponentialRampToValueAtTime(.0005,t0+.18);o2.connect(g2).connect(master);o2.start(t0);o2.stop(t0+.2)}
+function stopRing(){if(ringOsc){try{ringGain.gain.setTargetAtTime(0,ac.currentTime,.05);ringOsc.stop(ac.currentTime+.3)}catch(e){}ringOsc=null;ringGain=null}}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  thud:()=>{noise(.5,.4,160);tone(60,.4,'sine',.4,0,35)},
+  clink:()=>{tone(1800,.08,'triangle',.08);tone(2400,.12,'triangle',.05,.04)},
+  knock:()=>{noise(.05,.3,1200)},
+  water:()=>noise(.25,.06,900),
+  drain:()=>{noise(1.3,.18,500);tone(160,1.2,'sine',.05,0,70)},
+  unlock:()=>{tone(1200,.06,'square',.08);tone(600,.15,'square',.06,.06);noise(.2,.25,700,.05)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>forkTone(f,1.2,.1,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【聲域・共鳴室】牆邊一排大小不一的音叉。出口的銅門上有一扇圓窗，玻璃罩裡關著一支孤零零的音叉。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……門鎖就是玻璃罩裡那支音叉。碰不到它，只能讓它「自己」響起來。'},
+  {who:'linS',signal:true,text:'頻率一樣的東西，會跟著一起振動……把音叉放上共鳴箱……（訊號雜音）'},
+  {who:'owl',text:'鎖音叉的聲音，我錄下來送你了。數得出它一秒振動幾次，再來找我吧。呵呵呵。'},
+  {who:'me',text:'先聽那段錄音，看看示波器上的波形。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】共鳴室的牆面一點一點恢復了顏色，耳邊浮出一段輕輕的吉他聲……'},
+  {who:'lin',text:'爸爸調吉他的時候，會把一小片摺好的紙掛在弦上，再去撥旁邊另一根弦。'},
+  {who:'lin',text:'兩根弦一調到同樣的音，紙片就自己跳了起來。他笑著說：「你看，它們聽得見彼此。」'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const inR=(r,x,y,pad=0)=>x>r.x-pad&&x<r.x+r.w+pad&&y>r.y-pad&&y<r.y+r.h+pad;
+function forkAt(x,y){for(let i=forks.length-1;i>=0;i--){const k=forks[i];if(stage!=='A')return null;const [bx,by]=forkBase(k);if(Math.abs(x-bx)<18&&y>by-forkH(k.f)-8&&y<by+8)return k}return null}
+function nearBox(x,y){return Math.abs(x-(BOX.x+BOX.w/2))<44&&y>BOX.y-70&&y<BOX.y+50}
+let dragF=null,downAt=null;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動物件（音叉、按鈕、共鳴管），筆記海報最後：物件疊在筆記上也點得到
+  if(state==='play'&&crawl<=0){
+    if(stage==='A'){
+      if(inR(BTN_REC,x,y,4)){playRecording();return}
+      const k=forkAt(x,y);if(k){const [bx,by]=forkBase(k);dragF=k;downAt={x,y,dx:x-bx,dy:y-by,moved:false};cv.setPointerCapture(e.pointerId);return}
+    }
+    if(stage==='B'&&tubeA>=1){
+      if(inR(BTN_FILL,x,y,3)){if(!draining){filling=true;fillH0=water;cv.setPointerCapture(e.pointerId)}return}
+      if(inR(BTN_DRAIN,x,y,3)){startDrain();return}
+      const ct=clampTop();
+      if(inR(BTN_HIT,x,y,3)||(Math.abs(x-CLAMP.x)<16&&y>ct-10&&y<TUBE.y)){strikeB();return}
+    }
+  }
+  if(state==='play'&&hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(dragF&&downAt){if(!downAt.moved&&Math.hypot(x-downAt.x,y-downAt.y)>7){downAt.moved=true;sfx.clink()}
+    if(downAt.moved)dragF.drag={x:x-downAt.dx,y:y-downAt.dy}}
+});
+function endDrag(e){
+  if(filling){filling=false;if(water<fillH0+.5)water=Math.min(46,fillH0+.5);return}
+  if(!dragF)return;const k=dragF,d=downAt;dragF=null;downAt=null;
+  if(!d.moved){k.drag=null;strikeA(k);return}
+  const {x:bx,y:by}=k.drag;k.drag=null;
+  if(nearBox(bx,by)){const occ=forks.find(o=>o.onBox&&o!==k);if(occ)occ.onBox=false;k.onBox=true;sfx.thud();shake=2;say(`把 ${k.f} Hz 的音叉插上共鳴箱。`,2.4)}
+  else{k.onBox=false;sfx.clink()}
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function playRecording(){heard=true;sfx.click();forkTone(G.T,2.2,.18,.05);setScope({f:G.T,until:nowS+2.2,amp:.9,text:'夜鴞的錄音：鎖音叉',right:'？ Hz',rcol:'#ffe08a'});
+  setTimeout(()=>{if(state==='play'&&stage==='A')say('橫軸是 0.02 秒……裡面有幾個完整的波？',3.6)},2300)}
+const OWL_A=['一動也不動呢～','大音叉比較大聲，可是大聲有用嗎？','你有在數波嗎？','再敲下去，鎖都要睡著了。'];
+function strikeA(k){
+  if(lockAt)return;
+  const box=k.onBox,amp=box?1:.32;sfx.knock();forkTone(k.f,box?2.8:1.6,box?.22:.06);
+  const ok=k.f===G.T;
+  setScope({f:k.f,until:nowS+(box?2.6:1.6),amp,src:k,text:`你敲的：${k.f} Hz`,right:ok&&box?'✔ 鎖音叉跟著響了！':box?'鎖音叉沒反應':'在架上敲：聲音很小',rcol:ok&&box?'#9dffb5':box?'#ff8a7a':'#a99f8a'});
+  if(!box){if(ok){lockVib=Math.max(lockVib,.18);say('鎖音叉好像微微抖了一下……聲音太小了？',3.4)}else say('在架上敲，聲音好小。放到共鳴箱上試試？',3);return}
+  if(ok){lockAt=nowS;setTimeout(()=>{if(state!=='play')return;forkTone(G.T,3.4,.12)},250);return}
+  wrongA++;sfx.wrong();charMood='panic';setTimeout(()=>{if(state==='play'&&charMood==='panic'&&timeLeft>60)charMood='idle'},1200);
+  say(`${k.f} Hz……鎖音叉一動也不動。`,3);
+  owlSay(k.f===2*G.T?'波數多了一倍，可不算「一樣」喔。':Math.abs(k.f-G.T)===50?'差一點點也不行，呵呵。':OWL_A[Math.min(wrongA-1,3)],2.8);
+  if(wrongA>=2&&!showNums){showNums=true;setTimeout(()=>say('示波器上浮出數字了……幫我數波？',4),1600)}
+}
+function stepA(dt){
+  if(lockAt&&!lit[0]){lockVib=Math.min(1,(nowS-lockAt)/.8);if(nowS-lockAt>1.7)stageADone()}
+  else lockVib=Math.max(0,lockVib-dt*.35);
+}
+function stageADone(){
+  lit[0]=1;stage='A2';sfx.unlock();sfx.hit();charMood='cheer';post('progress',{step:1,total:3,label:'鎖①音叉共鳴'});
+  say('鎖音叉自己響起來了！第一道鎖開了！',3.4);
+  setTimeout(()=>{if(state!=='play')return;owlSay('……第二道鎖是那根玻璃管。讓管子裡的空氣也跟著唱吧。呵呵。',4)},1500);
+  setTimeout(()=>{if(state!=='play')return;keyFly={t:0};forks.forEach(k=>k.onBox=false);sfx.clink()},2600);
+}
+function startDrain(){if(draining||water<=0)return;filling=false;draining=true;sfx.drain();say('把水全部排掉，重來。',2.2)}
+function strikeB(){
+  if(ring&&ringAmp()>.6)return;
+  if(ring&&!ring.done){ring.done=true;wrongB++}
+  strikesB++;ring={t0:nowS,peak:0,done:false};startRing();sfx.knock();
+}
+function finishRing(){                          // 一次敲擊響完了還沒成功 → 給回饋
+  if(!ring||ring.done)return;ring.done=true;if(stage!=='B')return;
+  wrongB++;const pk=ring.peak;
+  if(pk>.35)say('剛剛管口好像突然變大聲……空氣柱就在那附近！',3.6);
+  else say(airL()>G.Ls?'空氣柱沒跟著響。水要再多、還是再少？':'空氣柱沒跟著響。是不是水加太多了？',3.6);
+  if(wrongB===2)owlSay('拿把尺，算一算空氣柱該多長？',2.8);
+}
+function stepB(dt){
+  if(filling){water=Math.min(46,water+3*dt);fillSnd-=dt;if(fillSnd<=0){fillSnd=.22;sfx.water()}if(water>=46){filling=false;say('水滿了。',2)}}
+  if(draining){water=Math.max(0,water-30*dt);if(water<=0){draining=false}}
+  const A=ringAmp(),r=resR();
+  if(ring&&!ring.done){ring.peak=Math.max(ring.peak,r);if(A<.05){finishRing();stopRing()}}
+  if(ringGain&&ac)ringGain.gain.setTargetAtTime(A*(.035+.3*r),ac.currentTime,.04);
+  if(A>.05)setScope({f:G.T,until:nowS+.2,amp:Math.min(1,A*(.18+.82*r)),text:`空氣柱 ${airL().toFixed(1)} cm`,right:r>.6?'共鳴！聲音變大了':'管口音量 '+Math.round(A*(.2+.8*r)*100)+'%',rcol:r>.6?'#9dffb5':'#f1e6cf'});
+  if(A>.12&&Math.abs(airL()-G.Ls)<=TOL&&!filling&&!draining){resHold+=dt;if(resHold>=1)stageBDone()}else resHold=0;
+}
+function stageBDone(){
+  stage='done';lit[1]=1;post('progress',{step:2,total:3,label:'鎖②空氣柱共鳴'});if(ring)ring.done=true;
+  sfx.unlock();setTimeout(()=>{sfx.hit();charMood='cheer';say(`空氣柱 ${airL().toFixed(1)} cm，整根管子都在嗡嗡響！`,3.4)},300);
+  setTimeout(()=>owlSay('……門後還有一道驗證。答對才放你走。',3.2),1500);setTimeout(()=>{if(state==='play'){stopRing();showQuiz()}},3000);
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function miniFork(c,x,by,s,col){c.strokeStyle=col;c.lineWidth=4*s;c.beginPath();c.moveTo(x-7*s,by-80*s);c.lineTo(x-7*s,by-35*s);c.arc(x,by-35*s,7*s,Math.PI,0,true);c.lineTo(x+7*s,by-80*s);c.stroke();c.fillStyle=col;c.fillRect(x-2*s,by-28*s,4*s,28*s)}
+function miniBox(c,x,y,w,h){c.fillStyle='#8a5a2b';c.fillRect(x,y,w,h);c.fillStyle='#2a1a0b';c.fillRect(x+w-10,y+6,6,h-12)}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  miniBox(c,30,170,90,30);miniBox(c,200,170,90,30);miniFork(c,75,170,1,'#555');miniFork(c,245,170,1,'#555');
+  c.strokeStyle='#c22';c.lineWidth=2;for(let i=0;i<3;i++){c.beginPath();c.arc(110,110,20+i*16,-.6,.6);c.stroke()}
+  c.font='bold 14px sans-serif';c.fillStyle='#3a2a18';c.textAlign='center';c.fillText('敲 400 Hz',75,222);c.fillText('400 Hz 跟著響',245,222);
+  c.fillStyle='#c22';c.fillText('頻率相同 → 共鳴',160,30);
+  c.strokeStyle='#3a2a18';c.lineWidth=1;c.beginPath();c.moveTo(340,15);c.lineTo(340,215);c.stroke();
+  // 共鳴管
+  c.strokeStyle='#1a7fb0';c.lineWidth=2;c.strokeRect(430,50,40,160);c.fillStyle='rgba(26,127,176,.45)';c.fillRect(431,140,38,69);
+  c.strokeStyle='#555';c.lineWidth=3;c.beginPath();c.moveTo(444,44);c.lineTo(444,22);c.arc(450,22,6,Math.PI,0,false);c.lineTo(456,44);c.stroke();c.fillStyle='#555';c.fillRect(448,4,4,14);   // 倒掛的音叉
+  c.strokeStyle='#c22';c.lineWidth=1.5;for(const sg of [1,-1]){c.beginPath();for(let yy=0;yy<=90;yy+=3){const xx=450+sg*16*Math.cos(Math.PI/2*yy/90);yy?c.lineTo(xx,50+yy):c.moveTo(xx,50)}c.stroke()}
+  c.strokeStyle='#3a2a18';c.setLineDash([4,3]);c.beginPath();c.moveTo(485,50);c.lineTo(485,140);c.stroke();c.setLineDash([]);
+  c.fillStyle='#3a2a18';c.font='bold 13px sans-serif';c.textAlign='left';c.fillText('L（空氣柱）',492,100);c.fillText('水面',478,152);
+  c.fillStyle='#c22';c.font='bold 15px sans-serif';c.fillText('L ＝ v ÷（4f）',486,196);c.font='bold 13px sans-serif';c.fillText('音叉',410,24);
+}
+
+/* ========== 觀念題（四支音叉） ========== */
+const Q={text:'桌上四支音叉都裝在共鳴箱上：甲 512 Hz、乙 256 Hz、丙 512 Hz、丁 384 Hz。用力敲響甲之後，馬上用手按住甲讓它停下來，這時還聽得到哪一支在響？',
+  opts:[['丙',true],['乙',false],['丁',false],['乙、丙、丁都會響，因為甲敲得很用力',false]]};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  [['甲',512],['乙',256],['丙',512],['丁',384]].forEach(([n,f],i)=>{const x=80+i*145,by=150,s=Math.sqrt(400/f)*.95;
+    miniBox(c,x-45,by,90,26);c.strokeStyle='#c9d0d5';c.lineWidth=4;const pl=80*s;c.beginPath();c.moveTo(x-7,by-35-pl+35);c.lineTo(x-7,by-35);c.arc(x,by-35,7,Math.PI,0,true);c.lineTo(x+7,by-35-pl+35);c.stroke();c.fillStyle='#aab2b8';c.fillRect(x-2,by-28,4,28);
+    c.fillStyle='#ffd27a';c.font='bold 16px sans-serif';c.textAlign='center';c.fillText(`${n}  ${f} Hz`,x,by+48);
+    if(i===0){c.strokeStyle='#ff8a7a';c.lineWidth=2;for(let k=0;k<3;k++){c.beginPath();c.arc(x,by-70,26+k*12,-.5,.5);c.stroke()}c.fillStyle='#ff8a7a';c.font='bold 13px sans-serif';c.fillText('用力敲！',x,22)}});
+  c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();post('progress',{step:3,total:3,label:'觀念題'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(txt.includes('用力')?'用力只會更大聲，頻率可沒變喔。':txt==='乙'?'256 剛好一半……一半可不是「一樣」。':'384？頻率不同，是不會共鳴的。',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';dragF=null;downAt=null;filling=false;stopRing();['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('先按左上角「▶ 鎖音叉錄音」',4),600);
+}
+newLayout();
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'sound7',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play'||dragF)return;
+  if(stage==='A'&&!lockAt){heard=true;forks.forEach(k=>k.onBox=false);keyFork().onBox=true;strikeA(keyFork())}
+  else if(stage==='B'&&tubeA>=1){filling=false;draining=false;water=TUBE.len-G.Ls;strikeB()}};
+// 給自動測試用（不影響遊戲）
+window.__s7={get G(){return G},get stage(){return stage},get state(){return state},get forks(){return forks},get water(){return water},get lit(){return lit},get wrongA(){return wrongA},get wrongB(){return wrongB},
+  get showNums(){return showNums},get tubeA(){return tubeA},get ring(){return ring},get filling(){return filling},get draining(){return draining},airL:()=>airL(),resR:()=>resR(),
+  forkPt:i=>{const k=forks[i],[x,by]=forkBase(k);return [x,by-forkH(k.f)*.55]},boxPt:()=>[BOX.x+BOX.w/2,BOX.y-50],recPt:()=>[BTN_REC.x+BTN_REC.w/2,BTN_REC.y+BTN_REC.h/2],
+  fillPt:()=>[BTN_FILL.x+BTN_FILL.w/2,BTN_FILL.y+BTN_FILL.h/2],drainPt:()=>[BTN_DRAIN.x+BTN_DRAIN.w/2,BTN_DRAIN.y+BTN_DRAIN.h/2],hitPt:()=>[BTN_HIT.x+BTN_HIT.w/2,BTN_HIT.y+BTN_HIT.h/2],
+  makeLayout,newLayout};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='7';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state==='play'){stepA(dt);if(stage==='B')stepB(dt)}
+  if(keyFly){keyFly.t+=dt;if(keyFly.t>=1.1){keyFly=null;stage='B';charMood='idle';sfx.thud();shake=3;say(`音叉掛到管口上了。空氣柱要多長，才會跟 ${G.T} Hz 共鳴？`,4.5)}}
+  if(stage==='B'||stage==='done')tubeA=Math.min(1,tubeA+dt/.6);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>

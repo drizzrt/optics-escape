@@ -1,0 +1,681 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i class="cur"></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>🔔 格物之塔：聲域</h2>
+  <p>第 1 關試作：真空鐘罩。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入展示廳</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 聲音筆記・第 1 頁</h2>
+  <canvas id="hintCv" width="600" height="220"></canvas>
+  <p><b>聲音是物體「振動」產生的；振動停止，發聲也停止。</b></p>
+  <p>聲音要靠<b>介質</b>（固體、液體、氣體）才能傳出去。<b>真空沒有介質，聲音傳不過去</b>——就算發聲體還在振動，也聽不到。</p>
+  <p class="help">看得到在振動、卻聽不到聲音？那它周圍多半沒有空氣。振動太小看不出來時，讓它碰碰水面。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 敲岩石時岩石一定在振動；但聲音要靠空氣之類的介質才傳得到耳朵。月球表面幾乎是真空……眼睛看到的是「光」，光在真空裡照樣跑得到。</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。這間展示廳，從此只剩下吵鬧。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，鐘罩大小、幫浦和密碼都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 聲域第 1 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「聲音筆記」<b>1 / 7</b>　＋　🔔 核心碎片 <b>1 / 7</b></p></div>
+  <p>下一層：<b>聲速傳話筒</b>。聲音在不同的東西裡，跑得一樣快嗎？</p>
+  <button class="big" id="btnAgain">再玩一次第 1 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 sound1_bg_front.jpg 1376×768 → 1024×571；左邊拱門銅門 x≈148–358、y≈128–487，地面 y≈490） ========== */
+const W=1024,H=571;
+const DOOR={x0:146,x1:360,top:124,bot:488,cx:253,cy:233,r:106};   // 拱形門洞：下方矩形＋上方半圓（圓心 cx,cy）
+const JAR={cx:505,w:172,top:252,base:456};     // 主鐘罩（玻璃）：坐在抽氣盤上
+const PUMP={x:652,w:40,top:384,bot:506,hy0:340,hy1:252};   // 幫浦缸；把手 y：hy0＝壓到底、hy1＝拉到頂
+const VALVE={x:600,y:482};                      // 放氣閥（鐘罩底盤與幫浦之間的管子上）
+const DIAL={x:618,y:410,r:24};                  // 罩內氣壓錶
+const MIC={x:378,y:300};                        // 門上噪音鎖的收音喇叭
+const SHELF={x0:728,y:318,n:5,sp:56,jw:50,jh:86};   // 段B：五個小鐘罩架
+const LOCKS={y:200,xs:[208,253,298]};           // 門上三盞鎖燈
+const WHEEL={y:296,xs:[206,246,286],w:34,h:48}; // 密碼轉輪
+const TRY={x:206,y:340,w:94,h:28};              // 試開鈕
+const BASIN={x0:172,x1:334,y:486,d:30};         // 水盆（門前地上）；水面 y
+const PADDLE={x0:198,x1:306,y:446};             // 水花感應片（掛在門下方）
+const FORK={x:792,base:516,stemTop:452,tip:390};// 音叉座
+const MALLET={x:868,y:506};                     // 橡皮槌
+const CHX=975,CHB=566,CHH=178;                  // 學生（右下）
+const POSTER={x:648,y:112,w:44,h:58};
+const INFO={x:392,y:100,w:240,h:116};
+const GAUGE={x:382,y:56,w:170,h:30};
+const LANT=[{x:515,y:190,on:.7},{x:988,y:190,on:1.15}];
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 隨機參數（每次重來都換） ==========
+   段A：罩內體積 V（L），幫浦缸 v（L）。放氣閥關著時，把手往上拉：罩內空氣分到「罩＋缸」裡（溫度不變），
+        p → p·(V＋v·h舊)/(V＋v·h新)；往下壓時進氣單向閥關、缸裡的空氣從排氣口排掉，罩內不變。拉滿一次 p 變成 V/(V+v) 倍。
+        放氣閥開著時外面的空氣一直漏回來 → 怎麼抽都回到 101 kPa。
+        門外聽到的音量（簡化）＝ p/p0；噪音鎖要 < 5%。CANDS 只收拉滿 5–8 次就夠的組合。
+        電鈴用軟彈簧吊在罩頂，不碰玻璃（減少經由固體傳出去的聲音，展示用的簡化）。
+   段B：五個小鐘罩：3 個「真空＋電鈴在振動」、1 個「有空氣＋在振動」（聽得到）、1 個「有空氣＋開關關著」（沒振動）。
+        密碼＝依 ①→⑤ 順序，寫下「在振動、卻聽不到」的鈴每一輪敲的次數（2–7 下）→ 3 位數，唯一。
+   段C：音叉（頻率隨機 Hz）被橡皮槌敲了才振動，振幅 e^(−t/4)；碰水時振幅 ≥ 0.2（敲完約 6 秒內）才濺得到感應片。 */
+const CANDS=[];
+for(const V of [3,4,5,6,8])for(const v of [1.5,2,2.5,3,4]){const r=V/(V+v),n=Math.ceil(Math.log(.05)/Math.log(r)-1e-9);if(n>=5&&n<=8)CANDS.push({V,v,n})}
+const P0=101,QUIET=.05;
+function genB(){
+  const idx=[0,1,2,3,4].sort(()=>Math.random()-.5),loudI=idx[0],offI=idx[1];
+  const jars=[];for(let i=0;i<5;i++){const air=i===loudI||i===offI,vib=i!==offI;jars.push({air,vib,k:vib?2+Math.floor(Math.random()*6):0,f:[1568,1760,1976,2093,2349][Math.floor(Math.random()*5)],ph:Math.random()*2,last:-1})}
+  const code=jars.filter(j=>j.vib&&!j.air).map(j=>j.k);
+  return {jars,code,loudI,offI};
+}
+let G=null,B=null,FORKF=440;
+let p=P0,valveOpen=true,hPump=0,hPrev=0,strokes=0,leakTries=0,upMax=0,valveGlow=0,puffs=[];
+let stage='A',wheels=[0,0,0],wrongB=0,showTags=false,locksOn=[0,0,0],lockT=[0,0,0];
+let forkAmp=0,forkT=-9,forkDrag=null,malletDrag=null,dip=null,splash=[],ripples=[],forkHits=0,dryDips=0;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockAnim=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0,held=false,ringing=false,airDots=[],rings=[];
+
+function newLayout(){
+  G=CANDS[Math.floor(Math.random()*CANDS.length)];B=genB();FORKF=[256,320,384,440,512][Math.floor(Math.random()*5)];
+  p=P0;valveOpen=true;hPump=0;hPrev=0;strokes=0;leakTries=0;upMax=0;valveGlow=0;puffs=[];
+  stage='A';wheels=[0,0,0];wrongB=0;showTags=false;locksOn=[0,0,0];lockT=[0,0,0];
+  forkAmp=0;forkT=-9;forkDrag=null;malletDrag=null;dip=null;splash=[];ripples=[];forkHits=0;dryDips=0;crawl=0;held=false;rings=[];
+  airDots=[];for(let i=0;i<70;i++)airDots.push({x:Math.random(),y:Math.random(),vx:(Math.random()-.5),vy:(Math.random()-.5),th:Math.random()});
+  B.jars.forEach(j=>{j.dots=[];for(let i=0;i<14;i++)j.dots.push({x:Math.random(),y:Math.random(),vx:Math.random()-.5,vy:Math.random()-.5})});
+}
+newLayout();
+const loud=()=>ringing?Math.max(0,p/P0):0;       // 主鐘罩傳到門外的音量（0–1）
+const jarCx=i=>SHELF.x0+SHELF.jw/2+2+i*SHELF.sp;
+// 小鈴敲擊節奏：k 下（每下 0.32 s）＋停 1.7 s，一直循環
+const HIT=.32,PAUSE=1.7;
+function jarPhase(j,t){const cyc=j.k*HIT+PAUSE,u=(t+j.ph)%cyc;if(u<j.k*HIT)return {n:Math.floor(u/HIT),f:(u%HIT)/HIT,on:true,cyc:Math.floor((t+j.ph)/cyc)};return {on:false,cyc:Math.floor((t+j.ph)/cyc)}}
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function brass(x,y,w,h,r=4){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#d9b56a');g.addColorStop(.45,'#9c7434');g.addColorStop(1,'#4f3816');ctx.fillStyle=g;roundRect(x,y,w,h,r);ctx.fill();ctx.strokeStyle='#2a1c0a';ctx.lineWidth=1.2;ctx.stroke()}
+function rivet(x,y,r=2.2){ctx.fillStyle='#c9a35a';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#3a2a12';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function glow(x,y,r,a,col='255,210,120'){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,y,2,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(1,`rgba(${col},0)`);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);ctx.restore()}
+function archPath(c,ox=0,oy=0){const D=DOOR;c.beginPath();c.moveTo(D.x0+ox,D.bot+oy);c.lineTo(D.x0+ox,D.cy+oy);c.arc(D.cx+ox,D.cy+oy,(D.x1-D.x0)/2,Math.PI,0);c.lineTo(D.x1+ox,D.bot+oy);c.closePath()}
+function jarPath(cx,w,top,base){const r=w/2,sh=top+r*.9;ctx.beginPath();ctx.moveTo(cx-r,base);ctx.lineTo(cx-r,sh);ctx.bezierCurveTo(cx-r,top-r*.15,cx+r,top-r*.15,cx+r,sh);ctx.lineTo(cx+r,base)}
+function drawGlass(cx,w,top,base,a=1){
+  jarPath(cx,w,top,base);ctx.closePath();ctx.fillStyle=`rgba(170,215,225,${.07*a})`;ctx.fill();
+  jarPath(cx,w,top,base);ctx.strokeStyle=`rgba(205,235,240,${.55*a})`;ctx.lineWidth=2;ctx.stroke();
+  const r=w/2;ctx.strokeStyle=`rgba(255,255,255,${.28*a})`;ctx.lineWidth=w>100?6:3;ctx.beginPath();ctx.moveTo(cx-r*.62,base-12);ctx.lineTo(cx-r*.62,top+r*.95);ctx.quadraticCurveTo(cx-r*.6,top+r*.25,cx-r*.2,top+r*.12);ctx.stroke();
+  ctx.fillStyle=`rgba(230,245,250,${.5*a})`;ctx.beginPath();ctx.arc(cx,top+3,w>100?7:3.5,0,7);ctx.fill();   // 罩頂玻璃鈕
+}
+/* 電鈴：吊在彈簧下的銅碗＋電磁鐵帶動的小鎚（不停來回敲） */
+function drawBell(cx,top,s,ham,alpha=1){        // top＝吊點；s＝尺寸倍率；ham＝鎚子位置 0（離開）–1（敲到）
+  ctx.save();ctx.globalAlpha=alpha;
+  const sp=22*s;ctx.strokeStyle='#b9b2a2';ctx.lineWidth=1.3*Math.max(.7,s);ctx.beginPath();ctx.moveTo(cx,top);for(let i=0;i<=10;i++)ctx.lineTo(cx+(i%2?5:-5)*s,top+sp*i/10);ctx.stroke();   // 軟彈簧
+  const by=top+sp,bw=34*s,bh=24*s;
+  ctx.fillStyle='#3a2e1e';ctx.fillRect(cx-4*s,by,8*s,5*s);
+  const g=ctx.createLinearGradient(cx-bw/2,0,cx+bw/2,0);g.addColorStop(0,'#7a5520');g.addColorStop(.35,'#f0cf7a');g.addColorStop(1,'#6a4718');
+  const jig=ham>.85?(Math.random()-.5)*2*s:0;
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx-bw*.18+jig,by+4*s);ctx.quadraticCurveTo(cx-bw*.5+jig,by+6*s,cx-bw*.5+jig,by+bh);ctx.lineTo(cx+bw*.5+jig,by+bh);ctx.quadraticCurveTo(cx+bw*.5+jig,by+6*s,cx+bw*.18+jig,by+4*s);ctx.closePath();ctx.fill();ctx.strokeStyle='#2a1c0a';ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle='#4a3a26';ctx.fillRect(cx-bw*.55,by+bh,bw*1.1,3*s);
+  // 電磁鐵盒＋鎚臂（在鈴的右下方）
+  const bx=cx+bw*.25,byy=by+bh+3*s;ctx.fillStyle='#2b2620';ctx.fillRect(bx,byy,16*s,10*s);ctx.fillStyle='#b5673a';ctx.fillRect(bx+2*s,byy+2*s,5*s,6*s);ctx.fillRect(bx+9*s,byy+2*s,5*s,6*s);
+  const piv=[bx+14*s,byy],ang=-1.05-.35*(1-ham),L=22*s,hx=piv[0]+Math.cos(ang)*L*-1,hy=piv[1]+Math.sin(ang)*L;
+  ctx.strokeStyle='#8f8a7e';ctx.lineWidth=2*Math.max(.7,s);ctx.beginPath();ctx.moveTo(piv[0],piv[1]);ctx.lineTo(hx,hy);ctx.stroke();
+  ctx.fillStyle='#ddd';ctx.beginPath();ctx.arc(hx,hy,3.4*s,0,7);ctx.fill();ctx.strokeStyle='#555';ctx.lineWidth=1;ctx.stroke();
+  if(ham>.85){ctx.strokeStyle='rgba(255,240,190,.8)';ctx.lineWidth=1.2;for(const k of [-1,1]){ctx.beginPath();ctx.moveTo(hx+k*5*s,hy-4*s);ctx.lineTo(hx+k*9*s,hy-8*s);ctx.stroke()}}
+  ctx.restore();
+  return {x:cx,y:by+bh*.6};
+}
+function drawMainJar(t){
+  const {cx,w,top,base}=JAR,r=w/2;
+  // 底盤＋腳架
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,516,r+30,8,0,0,7);ctx.fill();
+  for(const dx of [-r+6,r-14]){brass(cx+dx,468,10,48,2)}
+  brass(cx-r-18,454,w+36,16,6);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(cx-r-14,468,w+28,3);for(let k=0;k<6;k++)rivet(cx-r-8+k*(w+16)/5,462,1.8);
+  // 罩內空氣分子
+  const n=Math.round(airDots.length*Math.min(1,p/P0)),jig=8;
+  ctx.fillStyle='rgba(190,225,255,.75)';
+  for(let i=0;i<n;i++){const d=airDots[i];d.x+=d.vx*.004;d.y+=d.vy*.004;if(d.x<0||d.x>1)d.vx*=-1;if(d.y<0||d.y>1)d.vy*=-1;d.x=Math.min(1,Math.max(0,d.x));d.y=Math.min(1,Math.max(0,d.y));
+    const x=cx-r+10+d.x*(w-20),y=top+r*.55+d.y*(base-top-r*.55-10)+Math.sin(t*9+i)*.6;ctx.beginPath();ctx.arc(x,y,1.6,0,7);ctx.fill()}
+  // 電鈴（一直在振動）
+  const ph=(t*11)%1,ham=ringing?(ph<.5?ph*2:2-ph*2):0;
+  const bp=drawBell(cx,top+6,1.35,ham);
+  // 聲波：從鈴往外的弧線，亮度＝空氣多少
+  const a=loud();
+  rings=rings.filter(q=>(q.r+=180/60)<q.max);
+  if(ringing&&a>.01&&Math.random()<.3)rings.push({r:8,max:240,a});
+  for(const q of rings){const k=1-q.r/q.max,al=q.a*k*.7;if(al<.01)continue;
+    ctx.strokeStyle=`rgba(255,226,150,${al})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(bp.x,bp.y,q.r,-.9,.9);ctx.stroke();ctx.beginPath();ctx.arc(bp.x,bp.y,q.r,Math.PI-.9,Math.PI+.9);ctx.stroke()}
+  drawGlass(cx,w,top,base);
+  // 電線從底盤進去
+  ctx.strokeStyle='#5a2a1a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx+r*.2+20,base);ctx.quadraticCurveTo(cx+r*.4,base-60,cx+22,top+70);ctx.stroke();
+  if(state==='play'&&stage!=='A'&&ringing&&p/P0<QUIET){label('鐘錘還在敲……卻沒有聲音',cx,top-14,'#9fe3ff','rgba(10,16,17,.82)',12)}
+}
+function drawPump(t){
+  const P=PUMP,hy=P.hy0+(P.hy1-P.hy0)*hPump;
+  // 管線：底盤 → 放氣閥 → 幫浦缸底
+  ctx.strokeStyle='#5f4a24';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(JAR.cx+JAR.w/2+14,470);ctx.lineTo(VALVE.x,482);ctx.lineTo(P.x+P.w/2,482);ctx.lineTo(P.x+P.w/2,P.bot-4);ctx.stroke();
+  ctx.strokeStyle='#c9a35a';ctx.lineWidth=3;ctx.stroke();ctx.lineCap='butt';
+  // 壓力錶（接在管上）
+  ctx.strokeStyle='#5f4a24';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(DIAL.x,DIAL.y+DIAL.r);ctx.lineTo(DIAL.x,480);ctx.stroke();
+  const D=DIAL;ctx.fillStyle='#2a1c0a';ctx.beginPath();ctx.arc(D.x,D.y,D.r+4,0,7);ctx.fill();ctx.fillStyle='#efe4c6';ctx.beginPath();ctx.arc(D.x,D.y,D.r,0,7);ctx.fill();
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1;for(let k=0;k<=10;k++){const an=Math.PI*.75+k/10*Math.PI*1.5;ctx.beginPath();ctx.moveTo(D.x+Math.cos(an)*(D.r-3),D.y+Math.sin(an)*(D.r-3));ctx.lineTo(D.x+Math.cos(an)*(D.r-(k%5?6:9)),D.y+Math.sin(an)*(D.r-(k%5?6:9)));ctx.stroke()}
+  const an=Math.PI*.75+Math.min(1,p/P0)*Math.PI*1.5;ctx.strokeStyle='#b22';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(D.x,D.y);ctx.lineTo(D.x+Math.cos(an)*(D.r-5),D.y+Math.sin(an)*(D.r-5));ctx.stroke();
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(D.x,D.y,2.5,0,7);ctx.fill();
+  label(`${p.toFixed(p<10?1:0)} kPa`,D.x,D.y-D.r-8,p/P0<QUIET?'#9dffb5':'#ffe08a',undefined,12);
+  // 放氣閥（開＝紅色把手轉成順著管子，空氣能進來）
+  const V=VALVE;ctx.fillStyle='#3a2a12';ctx.beginPath();ctx.arc(V.x,V.y,11,0,7);ctx.fill();ctx.fillStyle=valveOpen?'#d24a3a':'#4fbf6a';
+  ctx.save();ctx.translate(V.x,V.y);ctx.rotate(valveOpen?0:Math.PI/2);roundRect(-17,-4,34,8,3);ctx.fill();ctx.restore();rivet(V.x,V.y,3);
+  if(valveOpen){ctx.strokeStyle='rgba(200,230,255,.5)';ctx.lineWidth=1.2;for(let k=0;k<3;k++){const u=(t*1.6+k/3)%1;ctx.beginPath();ctx.arc(V.x,V.y+14+u*4,4+u*10,Math.PI*.15,Math.PI*.85);ctx.stroke()}}
+  if(valveGlow>0||(state==='play'&&stage==='A'&&leakTries>=2&&valveOpen)){const q=.5+.5*Math.sin(t*5);ctx.strokeStyle=`rgba(255,215,120,${.5+.4*q})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(V.x,V.y,22,0,7);ctx.stroke()}
+  label(valveOpen?'放氣閥：開':'放氣閥：關',V.x,V.y+34,valveOpen?'#ffb08a':'#9dffb5','rgba(10,16,17,.8)',11);
+  // 幫浦缸
+  const g=ctx.createLinearGradient(P.x,0,P.x+P.w,0);g.addColorStop(0,'#5a4016');g.addColorStop(.4,'#e3c47e');g.addColorStop(1,'#4a3410');
+  ctx.fillStyle=g;ctx.fillRect(P.x,P.top,P.w,P.bot-P.top);ctx.strokeStyle='#2a1c0a';ctx.lineWidth=1.2;ctx.strokeRect(P.x+.5,P.top+.5,P.w-1,P.bot-P.top-1);
+  brass(P.x-6,P.top-8,P.w+12,10,3);brass(P.x-10,P.bot-4,P.w+20,12,3);
+  ctx.fillStyle='#2b2620';ctx.fillRect(P.x+P.w,P.top+6,10,8);   // 排氣口
+  // 活塞桿＋T 形把手
+  ctx.fillStyle='#b9b2a2';ctx.fillRect(P.x+P.w/2-3,hy,6,P.top-8-hy);
+  const hx0=P.x-22,hw=P.w+44;brass(hx0,hy-8,hw,14,6);ctx.fillStyle='#2b2620';roundRect(hx0-4,hy-9,14,16,5);ctx.fill();roundRect(hx0+hw-10,hy-9,14,16,5);ctx.fill();
+  if(state==='play'&&stage==='A'&&!held){const q=.5+.5*Math.sin(t*5);ctx.fillStyle=`rgba(255,215,120,${.5+.4*q})`;ctx.font=`bold 18px ${FONT}`;ctx.textAlign='center';ctx.fillText('⬍',P.x+P.w/2,hy-16-q*3);ctx.textAlign='left'}
+  // 排出的氣
+  puffs=puffs.filter(q=>(q.a-=.02)>0);for(const q of puffs){q.x+=q.vx;q.y+=q.vy;q.r+=.4;ctx.fillStyle=`rgba(220,230,235,${q.a*.5})`;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill()}
+  if(state==='play'&&stage==='A'&&strokes>0)label(`抽了 ${strokes} 下`,P.x+P.w/2,P.bot+30,'#d9c9a0','rgba(10,16,17,.75)',11);
+}
+function drawDoor(t){
+  // 門洞後面的光（開門時）
+  const D=DOOR,lift=doorOpen*(D.bot-D.top+12);
+  if(doorOpen>0){ctx.save();archPath(ctx);ctx.clip();const g=ctx.createRadialGradient(D.cx,380,10,D.cx,380,240);g.addColorStop(0,'rgba(255,226,160,.95)');g.addColorStop(1,'rgba(120,80,40,.9)');ctx.fillStyle=g;ctx.fillRect(D.x0,D.top,D.x1-D.x0,D.bot-D.top);
+    ctx.drawImage(IMG.door,D.x0,D.top-lift,D.x1-D.x0,D.bot-D.top);ctx.restore()}
+  if(doorOpen>=1)return;
+  ctx.save();archPath(ctx);ctx.clip();ctx.translate(0,-lift);
+  // 三盞鎖燈
+  brass(176,162,154,54,8);ctx.font=`bold 11px ${FONT}`;ctx.textAlign='center';
+  ['噪音鎖','密碼鎖','振動鎖'].forEach((n,i)=>{const x=LOCKS.xs[i],on=locksOn[i];ctx.fillStyle='#1a1208';ctx.beginPath();ctx.arc(x,LOCKS.y,8,0,7);ctx.fill();
+    ctx.fillStyle=on?'#5dff8a':'#7a2a20';if(on){ctx.save();ctx.shadowColor='#5dff8a';ctx.shadowBlur=10}ctx.beginPath();ctx.arc(x,LOCKS.y,6,0,7);ctx.fill();if(on)ctx.restore();
+    ctx.fillStyle='#2a1c0a';ctx.fillText(n,x,178)});
+  // 密碼轉輪
+  const act=state==='play'&&stage==='B';
+  brass(186,268,120,104,8);
+  WHEEL.xs.forEach((x,i)=>{const y=WHEEL.y;ctx.fillStyle='#14100a';roundRect(x-WHEEL.w/2,y-WHEEL.h/2,WHEEL.w,WHEEL.h,5);ctx.fill();
+    const gg=ctx.createLinearGradient(0,y-WHEEL.h/2,0,y+WHEEL.h/2);gg.addColorStop(0,'rgba(0,0,0,.8)');gg.addColorStop(.5,'rgba(0,0,0,0)');gg.addColorStop(1,'rgba(0,0,0,.8)');
+    ctx.fillStyle='#e9dcb8';ctx.fillRect(x-WHEEL.w/2+3,y-WHEEL.h/2+3,WHEEL.w-6,WHEEL.h-6);ctx.fillStyle='#2a1c0a';ctx.font=`bold 22px ${FONT}`;ctx.fillText(locksOn[1]?B.code[i]:wheels[i],x,y+8);
+    ctx.font=`bold 9px ${FONT}`;ctx.fillStyle='#7a6a4a';ctx.fillText((wheels[i]+9)%10,x,y-14);ctx.fillText((wheels[i]+1)%10,x,y+22);
+    ctx.fillStyle=gg;ctx.fillRect(x-WHEEL.w/2+3,y-WHEEL.h/2+3,WHEEL.w-6,WHEEL.h-6);
+    if(act){ctx.fillStyle='rgba(255,215,120,.85)';ctx.font=`bold 10px ${FONT}`;ctx.fillText('▲',x,y-WHEEL.h/2-1);ctx.fillText('▼',x,y+WHEEL.h/2+9)}});
+  ctx.fillStyle=act?'#5a2a16':'#3a2a1e';roundRect(TRY.x,TRY.y+6,TRY.w,TRY.h-8,6);ctx.fill();ctx.strokeStyle=act?'#ffd27a':'#6a5a3a';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle=act?'#ffe9b0':'#9a8a6a';ctx.font=`bold 12px ${FONT}`;ctx.fillText('試開密碼',TRY.x+TRY.w/2,TRY.y+TRY.h/2+6);
+  if(act){const q=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.3+.4*q})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(182,264,128,112);ctx.setLineDash([])}
+  // 水花感應片
+  ctx.fillStyle='#2b2620';ctx.fillRect(PADDLE.x0+6,PADDLE.y-24,4,20);ctx.fillRect(PADDLE.x1-10,PADDLE.y-24,4,20);
+  const wet=lockT[2]>0?Math.min(1,(nowS-lockT[2])):0;
+  brass(PADDLE.x0,PADDLE.y-6,PADDLE.x1-PADDLE.x0,12,4);if(wet>0){ctx.fillStyle=`rgba(120,200,255,${.5*wet})`;roundRect(PADDLE.x0,PADDLE.y-6,PADDLE.x1-PADDLE.x0,12,4);ctx.fill()}
+  ctx.fillStyle='#2a1c0a';ctx.font=`bold 10px ${FONT}`;ctx.fillText('水花感應片',(PADDLE.x0+PADDLE.x1)/2,PADDLE.y+4);
+  ctx.textAlign='left';ctx.restore();
+  // 噪音鎖收音喇叭（門框右側，對著鐘罩）
+  ctx.fillStyle='#2b2620';ctx.fillRect(MIC.x-18,MIC.y-4,18,8);ctx.fillStyle='#b88f45';ctx.beginPath();ctx.moveTo(MIC.x,MIC.y-4);ctx.lineTo(MIC.x+22,MIC.y-14);ctx.lineTo(MIC.x+22,MIC.y+14);ctx.lineTo(MIC.x,MIC.y+4);ctx.closePath();ctx.fill();ctx.strokeStyle='#2a1c0a';ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle='#14100a';ctx.beginPath();ctx.ellipse(MIC.x+22,MIC.y,3,14,0,0,7);ctx.fill();
+}
+function drawBasin(t){
+  const b=BASIN;ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.ellipse((b.x0+b.x1)/2,b.y+b.d+4,(b.x1-b.x0)/2+6,7,0,0,7);ctx.fill();
+  brass(b.x0,b.y-4,b.x1-b.x0,b.d+6,8);
+  ctx.fillStyle='rgba(70,140,190,.85)';ctx.fillRect(b.x0+6,b.y,b.x1-b.x0-12,8);
+  ctx.strokeStyle='rgba(200,235,255,.7)';ctx.lineWidth=1;ripples=ripples.filter(r=>(r.r+=.7)<r.max);for(const r of ripples){ctx.globalAlpha=1-r.r/r.max;ctx.beginPath();ctx.ellipse(r.x,b.y+3,r.r,r.r*.18,0,0,7);ctx.stroke()}ctx.globalAlpha=1;
+  ctx.fillStyle='#2a1c0a';ctx.font=`bold 10px ${FONT}`;ctx.textAlign='center';ctx.fillText('水盆',(b.x0+b.x1)/2,b.y+b.d-4);ctx.textAlign='left';
+  const dt=1/60;splash=splash.filter(s=>{s.vy+=900*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;return s.y<b.y+4});
+  ctx.fillStyle='rgba(170,220,255,.9)';for(const s of splash){ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}
+}
+const PRL=FORK.stemTop-FORK.tip,STL=FORK.base-4-FORK.stemTop;
+function forkHeld(){return !!(forkDrag||dip)}
+function forkPos(){if(forkDrag)return {x:forkDrag.x,y:forkDrag.y};if(dip)return dip.pos;return {x:FORK.x,y:FORK.base-4}}   // 在座上＝握柄底端；拿著＝叉尖
+function drawFork(t){
+  brass(FORK.x-26,FORK.base-6,52,12,4);ctx.fillStyle='#3a2a12';ctx.fillRect(FORK.x-4,FORK.base-18,8,14);   // 座
+  const f=forkPos(),held=forkHeld(),amp=forkAmp,vib=amp>.02?Math.sin(t*FORKF/12)*amp*3.5:0,x=f.x;
+  let yT,yS,yE;                                  // 叉尖、叉股根部、握柄端
+  if(held){yT=f.y;yS=yT-PRL;yE=yS-STL}else{yE=f.y;yS=yE-STL;yT=yS-PRL}
+  const dir=held?-1:1;                           // 叉股根部的彎往握柄那一側
+  ctx.strokeStyle='#cfd3d6';ctx.lineWidth=5;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,yE);ctx.lineTo(x,yS+9*dir*.6);ctx.stroke();
+  ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-9-vib,yT);ctx.lineTo(x-9,yS);ctx.quadraticCurveTo(x,yS+9*dir,x+9,yS);ctx.lineTo(x+9+vib,yT);ctx.stroke();
+  if(amp>.05){ctx.strokeStyle=`rgba(220,230,240,${.35*amp})`;ctx.lineWidth=3;for(const k of [-1,1]){ctx.beginPath();ctx.moveTo(x+k*(9+3*amp),yT);ctx.lineTo(x+k*9,yS);ctx.stroke()}
+    if(!dip){const cy=(yT+yS)/2;ctx.strokeStyle=`rgba(255,226,150,${.5*amp})`;ctx.lineWidth=1.6;for(let k=0;k<3;k++){const u=(t*1.4+k/3)%1,rr=14+u*40;ctx.globalAlpha=1-u;ctx.beginPath();ctx.arc(x,cy,rr,-.8,.8);ctx.stroke();ctx.beginPath();ctx.arc(x,cy,rr,Math.PI-.8,Math.PI+.8);ctx.stroke()}ctx.globalAlpha=1}}
+  ctx.lineCap='butt';
+  if(!held)label(`${FORKF} Hz`,x+32,yS+24,'#e8e0c8','rgba(10,16,17,.75)',11);
+  if(state==='play'&&stage==='C'&&!held&&!malletDrag){const q=.5+.5*Math.sin(t*5);ctx.strokeStyle=`rgba(255,215,120,${.35+.4*q})`;ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.strokeRect(x-22,yT-8,44,FORK.base-yT+4);ctx.setLineDash([])}
+}
+function drawMallet(t){
+  const m=malletDrag||MALLET,ang=malletDrag?-.5:0;
+  ctx.save();ctx.translate(m.x,m.y);ctx.rotate(ang);
+  ctx.fillStyle='#6b4423';ctx.fillRect(-40,-3,46,6);ctx.fillStyle='#8a2a22';roundRect(4,-9,20,18,6);ctx.fill();ctx.strokeStyle='#2a0e08';ctx.lineWidth=1;ctx.stroke();
+  ctx.restore();
+  if(!malletDrag)label('橡皮槌',MALLET.x-8,MALLET.y+26,'#d9c9a0','rgba(10,16,17,.7)',11);
+}
+function drawShelf(t){
+  const S=SHELF,on=state==='play'&&stage==='B',act=stage!=='A';
+  const x0=S.x0-6,x1=S.x0+S.n*S.sp+2;
+  if(on){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient((x0+x1)/2,S.y-40,10,(x0+x1)/2,S.y-40,180);g.addColorStop(0,`rgba(255,210,120,${.12+.06*Math.sin(t*4)})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x0-60,S.y-170,x1-x0+120,220);ctx.restore()}
+  ctx.fillStyle='#4a3018';ctx.fillRect(x0,S.y,x1-x0,8);ctx.fillStyle='#2a1c0a';ctx.fillRect(x0+8,S.y+8,6,16);ctx.fillRect(x1-14,S.y+8,6,16);
+  if(act){ctx.font=`bold 12px ${FONT}`;const t1='密碼：依 ①→⑤，寫下「在振動、卻聽不到聲音」',t2='的鈴，每一輪敲幾下。（罩下小燈＝聲音計）';
+    ctx.fillStyle='rgba(12,18,18,.86)';roundRect(x0,S.y-S.jh-50,x1-x0,40,8);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.6)';ctx.lineWidth=1.2;ctx.stroke();
+    ctx.fillStyle='#ffe08a';ctx.fillText(t1,x0+8,S.y-S.jh-33);ctx.fillText(t2,x0+8,S.y-S.jh-16)}
+  B.jars.forEach((j,i)=>{const cx=jarCx(i),top=S.y-S.jh,base=S.y;
+    let ham=0,ph=null;if(act&&j.vib){ph=jarPhase(j,nowS);if(ph.on)ham=ph.f<.5?ph.f*2:2-ph.f*2}
+    // 空氣分子
+    if(j.air){ctx.fillStyle='rgba(190,225,255,.7)';for(const d of j.dots){d.x+=d.vx*.006;d.y+=d.vy*.006;if(d.x<0||d.x>1)d.vx*=-1;if(d.y<0||d.y>1)d.vy*=-1;ctx.beginPath();ctx.arc(cx-S.jw/2+5+Math.min(1,Math.max(0,d.x))*(S.jw-10),top+20+Math.min(1,Math.max(0,d.y))*(S.jh-26),1.2,0,7);ctx.fill()}}
+    const bp=drawBell(cx-4,top+5,.74,ham);
+    if(ham>.6){ctx.strokeStyle='rgba(255,240,200,.55)';ctx.lineWidth=1;for(const k of [-1,1]){ctx.beginPath();ctx.arc(bp.x,bp.y-2,15,k>0?-.5:Math.PI-.5,k>0?.5:Math.PI+.5);ctx.stroke()}}   // 鈴身在抖的小弧線（看得到的振動）
+    if(act&&j.air&&j.vib&&ph&&ph.on){const k=ph.f;ctx.strokeStyle=`rgba(255,226,150,${.8*(1-k)})`;ctx.lineWidth=1.5;for(const rr of [10+k*30,26+k*30]){ctx.beginPath();ctx.arc(bp.x,bp.y,rr,-.9,.9);ctx.stroke();ctx.beginPath();ctx.arc(bp.x,bp.y,rr,Math.PI-.9,Math.PI+.9);ctx.stroke()}}
+    drawGlass(cx,S.jw,top,base,.9);
+    ctx.fillStyle='#e9dcb8';ctx.font=`bold 12px ${FONT}`;ctx.textAlign='center';ctx.fillText('①②③④⑤'[i],cx,base-4);
+    // 聲音計（每個罩子外面一個麥克風＋5 格燈）
+    const lv=act&&j.air&&j.vib&&ph&&ph.on?Math.round(5*(1-ph.f*.6)):0;
+    for(let k=0;k<5;k++){ctx.fillStyle=k<lv?(k<3?'#5dff8a':'#ffd24a'):'rgba(60,60,50,.9)';ctx.fillRect(cx-14+k*6,S.y+12,5,8)}
+        if(showTags&&act){ctx.font=`bold 10px ${FONT}`;ctx.textAlign='center';ctx.fillStyle=j.vib?'#9dffb5':'#ff9a8a';ctx.fillText(j.vib?'振動✔':'振動✘',cx,S.y+34);ctx.fillStyle=j.air?'#ffd27a':'#9fe3ff';ctx.fillText(j.air?'有聲音':'沒聲音',cx,S.y+47)}
+    ctx.textAlign='left';
+  });
+  if(!act){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(x0-4,S.y-S.jh-8,x1-x0+8,S.jh+36)}
+}
+function drawGauge(t){
+  const {x,y,w,h}=GAUGE,a=loud(),fr=Math.min(1,a),ok=fr<QUIET;
+  ctx.fillStyle='rgba(14,26,27,.82)';roundRect(x-80,y-4,w+290,h+8,12);ctx.fill();ctx.strokeStyle=ok?'#5dff8a':'rgba(201,163,90,.6)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#e2c487';ctx.fillText('🔊 噪音計',x-72,y+h/2+5);
+  ctx.fillStyle='#0b1112';roundRect(x,y+4,w,h-8,6);ctx.fill();
+  const jit=fr>.02?(Math.random()-.5)*.06*fr:0,fw=Math.max(0,Math.min(1,fr+jit))*w;
+  if(fw>0){const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#5fd38a');g.addColorStop(.5,'#f0c94a');g.addColorStop(1,'#ff6a3a');ctx.fillStyle=g;roundRect(x,y+4,fw,h-8,6);ctx.fill()}
+  const tx=x+w*QUIET;ctx.strokeStyle='#9dffb5';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(tx,y);ctx.lineTo(tx,y+h);ctx.stroke();
+  ctx.fillStyle=ok?'#9dffb5':'#fff';ctx.font=`bold 13px ${FONT}`;
+  ctx.fillText(`音量 ${Math.round(fr*100)}%（噪音鎖要 < 5%）`,x+w+12,y+h/2+5);
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.8)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const rows=[['鐘罩容積',`${G.V} L`],['幫浦每拉一次',`${G.v} L`],['室內氣壓',`${P0} kPa`],['噪音鎖','門外音量低於 5% 才解鎖'],['電鈴','用軟彈簧吊著，不碰玻璃']];
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('🔔 展示廳數據',x+10,y+19);
+  rows.forEach((r,i)=>{ctx.font=`12px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText(r[0],x+10,y+40+i*18);ctx.fillStyle='#f1e6cf';ctx.font=`bold 12px ${FONT}`;ctx.fillText(r[1],x+90,y+40+i*18)});
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x+10,y+48);ctx.lineTo(x+10,y+28);ctx.quadraticCurveTo(x+22,y+14,x+34,y+28);ctx.lineTo(x+34,y+48);ctx.stroke();
+  ctx.fillStyle='#b88f45';ctx.beginPath();ctx.arc(x+22,y+34,5,0,7);ctx.fill();
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記1',x+7,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.35),w=img.width*hgt/img.height;
+  let cx=CHX-(CHX-DOOR.cx)*crawl,y=CHB-crawl*60-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-48;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const pp=Math.min(1,lockAnim/.5),hh=H/2*pp;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 展示廳的顏色：遊戲中全灰階壓暗；開門 → 從門洞往外一圈圈恢復色彩 → 油燈依序點亮 → 黃銅管線金光 → 光束裡飄灰塵 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:DOOR.cx,y:330};
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=70;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:DOOR.x0+14+Math.random()*(DOOR.x1-DOOR.x0-28),y:DOOR.top+40+Math.random()*(DOOR.bot-DOOR.top-60),vx:10+Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(q=>(q.age+=dt)<q.life);DUST.forEach(q=>{q.x+=q.vx*dt+Math.sin(t*2+q.y*.05)*.3;q.y+=q.vy*dt;const al=Math.sin(Math.PI*q.age/q.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawDoor(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawPoster(t);drawShelf(t);ctx.restore()}
+  drawBasin(t);drawMainJar(t);drawPump(t);drawMallet(t);drawFork(t);
+  if(state!=='login'&&state!=='story'&&uiA>0){ctx.save();ctx.globalAlpha=uiA;drawGauge(t);ctx.restore()}
+  drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,bellBus,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination);bellBus=ac.createGain();bellBus.gain.value=0;bellBus.connect(master)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide,dest){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(dest||master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+function bellStrike(base,v,dest){[1,2.17,3.13].forEach((m,i)=>tone(base*m,.22-i*.05,'sine',v/(i+1),0,null,dest))}   // 金屬鈴：三個不成倍數的泛音
+let forkOsc=null,forkGain=null;
+function forkStart(){if(!ac)return;forkStop();forkOsc=ac.createOscillator();forkGain=ac.createGain();forkOsc.frequency.value=FORKF;forkGain.gain.value=0;forkOsc.connect(forkGain).connect(master);forkOsc.start()}
+function forkStop(){if(forkOsc){try{forkOsc.stop()}catch(e){}forkOsc=null;forkGain=null}}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  thud:()=>{noise(.5,.4,160);tone(60,.4,'sine',.4,0,35)},
+  knock:()=>{tone(1900,.06,'triangle',.08);tone(2600,.05,'triangle',.05,.09)},
+  hiss:()=>noise(.5,.12,5000),puff:()=>noise(.25,.1,1400),
+  latch:()=>{tone(1200,.04,'square',.08);noise(.08,.3,2500);tone(300,.15,'triangle',.12,.05)},
+  wheel:()=>tone(2600,.02,'square',.03),
+  splash:()=>{noise(.35,.35,2200);noise(.6,.15,700)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【聲域・真空展示廳】浮空島的音律劇場裡，玻璃鐘罩中的電鈴響個不停，吵得耳朵發疼。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……出口那扇銅門裝了「噪音鎖」，展示廳只要還這麼吵，門就打不開。'},
+  {who:'linS',signal:true,text:'電鈴被夜鴞封在鐘罩裡，關不掉……鐘罩旁邊那台是抽氣幫浦——（訊號雜音）'},
+  {who:'owl',text:'想要安靜？那就讓聲音……無路可走。呵呵呵。'},
+  {who:'me',text:'先看看那台幫浦怎麼用。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】鐘罩的玻璃一點一點恢復了顏色，映出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候廟口的大鐘敲完，我以為它已經停了。爸爸要我把手輕輕貼上去——鐘身還在麻麻地抖。'},
+  {who:'lin',text:'「聲音就是東西在振動，」他說，「還要有空氣幫它傳，才跑得進你的耳朵。」'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const handleY=()=>PUMP.hy0+(PUMP.hy1-PUMP.hy0)*hPump;
+function onHandle(x,y){return x>PUMP.x-30&&x<PUMP.x+PUMP.w+30&&Math.abs(y-handleY())<26}
+function onValve(x,y){return Math.hypot(x-VALVE.x,y-VALVE.y)<24}
+function onJar(x,y){return Math.abs(x-JAR.cx)<JAR.w/2&&y>JAR.top&&y<JAR.base}
+function onFork(x,y){const f=forkPos();return !forkHeld()&&Math.abs(x-f.x)<24&&y>f.y-STL-PRL-8&&y<f.y+10}
+function onMallet(x,y){return x>MALLET.x-44&&x<MALLET.x+28&&Math.abs(y-MALLET.y)<16}
+function inBasin(x,y){return x>BASIN.x0-10&&x<BASIN.x1+10&&y>BASIN.y-90&&y<BASIN.y+BASIN.d+40}   // 叉尖放到水盆附近就算
+let dragY0=0,h0=0;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷器材（幫浦、閥、轉輪、音叉、槌子、鐘罩），筆記海報最後：器材疊在筆記上也點得到
+  if(state==='play'&&crawl<=0&&!dip){
+    if(onHandle(x,y)){held=true;dragY0=y;h0=hPump;hPrev=hPump;cv.setPointerCapture(e.pointerId);return}
+    if(onValve(x,y)){valveOpen=!valveOpen;valveGlow=0;sfx.click();
+      if(valveOpen){sfx.hiss();say(p<P0-5?'嘶——空氣衝回鐘罩了！':'放氣閥打開了。',2.6)}else say('放氣閥關緊了。',2.2);return}
+    if(stage==='B'){for(let i=0;i<3;i++){const wx=WHEEL.xs[i];if(Math.abs(x-wx)<WHEEL.w/2+4&&Math.abs(y-WHEEL.y)<WHEEL.h/2+12){wheels[i]=(wheels[i]+(y<WHEEL.y?1:9))%10;sfx.wheel();return}}
+      if(x>TRY.x&&x<TRY.x+TRY.w&&y>TRY.y&&y<TRY.y+TRY.h+4){tryCode();return}}
+    else if(x>182&&x<310&&y>264&&y<376){say(stage==='A'?'密碼鎖……先處理噪音鎖吧。':'密碼鎖已經開了。',2.4);return}
+    if(onMallet(x,y)){if(stage!=='C'){say(stage==='A'?'先讓展示廳安靜下來吧。':'先解開密碼鎖。',2.4);return}malletDrag={x,y};cv.setPointerCapture(e.pointerId);sfx.click();return}
+    if(onFork(x,y)){if(stage!=='C'){say(stage==='A'?'音叉？等一下再說，先讓展示廳安靜。':'先解開密碼鎖。',2.4);return}forkDrag={x,y:y+PRL+30};cv.setPointerCapture(e.pointerId);sfx.click();return}
+    if(onJar(x,y)){sfx.knock();say(stage==='A'?'鐘罩封得死死的，電鈴的開關在裡面，碰不到。':'敲玻璃有聲音……但罩子裡的鈴一點聲音都傳不出來。',3);return}
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(malletDrag){const hit=malletDrag.hit;malletDrag={x,y,hit};const f=forkPos();if(!hit&&!forkHeld()&&Math.abs(x-f.x)<26&&y>f.y-STL-PRL-6&&y<f.y-STL+4){strikeFork();malletDrag.hit=1}return}
+  if(forkDrag){forkDrag={x,y:y+PRL+30};return}
+  if(!held)return;
+  const nh=Math.max(0,Math.min(1,h0+(dragY0-y)/(PUMP.hy0-PUMP.hy1)));pumpTo(nh);
+});
+function pumpTo(nh){
+  if(nh>hPump){p=p*(P0>0?(G.V+G.v*hPump)/(G.V+G.v*nh):1);upMax=Math.max(upMax,nh)}   // 往上拉：罩內空氣分到缸裡（等溫）
+  else if(nh<hPump&&upMax>.15){if(Math.random()<.4)puffs.push({x:PUMP.x+PUMP.w+12,y:PUMP.top+10,vx:1+Math.random(),vy:-.3-Math.random()*.4,r:3,a:1})}
+  if(nh<=.05&&upMax>.85){strokes++;upMax=0;sfx.puff();if(valveOpen){leakTries++;if(leakTries===2){say('嘶——抽完又漏回去了，哪裡在漏氣？',3.5);valveGlow=1}else if(leakTries===4)owlSay('閥門開著，抽到天亮也沒用。',3)}}
+  hPump=nh;
+}
+function endDrag(){
+  if(malletDrag){malletDrag=null;return}
+  if(forkDrag){const f=forkDrag;forkDrag=null;if(inBasin(f.x,f.y)){startDip(Math.max(BASIN.x0+20,Math.min(BASIN.x1-20,f.x)))}else sfx.click();return}
+  if(held){held=false;if(charMood!=='idle'&&timeLeft>60)charMood='idle'}
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function strikeFork(){forkAmp=1;forkT=nowS;forkHits++;sfx.knock();forkStart();say(`噹——${FORKF} Hz，音叉在響。`,2.4)}
+function startDip(x){dip={t:0,pos:{x,y:BASIN.y+5},amp0:forkAmp,done:false}}   // pos＝叉尖：剛好碰進水面
+function stepDip(dt){
+  if(!dip)return;dip.t+=dt;const a=dip.amp0;
+  if(!dip.done){dip.done=true;
+    if(a<.04){dryDips++;ripples.push({x:dip.pos.x,r:2,max:12});say(dryDips>=2?'沒敲過的音叉不振動……水面一點動靜都沒有。':'水面靜悄悄的……音叉沒在振動？',3)}
+    else{const n=Math.round(10+40*a);for(let i=0;i<n;i++){const sp=a*(220+Math.random()*260);splash.push({x:dip.pos.x+(Math.random()-.5)*16,y:BASIN.y,vx:(Math.random()-.5)*160,vy:-sp,r:2+Math.random()*2.5})}
+      for(let k=0;k<3;k++)ripples.push({x:dip.pos.x,r:2+k*6,max:40});sfx.splash();
+      if(a>=.2){setTimeout(()=>{if(state==='play'&&stage==='C')clearC()},420)}
+      else say('只濺起一點點水花……振動變小了，再敲一次，趁還在響。',3.4)}
+    forkAmp=0;forkStop()}   // 水把振動吸收掉了
+  if(dip.t>1.1)dip=null;
+}
+function lockOpen(i){locksOn[i]=1;lockT[i]=nowS;sfx.latch();sfx.hit()}
+function clearA(){
+  if(stage!=='A')return;stage='A2';lockOpen(0);charMood='cheer';post('progress',{step:1,total:3,label:'抽真空：噪音鎖解除'});
+  say('噪音鎖解除了！……咦？鐘錘明明還在敲。',3.8);
+  setTimeout(()=>{if(state!=='play')return;owlSay('第二道鎖：密碼。答案藏在你聽不見的地方。',3.6);stage='B';charMood='idle';setTimeout(()=>{if(stage==='B'&&state==='play')say('右邊那五個小鐘罩……哪些在振動、哪些聽得到？',4.5)},1800)},2600);
+}
+const OWL_B=['用耳朵找的吧？','聽不到，不代表沒在動。','再看仔細一點。','振動和聲音，是兩回事喔。'];
+function tryCode(){
+  if(wheels.every((d,i)=>d===B.code[i])){stage='B2';lockOpen(1);charMood='cheer';post('progress',{step:2,total:3,label:'密碼鎖'});say('密碼鎖開了！',2.6);
+    setTimeout(()=>{if(state!=='play')return;owlSay('最後一道「振動鎖」：證明發聲的東西在振動。哼。',3.6);stage='C';charMood='idle';setTimeout(()=>{if(stage==='C'&&state==='play')say('音叉和橡皮槌……還有門前那盆水。',4)},1800)},2200);return}
+  wrongB++;sfx.wrong();shake=5;charMood='panic';say('喀喀兩聲，門鎖沒開。',2.6);owlSay(OWL_B[Math.min(wrongB-1,3)],2.6);
+  setTimeout(()=>{if(state==='play'&&timeLeft>60)charMood='idle'},1500);
+  if(wrongB>=2&&!showTags){showTags=true;setTimeout(()=>say('小鐘罩下面浮出了標籤……',3.5),1400)}
+}
+function clearC(){
+  if(stage!=='C')return;stage='done';lockOpen(2);charMood='cheer';post('progress',{step:3,total:3,label:'振動鎖'});say('水花打到感應片了！振動鎖開了！',3);
+  setTimeout(()=>owlSay('……門後還有一道驗證。答對才放你走。',3.2),900);setTimeout(()=>{if(state==='play')showQuiz()},2300);
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function miniJar(c,cx,base,air,lab){
+  c.strokeStyle='#3a2a18';c.lineWidth=2;c.beginPath();c.moveTo(cx-55,base);c.lineTo(cx-55,base-70);c.bezierCurveTo(cx-55,base-130,cx+55,base-130,cx+55,base-70);c.lineTo(cx+55,base);c.stroke();
+  c.fillStyle='#8a5a2b';c.fillRect(cx-70,base,140,10);
+  c.fillStyle='#b88f45';c.beginPath();c.moveTo(cx-12,base-80);c.quadraticCurveTo(cx-20,base-78,cx-20,base-62);c.lineTo(cx+20,base-62);c.quadraticCurveTo(cx+20,base-78,cx+12,base-80);c.fill();
+  c.strokeStyle='#c22';c.lineWidth=1.5;for(const k of [-1,1]){c.beginPath();c.moveTo(cx+k*26,base-74);c.lineTo(cx+k*32,base-68);c.stroke()}
+  if(air){c.fillStyle='#1a7fb0';for(let i=0;i<26;i++){c.beginPath();c.arc(cx-45+((i*37)%90),base-10-((i*53)%95)*.9,2,0,7);c.fill()}
+    c.strokeStyle='#d08a20';c.lineWidth=2;for(const r of [70,88,106]){c.beginPath();c.arc(cx,base-70,r,-.5,.5);c.stroke()}
+    c.fillStyle='#2a6a2a';c.font='bold 22px sans-serif';c.fillText('👂 聽得到',cx+64,base-30)}
+  else{c.fillStyle='#8a2a22';c.font='bold 22px sans-serif';c.fillText('👂 ✘',cx+70,base-30)}
+  c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.textAlign='center';c.fillText(lab,cx,base+30);c.textAlign='left';
+}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=220;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  miniJar(c,120,170,true,'有空氣：鈴振動 → 聽得到');miniJar(c,400,170,false,'真空：鈴還在振動 → 聽不到');
+  c.fillStyle='#3a2a18';c.font='bold 16px sans-serif';c.textAlign='center';c.fillText('聲音 ＝ 振動 ＋ 介質傳遞',w/2,24);c.textAlign='left';
+}
+
+/* ========== 觀念題（月球敲岩石） ========== */
+const Q={text:'月球表面幾乎沒有空氣。太空人甲用鐵鎚用力敲一塊岩石，站在 3 m 外的太空人乙（不用無線電、身體沒碰到岩石）會怎樣？',
+  opts:[['看得到甲在敲，卻聽不到敲擊聲',true],['聽得到，因為岩石有在振動',false],['聽得到，只是比在地球上小聲一點',false],['岩石不會振動，所以沒有聲音',false]]};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#05070d';c.fillRect(0,0,w,h);
+  c.fillStyle='#fff';for(let i=0;i<50;i++){c.globalAlpha=.3+((i*7)%10)/14;c.fillRect((i*97)%w,(i*53)%110,1.5,1.5)}c.globalAlpha=1;
+  c.fillStyle='#7d7a72';c.beginPath();c.moveTo(0,150);c.quadraticCurveTo(300,130,600,152);c.lineTo(600,200);c.lineTo(0,200);c.fill();
+  c.fillStyle='#5f5c55';c.beginPath();c.ellipse(140,165,30,6,0,0,7);c.fill();c.beginPath();c.ellipse(470,175,22,5,0,0,7);c.fill();
+  const astro=(x,lab)=>{c.fillStyle='#e8e8e8';c.fillRect(x-14,96,28,40);c.beginPath();c.arc(x,84,15,0,7);c.fill();c.fillStyle='#d9a441';c.beginPath();c.arc(x+3,84,9,0,7);c.fill();c.fillStyle='#e8e8e8';c.fillRect(x-12,136,10,16);c.fillRect(x+2,136,10,16);
+    c.fillStyle='#ffd27a';c.font='bold 14px sans-serif';c.textAlign='center';c.fillText(lab,x,60);c.textAlign='left'};
+  astro(170,'太空人甲');astro(470,'太空人乙');
+  c.fillStyle='#8a857a';c.beginPath();c.moveTo(205,150);c.lineTo(225,128);c.lineTo(255,132);c.lineTo(262,150);c.fill();
+  c.strokeStyle='#bbb';c.lineWidth=4;c.beginPath();c.moveTo(184,108);c.lineTo(228,124);c.stroke();c.fillStyle='#666';c.fillRect(222,116,14,14);
+  c.strokeStyle='#ffd27a';c.lineWidth=1.5;c.setLineDash([5,4]);c.beginPath();c.moveTo(262,170);c.lineTo(455,170);c.stroke();c.setLineDash([]);
+  c.fillStyle='#ffd27a';c.font='bold 14px sans-serif';c.textAlign='center';c.fillText('3 m（幾乎真空）',360,188);c.fillText('？',430,92);c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],i);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const pp=$('penalty');pp.classList.remove('go');void pp.offsetWidth;pp.classList.add('go')}
+function answer(b,ok,i){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();ringing=false;return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(i===1?'岩石是在振動，可是聲音要怎麼跑過去？':i===3?'敲下去會不振動？你剛剛白玩了。':'小聲一點？那裡可是幾乎沒有空氣。',3.2);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='',lastStrike=0;
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockAnim=0;sfx.alarm();shake=20;charMood='panic';held=false;forkDrag=null;malletDrag=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';ringing=true;
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('拉動幫浦把手看看……',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;ringing=true;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'sound1',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play'||held||dip)return;
+  if(stage==='A'){valveOpen=false;p=P0*QUIET*.6;strokes=G.n}
+  else if(stage==='B'){wheels=B.code.slice();tryCode()}
+  else if(stage==='C'){forkAmp=1;forkT=nowS;forkStart();startDip((BASIN.x0+BASIN.x1)/2)}};
+// 給自動測試用（不影響遊戲）
+window.__s1={get G(){return G},get B(){return B},get stage(){return stage},get state(){return state},get p(){return p},get valveOpen(){return valveOpen},get wheels(){return wheels},get locks(){return locksOn},get forkAmp(){return forkAmp},get dipAmp(){return dip?dip.amp0:-1},get wrongB(){return wrongB},
+  newLayout,genB,CANDS,handle:()=>[PUMP.x+PUMP.w/2,handleY()],valve:()=>[VALVE.x,VALVE.y],wheelPt:(i,up)=>[WHEEL.xs[i],WHEEL.y+(up?-14:14)],tryPt:()=>[TRY.x+TRY.w/2,TRY.y+TRY.h/2],
+  mallet:()=>[MALLET.x+10,MALLET.y],forkHead:()=>{const f=forkPos();return [f.x,f.y-STL-PRL+20]},forkGrip:()=>{const f=forkPos();return [f.x,f.y-30]},basin:()=>[(BASIN.x0+BASIN.x1)/2,BASIN.y-PRL-30],loud:()=>loud()};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='1';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  // 氣壓：放氣閥開著 → 外面空氣漏回來
+  if(valveOpen&&p<P0){p+=(P0-p)*Math.min(1,dt*3.5);if(P0-p<.05)p=P0}
+  if(state==='play'&&stage==='A'&&!valveOpen&&loud()<QUIET)clearA();
+  // 主電鈴的聲音：每秒 11 下，音量＝罩內空氣多寡
+  if(ac&&bellBus){const target=ringing&&['story','play','quiz'].includes(state)?.11*loud():0;bellBus.gain.setTargetAtTime(target,ac.currentTime,.05);
+    const ns=Math.floor(t*11);if(ns!==lastStrike){lastStrike=ns;if(target>.0005)bellStrike(1310,.5,bellBus)}}
+  // 段B：有空氣又在振動的小鈴才發出聲音
+  if(ac&&state==='play'&&stage!=='A')B.jars.forEach(j=>{if(!j.vib||!j.air)return;const ph=jarPhase(j,t);if(ph.on){const id=ph.cyc*10+ph.n;if(id!==j.last){j.last=id;bellStrike(j.f,.05)}}});
+  // 音叉振動衰減
+  if(forkAmp>0){forkAmp*=Math.exp(-dt/4);if(forkAmp<.01)forkAmp=0;if(forkGain)forkGain.gain.setTargetAtTime(.09*forkAmp,ac.currentTime,.03);if(forkAmp===0)forkStop()}
+  stepDip(dt);valveGlow=Math.max(0,valveGlow-dt*.15);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockAnim+=dt;if(lockAnim>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>
