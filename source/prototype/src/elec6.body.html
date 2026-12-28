@@ -1,0 +1,713 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i class="cur"></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚡ 格物之塔：電磁域</h2>
+  <p>第 6 關試作：電磁起重機。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入工坊</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 電磁筆記・第 6 頁</h2>
+  <canvas id="hintCv" width="600" height="220"></canvas>
+  <p><b>電磁鐵的磁力：線圈匝數越多、電流越大，磁力越強（約成正比）。</b>線圈裡放<b>鐵芯</b>，鐵被磁化，磁力大很多；銅棒、木棒不會被磁化，放了等於沒放。</p>
+  <p><b>安培右手定則：</b>右手四指順著線圈上電流的方向彎曲，<b>大拇指指的那一端就是 N 極</b>。電流方向反過來，N、S 極就對調。</p>
+  <p>指南針的 N 極（紅）會指向磁鐵的 S 極。磁鐵之間<b>同極相斥、異極相吸</b>；鐵片不管碰到 N 或 S 都會被吸。</p>
+  <p class="help">本關忽略線圈發熱與距離的影響。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 電池正負極對調，只會讓線圈的電流方向相反——N、S 極對調，磁力大小不變。</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。這扇鐵門不會為你打開。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，鐵片重量、線圈匝數和門栓的磁極都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 電磁域第 6 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「電磁筆記」<b>6 / 7</b>　＋　⚡ 核心碎片 <b>6 / 7</b></p></div>
+  <p>下一層：<b>發電機燈塔</b>。夜鴞把燈塔的發電機停了。</p>
+  <button class="big" id="btnAgain">再玩一次第 6 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 elec6_bg_front.png 1376×768 → 1024×571；正面平視的工坊石牆：
+   上方起重機鐵軌 x 0–636、軌底 y≈105；右邊鐵門 門框 x≈686–912、門板 x≈720–886、y≈138–490；地面線 y≈488） ========== */
+const W=1024,H=571;
+const RAIL_Y=106,RAIL_X0=290,RAIL_X1=618;      // 吊車小車只能在鐵軌下方走
+const STACK_X=340,SCALE_X=470,BOLT_X=596;      // 三個工作位置：鐵片堆、秤盤、磁力門栓
+const FLOOR=532,PLATE_W=66,PLATE_H=9,PLATES=10,STACK_BASE=6;
+const REST_Y=268;                              // 電磁鐵靜止時的下端（磁極面）高度
+const MW=46,MH=58,CAP=14;                      // 線圈寬、高、上方鐵殼
+const PAN_Y=468;                               // 秤盤上緣
+const BOLT_TOP0=434,BOLT_HOVER=402;            // 門栓頂端（鎖著）；電磁鐵在門栓上方懸停時的下端
+const COMPASS={x:650,y:440,r:21};
+const DOORR={x:719,y:137,w:168,h:353};          // 門板（從背景切下，過關時往上升）
+const DOORC={x:803,y:318};
+const INFO={x:12,y:108,w:240,h:164};
+const RACK={x:12,y:278,w:240,h:62};
+const CON={x:12,y:346,w:240,h:220};
+const POSTER={x:634,y:236,w:42,h:56};
+const CHX=968,CHB=566,CHH=186;
+const LANT=[{x:641,y:160,on:.7},{x:960,y:160,on:1.15}];
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 隨機參數（每次重來都換） ==========
+   段A（電磁起重機）：吸力 F ＝ X ×（N／100）×（I／1 A）公斤重（鐵芯）；沒鐵芯、銅棒、木棒 → F÷40（幾乎沒磁力）。
+     X＝林博士紀錄「鐵芯、100 匝、1 A 最多吸住 X 公斤重」。電池串聯、線圈電阻固定 → 每顆 0.5 A（歐姆定律），4 顆＝2 A 超過保險絲 1.5 A。
+     吸起的片數 n＝min(10, floor(F／p))（吸力 ≥ 鐵片總重才吸得住）。秤盤要剛好 k 片（W＝k·p）。
+     匝數 4 種 × 電池 1–3 顆＝12 種組合，只有一種剛好 k 片（至少 3 種太輕、3 種太重；答案不是最小或最大組合，也不是紀錄本身 100 匝 1 A）。
+   段B（右手定則）：門栓是一根直立的磁鐵，頂端極性 boltTop 隨機（旁邊指南針看得出來）。
+     線圈正面導線的電流方向 fr＝sw×wind（+1 向右、−1 向左；wind 隨機＝線圈繞法），右手定則：正面向右 → N 在上、S 在下。
+     下端必須和門栓頂端異極（相吸）＋玩家判斷的「下端磁極」要對 → 4 種組合只有 1 種過。 */
+const NPOOL=[40,50,60,80,100,120,150,200];
+const Fof=(L,N,b,core)=>{const F=L.X*N/100*(.5*b);return core==='iron'?F:F/40};
+const liftN=(F,p)=>Math.min(PLATES,Math.floor(F/p+1e-9));
+function makeLayout(){
+  for(let t=0;t<20000;t++){
+    const ns=NPOOL.slice().sort(()=>Math.random()-.5).slice(0,4).sort((a,b)=>a-b);
+    const L={ns,X:2+Math.floor(Math.random()*7),p:[1,2,3][Math.floor(Math.random()*3)],k:3+Math.floor(Math.random()*5)};
+    const ans=[];let lo=0,hi=0;
+    for(const N of ns)for(let b=1;b<=3;b++){const n=liftN(Fof(L,N,b,'iron'),L.p);if(n===L.k)ans.push([N,b]);else if(n<L.k)lo++;else hi++}
+    if(ans.length!==1||lo<3||hi<3)continue;
+    const [aN,ab]=ans[0];if((aN===ns[3]&&ab===3)||(aN===ns[0]&&ab===1)||(aN===100&&ab===2))continue;
+    L.aN=aN;L.ab=ab;L.Wt=L.k*L.p;
+    L.boltTop=Math.random()<.5?'N':'S';L.wind=Math.random()<.5?1:-1;L.sw0=Math.random()<.5?1:-1;
+    return L;
+  }
+  return null;
+}
+let G=null;
+let core=null;                                 // 線圈裡的芯棒：null｜'iron'｜'copper'｜'wood'
+let Ni=0,bat=1,sw=1,pred=null;                 // 匝數索引、電池顆數、電流方向開關、玩家判斷的下端磁極
+let crane={x:STACK_X,y:REST_Y,load:0,on:false,swing:0};
+let stackN=PLATES,panN=0,plateFly=null,needle=0,needleTo=0,panState=0;   // panState：0 無、1 正確、-1 錯
+let bolt={y:BOLT_TOP0,stuck:false},latchOK=false,scaleOK=false,fuseT=-9,heatT=-9,poleShow=0,verifier=0;
+let stage='A',wrongA=0,wrongB=0,showNums=false,showRH=false,seq=null,rodDrag=null;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0,drag=null,sparks=[],smoke=[],firstTry=true;
+const RODS=[{id:'iron',name:'鐵棒',c0:'#8d8a84',c1:'#3c3a37'},{id:'copper',name:'銅棒',c0:'#f0a868',c1:'#8a4a1c'},{id:'wood',name:'木棒',c0:'#c9944f',c1:'#5a3818'}];
+function newLayout(){
+  G=makeLayout();
+  core=null;Ni=0;bat=1;sw=G.sw0;pred=null;crane={x:STACK_X,y:REST_Y,load:0,on:false,swing:0};
+  stackN=PLATES;panN=0;plateFly=null;needle=0;needleTo=0;panState=0;bolt={y:BOLT_TOP0,stuck:false};latchOK=false;scaleOK=false;
+  fuseT=-9;heatT=-9;poleShow=0;verifier=0;stage='A';wrongA=0;wrongB=0;showNums=false;showRH=false;seq=null;rodDrag=null;sparks=[];smoke=[];firstTry=true;
+  humOff();
+}
+const curI=()=>.5*bat;
+const curN=()=>G.ns[Ni];
+const Fnow=()=>Fof(G,curN(),bat,core);
+const frontDir=()=>sw*G.wind;                  // 線圈正面導線的電流方向（+1 向右）
+const bottomPole=()=>frontDir()>0?'S':'N';      // 右手定則：正面向右 → 拇指朝上 → 上端 N、下端 S
+const opp=p=>p==='N'?'S':'N';
+
+/* ========== 動畫時間軸 ========== */
+function run(steps,done){seq={steps,i:0,t:0,done};if(steps[0]&&steps[0].start)steps[0].start()}
+function stepSeq(dt){
+  if(!seq)return;const s=seq.steps[seq.i];if(!s){const f=seq.done;seq=null;f&&f();return}
+  seq.t+=dt;const k=Math.min(1,seq.t/Math.max(.001,s.d));if(s.f)s.f(k);
+  if(k>=1){if(s.end)s.end();seq.i++;seq.t=0;const n=seq.steps[seq.i];if(n&&n.start)n.start();if(!n){const f=seq.done;seq=null;f&&f()}}
+}
+const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+function moveTo(x){let x0;return{start:()=>{x0=crane.x;if(Math.abs(x-x0)>2)sfx.trolley()},d:Math.max(.05,Math.abs(x-crane.x)/260),f:k=>{crane.x=x0+(x-x0)*ease(k);crane.swing=Math.sin(k*Math.PI)*(x>x0?-1:1)*.06}}}
+function moveY(y,d=.7){let y0;return{start:()=>{y0=crane.y;sfx.winch()},d,f:k=>{crane.y=y0+(y-y0)*ease(k)}}}
+function wait(d,end,start){return{d,end,start}}
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width;let bx=align==='center'?x-tw/2-7:x-7;bx=Math.max(4,Math.min(W-tw-18,bx));
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function iron(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#6d6a63');g.addColorStop(.5,'#45423d');g.addColorStop(1,'#2a2825');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#14120f';ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function plate(x,y,glow){                      // 一片鐵片（x＝中心、y＝上緣）
+  const g=ctx.createLinearGradient(0,y,0,y+PLATE_H);g.addColorStop(0,'#8a8780');g.addColorStop(.45,'#55524c');g.addColorStop(1,'#2c2a27');
+  ctx.fillStyle=g;ctx.fillRect(x-PLATE_W/2,y,PLATE_W,PLATE_H-1);ctx.strokeStyle='#121110';ctx.lineWidth=1;ctx.strokeRect(x-PLATE_W/2+.5,y+.5,PLATE_W-1,PLATE_H-2);
+  ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(x-PLATE_W/2+2,y+1,PLATE_W-4,1.5);
+  if(glow){ctx.strokeStyle='rgba(255,215,120,.8)';ctx.strokeRect(x-PLATE_W/2-1,y-1,PLATE_W+2,PLATE_H+1)}
+}
+function drawStack(t){
+  iron(STACK_X-PLATE_W/2-6,FLOOR-STACK_BASE,PLATE_W+12,STACK_BASE+4);
+  for(let i=0;i<stackN;i++)plate(STACK_X,FLOOR-STACK_BASE-(i+1)*PLATE_H);
+  if(state==='play'&&stage==='A'){ctx.font=`bold 11px ${FONT}`;ctx.fillStyle='rgba(240,225,190,.8)';ctx.textAlign='center';ctx.fillText(`鐵片 ${stackN} 片`,STACK_X,FLOOR+20);ctx.fillText(`每片 ${G.p} 公斤重`,STACK_X,FLOOR+34);ctx.textAlign='left'}
+}
+function drawScale(t){
+  const x=SCALE_X;
+  iron(x-8,PAN_Y+6,16,FLOOR-PAN_Y-6);iron(x-40,FLOOR-6,80,10);
+  ctx.fillStyle='#3a342b';roundRect(x-50,PAN_Y,100,7,3);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke();   // 秤盤
+  for(let i=0;i<panN;i++)plate(x,PAN_Y-(i+1)*PLATE_H);
+  // 錶盤
+  const cx=x,cy=PAN_Y+38,r=23,max=PLATES*G.p;
+  ctx.fillStyle='#e9dcb8';ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=3;ctx.stroke();
+  const ang=v=>Math.PI*.8+Math.PI*1.4*(v/max);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1;for(let v=0;v<=max;v+=G.p){const a=ang(v);ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*(r-5),cy+Math.sin(a)*(r-5));ctx.lineTo(cx+Math.cos(a)*(r-1),cy+Math.sin(a)*(r-1));ctx.stroke()}
+  const aw=ang(G.Wt);ctx.strokeStyle='#d02a1a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx+Math.cos(aw)*(r-7),cy+Math.sin(aw)*(r-7));ctx.lineTo(cx+Math.cos(aw)*(r-1),cy+Math.sin(aw)*(r-1));ctx.stroke();
+  const an=ang(needle);ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(an)*(r-4),cy+Math.sin(an)*(r-4));ctx.stroke();ctx.fillStyle='#111';ctx.beginPath();ctx.arc(cx,cy,2.5,0,7);ctx.fill();
+  if(state==='play'||state==='quiz'){
+    const col=panState>0||scaleOK?'#9dffb5':panState<0?'#ff8a7a':'#ffe08a';
+    label(scaleOK?'✔ 秤盤鎖已開':`秤盤鎖：剛好 ${G.Wt} 公斤重`,x,PAN_Y+82,col,undefined,12);
+    if(panN>0&&!scaleOK)label(`${(panN*G.p)} 公斤重${panState<0?(panN<G.k?'（太輕）':'（太重）'):''}`,x,PAN_Y-panN*PLATE_H-12,col,undefined,12);
+  }
+}
+function drawBoltBox(t){
+  const x=BOLT_X;
+  // 連桿：門栓盒 → 門上的門閂
+  const sl=latchOK?-12:0;iron(x+22+sl,FLOOR-40,DOORR.x+18-(x+22),7);rivet(DOORR.x+12+sl,FLOOR-36.5,1.8);
+  // 門栓（直立磁鐵）：上半紅或藍取決於頂端極性——但不標字，要看指南針判斷
+  const by=bolt.y,bw=16,bh=FLOOR-14-by;
+  ctx.save();ctx.beginPath();ctx.rect(x-bw/2-2,0,bw+4,FLOOR-30);ctx.clip();
+  const g=ctx.createLinearGradient(x-bw/2,0,x+bw/2,0);g.addColorStop(0,'#777068');g.addColorStop(.5,'#b5ada0');g.addColorStop(1,'#56514a');
+  ctx.fillStyle=g;ctx.fillRect(x-bw/2,by,bw,bh);ctx.strokeStyle='#1a1816';ctx.lineWidth=1.2;ctx.strokeRect(x-bw/2+.5,by+.5,bw-1,bh);
+  ctx.fillStyle='#2a2622';ctx.fillRect(x-bw/2,by,bw,4);
+  ctx.restore();
+  iron(x-26,FLOOR-34,52,38);rivet(x-20,FLOOR-27);rivet(x+20,FLOOR-27);rivet(x-20,FLOOR-6);rivet(x+20,FLOOR-6);
+  ctx.fillStyle='#0b0a08';ctx.fillRect(x-10,FLOOR-34,20,4);
+  // 驗證燈
+  const vc=verifier>0?'#5dff8a':verifier<0?'#ff4b3e':'#5a3a22';ctx.save();if(verifier){ctx.shadowColor=vc;ctx.shadowBlur=10}ctx.fillStyle=vc;ctx.beginPath();ctx.arc(x,FLOOR-17,4,0,7);ctx.fill();ctx.restore();
+  if(state==='play'&&stage!=='A'){label('磁鐵門栓',x,FLOOR+22,'#d9c9a0','rgba(10,16,17,.75)',11)}
+  // 指南針（看門栓頂端是哪一極）
+  const c=COMPASS;iron(c.x-3,c.y+c.r,6,FLOOR-c.y-c.r);iron(c.x-12,FLOOR-4,24,6);
+  ctx.fillStyle='#e9dcb8';ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=3;ctx.stroke();
+  ctx.strokeStyle='rgba(60,40,20,.5)';ctx.lineWidth=1;for(let a=0;a<8;a++){const q=a*Math.PI/4;ctx.beginPath();ctx.moveTo(c.x+Math.cos(q)*(c.r-4),c.y+Math.sin(q)*(c.r-4));ctx.lineTo(c.x+Math.cos(q)*(c.r-1),c.y+Math.sin(q)*(c.r-1));ctx.stroke()}
+  // 指針：N（紅）端指向門栓頂端的 S 極；頂端是 N 時紅端指離門栓
+  const tx=x,ty=bolt.y+3;let a=Math.atan2(ty-c.y,tx-c.x);if(G.boltTop==='N')a+=Math.PI;
+  if(bolt.stuck||crane.on)a+=Math.sin(t*20)*.08;
+  const L=c.r-4,ux=Math.cos(a),uy=Math.sin(a),px=-uy*3.6,py=ux*3.6;
+  ctx.fillStyle='#d02a1a';ctx.beginPath();ctx.moveTo(c.x+ux*L,c.y+uy*L);ctx.lineTo(c.x+px,c.y+py);ctx.lineTo(c.x-px,c.y-py);ctx.fill();
+  ctx.fillStyle='#e8e3d8';ctx.beginPath();ctx.moveTo(c.x-ux*L,c.y-uy*L);ctx.lineTo(c.x+px,c.y+py);ctx.lineTo(c.x-px,c.y-py);ctx.fill();
+  ctx.strokeStyle='#333';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(c.x+ux*L,c.y+uy*L);ctx.lineTo(c.x+px,c.y+py);ctx.lineTo(c.x-ux*L,c.y-uy*L);ctx.lineTo(c.x-px,c.y-py);ctx.closePath();ctx.stroke();
+  ctx.fillStyle='#333';ctx.beginPath();ctx.arc(c.x,c.y,1.8,0,7);ctx.fill();
+  if(state==='play'&&stage!=='A'){label('指南針（紅＝N）',c.x,c.y-c.r-8,'#d9c9a0','rgba(10,16,17,.75)',11)}
+}
+function drawDoorLights(){                     // 門板上的兩道鎖燈
+  const L=[[scaleOK,'秤盤鎖'],[latchOK,'門栓']];
+  L.forEach(([on,txt],i)=>{const x=DOORR.x+26,y=258+i*30-doorOpen*(DOORR.h+10);if(y<DOORR.y)return;
+    iron(x-9,y-9,18,18);ctx.save();ctx.fillStyle=on?'#5dff8a':'#7a1d14';if(on){ctx.shadowColor='#5dff8a';ctx.shadowBlur=10}ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill();ctx.restore();
+    if(state==='play'||state==='quiz'){ctx.font=`bold 11px ${FONT}`;ctx.fillStyle=on?'#9dffb5':'#c9b48a';ctx.fillText(txt,x+14,y+4)}});
+}
+function drawDoor(t){
+  const k=colorSweep(),src=k>0?IMG.bg:greyBg(),s=src.width/W,{x,y,w,h}=DOORR;
+  if(doorOpen<=0)return;
+  const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#07090a');g.addColorStop(1,'#1d1a14');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);   // 門後的通道
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(x+w/2,y+h*.62,4,x+w/2,y+h*.62,150);r.addColorStop(0,`rgba(255,220,150,${.7*doorOpen})`);r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(x,y,w,h);ctx.restore();
+  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();const off=doorOpen*(h+10);ctx.drawImage(src,x*s,y*s,w*s,h*s,x,y-off,w,h);ctx.restore();
+}
+function drawRack(t){
+  const {x,y,w,h}=RACK;ctx.fillStyle='rgba(12,18,18,.8)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('🧲 芯棒架（拖進線圈裡）',x+10,y+17);
+  RODS.forEach((r,i)=>{const p=rodHome(i);
+    ctx.strokeStyle='rgba(201,163,90,.35)';ctx.lineWidth=1;ctx.strokeRect(p.x-31,p.y-9,62,18);
+    if(core!==r.id&&!(rodDrag&&rodDrag.id===r.id))drawRod(r,p.x,p.y,false,state==='play'&&stage==='A'&&!core&&!seq&&Math.sin(t*4)>.2);
+    ctx.font=`11px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.textAlign='center';ctx.fillText(r.name,p.x,y+h-5);ctx.textAlign='left'});
+}
+const rodHome=i=>({x:RACK.x+44+i*76,y:RACK.y+32});
+function drawRod(r,x,y,vertical,glow){
+  ctx.save();ctx.translate(x,y);if(vertical)ctx.rotate(Math.PI/2);
+  const g=ctx.createLinearGradient(0,-6,0,6);g.addColorStop(0,r.c0);g.addColorStop(1,r.c1);ctx.fillStyle=g;roundRect(-27,-6,54,12,3);ctx.fill();ctx.strokeStyle='#14120f';ctx.lineWidth=1;ctx.stroke();
+  if(r.id==='wood'){ctx.strokeStyle='rgba(60,35,12,.6)';ctx.beginPath();ctx.moveTo(-20,-1);ctx.lineTo(15,-2);ctx.stroke()}
+  if(glow){ctx.strokeStyle='rgba(255,215,120,.85)';ctx.lineWidth=2;roundRect(-30,-9,60,18,5);ctx.stroke()}
+  ctx.restore();
+}
+function drawCrane(t){
+  const x=crane.x,yb=crane.y,top=yb-7-MH-CAP;
+  // 小車＋鐵軌
+  iron(x-26,RAIL_Y,52,18);rivet(x-18,RAIL_Y+9);rivet(x+18,RAIL_Y+9);ctx.fillStyle='#22201d';for(const dx of [-16,16]){ctx.beginPath();ctx.arc(x+dx,RAIL_Y-1,5,0,7);ctx.fill()}
+  // 鋼索（兩條）
+  ctx.save();ctx.translate(x,RAIL_Y+18);ctx.rotate(crane.swing);ctx.translate(-x,-(RAIL_Y+18));
+  ctx.strokeStyle='#8a8478';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x-6,RAIL_Y+18);ctx.lineTo(x-6,top-6);ctx.moveTo(x+6,RAIL_Y+18);ctx.lineTo(x+6,top-6);ctx.stroke();
+  iron(x-12,top-10,24,10);
+  // 鐵殼（上）
+  iron(x-MW/2-4,top,MW+8,CAP);rivet(x-MW/2+2,top+7);rivet(x+MW/2-2,top+7);
+  // 芯棒（從線圈上下兩端露出一點）
+  const cy0=top+CAP,cy1=cy0+MH;
+  const hot=Math.max(0,1-(nowS-heatT)/2.2);
+  if(core){const r=RODS.find(q=>q.id===core),g=ctx.createLinearGradient(x-7,0,x+7,0);g.addColorStop(0,r.c1);g.addColorStop(.5,r.c0);g.addColorStop(1,r.c1);ctx.fillStyle=g;ctx.fillRect(x-7,cy0-2,14,MH+9);ctx.strokeStyle='#14120f';ctx.lineWidth=1;ctx.strokeRect(x-6.5,cy0-2,13,MH+9)}
+  else{ctx.fillStyle='#0b0a08';ctx.fillRect(x-7,cy1,14,3)}
+  // 線圈：一圈圈銅線（後半淡、前半亮）
+  ctx.fillStyle='rgba(40,22,8,.85)';ctx.fillRect(x-MW/2,cy0,MW,MH);
+  const rows=Math.round(6+Ni*2.5);                // 匝數越多，畫越多圈（示意）
+  for(let j=0;j<rows;j++){const yy=cy0+3+(MH-6)*(j+.5)/rows,hh=(MH-6)/rows;
+    const g=ctx.createLinearGradient(0,yy-hh/2,0,yy+hh/2);g.addColorStop(0,hot>0?`rgb(255,${150-90*hot},${80-60*hot})`:'#f3b26a');g.addColorStop(1,hot>0?'#8a2a10':'#8a4a1c');
+    ctx.fillStyle=g;roundRect(x-MW/2,yy-hh/2+.4,MW,hh-.8,hh/2);ctx.fill()}
+  ctx.strokeStyle='#3a1e08';ctx.lineWidth=1;ctx.strokeRect(x-MW/2+.5,cy0+.5,MW-1,MH-1);
+  // 正面電流方向箭頭（通電時發亮）
+  const fd=frontDir(),on=crane.on;
+  for(let j=0;j<3;j++){const yy=cy0+12+j*17,ax=x+fd*8;ctx.fillStyle=on?'#fff27a':'rgba(255,240,170,.55)';ctx.strokeStyle='#2a1606';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x-fd*10,yy-2);ctx.lineTo(ax-fd*2,yy-2);ctx.lineTo(ax-fd*2,yy-5);ctx.lineTo(ax+fd*6,yy);ctx.lineTo(ax-fd*2,yy+5);ctx.lineTo(ax-fd*2,yy+2);ctx.lineTo(x-fd*10,yy+2);ctx.closePath();ctx.fill();ctx.stroke()}
+  // 下方鐵殼邊（磁極面）
+  iron(x-MW/2-4,cy1,6,7);iron(x+MW/2-2,cy1,6,7);
+  // 電線：從頂部接到軌道
+  ctx.strokeStyle='#b0552a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+MW/2,cy0+4);ctx.bezierCurveTo(x+MW/2+14,cy0,x+30,RAIL_Y+40,x+22,RAIL_Y+18);ctx.stroke();
+  ctx.strokeStyle='#2a2a2a';ctx.beginPath();ctx.moveTo(x-MW/2,cy1-4);ctx.bezierCurveTo(x-MW/2-16,cy1-20,x-32,RAIL_Y+50,x-22,RAIL_Y+18);ctx.stroke();
+  ctx.restore();
+  // 通電：嗡嗡光暈＋磁極字
+  if(on){const a=.5+.5*Math.sin(t*30);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,cy1,2,x,cy1,60);g.addColorStop(0,`rgba(150,200,255,${(core==='iron'?.35:.12)*(.7+.3*a)})`);g.addColorStop(1,'rgba(120,170,255,0)');ctx.fillStyle=g;ctx.fillRect(x-60,cy1-60,120,120);ctx.restore();
+    if(core==='iron'){ctx.save();ctx.strokeStyle=`rgba(170,210,255,${.25+.15*a})`;ctx.lineWidth=1;ctx.setLineDash([3,4]);for(const s of [1,-1])for(const r of [34,50]){ctx.beginPath();ctx.ellipse(x+s*r*.62,(cy0+cy1)/2,r*.5,MH*.75+r*.15,0,0,7);ctx.stroke()}ctx.restore()}}
+  if(poleShow>0){const bp=bottomPole(),tp=opp(bp);ctx.save();ctx.globalAlpha=Math.min(1,poleShow);
+    for(const [p,yy] of [[tp,cy0-4],[bp,cy1+4]]){ctx.font=`900 15px ${FONT}`;ctx.fillStyle=p==='N'?'#ff5a45':'#4aa8ff';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=8;ctx.textAlign='center';ctx.fillText(p,x+MW/2+14,yy+5)}
+    ctx.restore();ctx.textAlign='left'}
+  // 吸住的鐵片
+  for(let i=0;i<crane.load;i++)plate(x,yb+i*PLATE_H);
+  if(stage==='B'&&state==='play'&&!crane.on)label('黃箭頭＝線圈正面的電流方向',x,top-14,'#ffe9a8','rgba(10,16,17,.8)',11);
+  // 判斷用的 N/S 牌（段B，玩家選的）
+  if(stage==='B'&&pred&&state==='play'&&!crane.on){label(`你判斷下端：${pred}`,x-MW/2-80,cy1+30,pred==='N'?'#ff8a7a':'#8ac8ff','rgba(10,16,17,.85)',11)}
+  // 右手定則提示（段B 錯 2 次後）
+  if(showRH&&stage==='B'&&state==='play'){const up=frontDir()>0;ctx.save();ctx.strokeStyle='#ffe08a';ctx.lineWidth=2;ctx.setLineDash([5,3]);
+    ctx.beginPath();ctx.ellipse(x,(cy0+cy1)/2,MW/2+12,10,0,0,7);ctx.stroke();ctx.setLineDash([]);
+    const ax=x-MW/2-16,ay0=up?cy1:cy0,ay1=up?cy0-20:cy1+20;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(ax,ay0);ctx.lineTo(ax,ay1);ctx.stroke();
+    ctx.fillStyle='#ffe08a';ctx.beginPath();ctx.moveTo(ax,ay1+(up?-9:9));ctx.lineTo(ax-6,ay1);ctx.lineTo(ax+6,ay1);ctx.fill();ctx.restore();
+    ctx.font=`bold 11px ${FONT}`;const t1='右手四指順著電流彎',t2='拇指指向＝N 極';ctx.textAlign='right';ctx.fillStyle='rgba(10,16,17,.85)';roundRect(ax-118,(cy0+cy1)/2-22,106,40,6);ctx.fill();
+    ctx.fillStyle='#ffe08a';ctx.fillText(t1,ax-16,(cy0+cy1)/2-6);ctx.fillText(t2,ax-16,(cy0+cy1)/2+10);ctx.textAlign='left'}
+  if(showNums&&stage==='A'&&state==='play'){const F=Fnow();
+    label(core==='iron'?`吸力 ＝ ${G.X}×${curN()}/100×${curI().toFixed(1)} ＝ ${+F.toFixed(2)} 公斤重`:`沒有鐵芯：吸力只有 ${+F.toFixed(2)} 公斤重`,x+20,top-16,'#7fe3ff','rgba(10,16,17,.92)',12)}
+}
+function drawConsole(t){
+  const {x,y,w,h}=CON;ctx.fillStyle='rgba(12,18,18,.86)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('🔌 起重機控制台',x+10,y+17);
+  // 保險絲
+  const fb=nowS-fuseT<1.8;ctx.fillStyle='#1a2324';roundRect(x+150,y+6,82,16,5);ctx.fill();ctx.strokeStyle=fb?'#ff4b3e':'#5f6f6c';ctx.lineWidth=1;ctx.stroke();
+  ctx.font=`10px ${FONT}`;ctx.fillStyle=fb?'#ff8a7a':'#a99f8a';ctx.fillText(fb?'保險絲 熔斷！':'保險絲 1.5 A',x+158,y+18);
+  // 匝數
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#e2c487';ctx.fillText('線圈匝數',x+10,y+44);
+  G.ns.forEach((n,i)=>{const b=BTN.turn(i);btn(b,`${n}`,i===Ni)});
+  // 電池
+  ctx.fillStyle='#e2c487';ctx.fillText('電池',x+10,y+84);
+  for(let i=0;i<4;i++){const bx=x+44+i*25,by=y+70;ctx.fillStyle='#0b1112';ctx.fillRect(bx,by,23,20);ctx.strokeStyle='#5f6f6c';ctx.strokeRect(bx+.5,by+.5,22,19);
+    if(i<bat){const g=ctx.createLinearGradient(bx,0,bx+22,0);g.addColorStop(0,'#3a4b55');g.addColorStop(.5,'#7d93a0');g.addColorStop(1,'#2a3640');ctx.fillStyle=i===3?'#8a3a2a':g;ctx.fillRect(bx+2,by+3,17,14);ctx.fillStyle='#d6b06a';ctx.fillRect(bx+19,by+7,3,6);
+      ctx.fillStyle='#fff';ctx.font=`bold 9px ${FONT}`;ctx.fillText('+',bx+13,by+13)}}
+  btn(BTN.minus,'－',false);btn(BTN.plus,'＋',false);
+  // 安培計
+  const ax=x+214,ay=y+96,r=22,I=crane.on?curI():0;ctx.fillStyle='#e9dcb8';ctx.beginPath();ctx.arc(ax,ay,r,Math.PI,0);ctx.closePath();ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=2;ctx.stroke();
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1;for(let v=0;v<=2;v+=.5){const a=Math.PI+Math.PI*v/2;ctx.beginPath();ctx.moveTo(ax+Math.cos(a)*(r-5),ay+Math.sin(a)*(r-5));ctx.lineTo(ax+Math.cos(a)*(r-1),ay+Math.sin(a)*(r-1));ctx.stroke()}
+  ctx.strokeStyle='#d02a1a';ctx.beginPath();const a15=Math.PI*1.75;ctx.moveTo(ax+Math.cos(a15)*(r-6),ay+Math.sin(a15)*(r-6));ctx.lineTo(ax+Math.cos(a15)*(r-1),ay+Math.sin(a15)*(r-1));ctx.lineWidth=2;ctx.stroke();
+  const an=Math.PI+Math.PI*Math.min(2.1,I+(I>0?Math.sin(t*40)*.01:0))/2;ctx.strokeStyle='#111';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+Math.cos(an)*(r-4),ay+Math.sin(an)*(r-4));ctx.stroke();
+  ctx.font=`bold 10px ${FONT}`;ctx.fillStyle='#e2c487';ctx.textAlign='center';ctx.fillText(`A　${(curI()).toFixed(1)} A`,ax,ay+13);ctx.textAlign='left';
+  // 電流方向
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#e2c487';ctx.fillText('電流方向',x+10,y+137);
+  btn(BTN.sw,sw>0?'正接 ⇄':'反接 ⇄',false);
+  const pa=stage==='B';ctx.font=`bold 11px ${FONT}`;ctx.fillStyle=pa?'#e2c487':'#6f6858';ctx.fillText('下端是',x+142,y+137);
+  btn(BTN.pN,'N',pred==='N',!pa);btn(BTN.pS,'S',pred==='S',!pa);
+  // 動作鈕
+  const busy=!!seq||state!=='play'||stage==='done';
+  btn(BTN.go,stage==='A'?'⬇ 放下電磁鐵吸鐵片':stage==='B'?'⚡ 通電，吸起門栓':'✔ 完成',false,busy,true);
+}
+const BTN={turn:i=>({x:CON.x+72+i*41,y:CON.y+28,w:38,h:24}),minus:{x:CON.x+146,y:CON.y+68,w:22,h:24},plus:{x:CON.x+170,y:CON.y+68,w:22,h:24},
+  sw:{x:CON.x+70,y:CON.y+120,w:66,h:26},pN:{x:CON.x+182,y:CON.y+120,w:24,h:26},pS:{x:CON.x+210,y:CON.y+120,w:24,h:26},go:{x:CON.x+10,y:CON.y+160,w:CON.w-20,h:46}};
+function btn(b,txt,sel,dis,big){
+  ctx.fillStyle=dis?'#151c1d':sel?'#6b5228':big?'#2b3a2a':'#223334';roundRect(b.x,b.y,b.w,b.h,big?10:6);ctx.fill();ctx.strokeStyle=sel?'#ffd27a':dis?'#33403f':big?'#9dc97a':'#5f6f6c';ctx.lineWidth=sel?2:1.3;ctx.stroke();
+  ctx.font=`bold ${big?16:12}px ${FONT}`;ctx.fillStyle=dis?'#56605e':sel?'#fff2c8':'#f1e6cf';ctx.textAlign='center';ctx.fillText(txt,b.x+b.w/2,b.y+b.h/2+(big?6:4.5));ctx.textAlign='left';
+}
+const inB=(b,x,y)=>x>=b.x-3&&x<=b.x+b.w+3&&y>=b.y-3&&y<=b.y+b.h+3;
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.82)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const rows=[['鐵片',`每片 ${G.p} 公斤重（共 ${PLATES} 片）`],['秤盤鎖',`剛好 ${G.Wt} 公斤重才打開`],['電池','每顆 0.5 A，可裝 1–4 顆'],['保險絲','1.5 A，超過就熔斷']];
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚙ 工坊數據',x+10,y+19);
+  rows.forEach((r,i)=>{ctx.font=`12px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText(r[0],x+10,y+40+i*19);ctx.fillStyle='#f1e6cf';ctx.font=`bold 12px ${FONT}`;ctx.fillText(r[1],x+60,y+40+i*19)});
+  ctx.fillStyle='rgba(201,163,90,.3)';ctx.fillRect(x+10,y+111,w-20,1);
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#ffd0b0';ctx.fillText('📒 林博士的紀錄：鐵芯、100 匝、1 A',x+10,y+129);
+  ctx.fillText(`　 → 最多吸住 ${G.X} 公斤重`,x+10,y+145);
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText('吸力 ≥ 鐵片總重，才吸得住',x+10,y+h-4);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#b0552a';for(let i=0;i<5;i++)ctx.fillRect(x+12,y+20+i*5,18,3);ctx.fillStyle='#3a3a3a';ctx.fillRect(x+19,y+16,4,32);
+  ctx.fillStyle='#c22';ctx.font='bold 9px sans-serif';ctx.fillText('N',x+30,y+22);ctx.fillStyle='#1a7fb0';ctx.fillText('S',x+30,y+50);
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記6',x+5,y+12);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawFx(){
+  const dt=1/60;
+  sparks=sparks.filter(s=>(s.life-=dt)>0);sparks.forEach(s=>{s.vy+=500*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;ctx.strokeStyle=`rgba(255,${200+Math.random()*55},120,${Math.min(1,s.life*2)})`;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-s.vx*.02,s.y-s.vy*.02);ctx.stroke()});
+  smoke=smoke.filter(s=>(s.life-=dt)>0);smoke.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.r+=12*dt;ctx.fillStyle=`rgba(110,105,100,${.45*s.life/s.l0})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});
+  if(plateFly){const f=plateFly,k=Math.min(1,f.t/f.d);for(let i=0;i<f.n;i++){const x0=f.x0,y0=f.y0-(i+1)*PLATE_H,x1=f.x1,y1=f.y1-(i+1)*PLATE_H,e=ease(k);plate(x0+(x1-x0)*e,y0+(y1-y0)*e-Math.sin(k*Math.PI)*60)}}
+}
+function burst(x,y,n=18){for(let i=0;i<n;i++){const a=-Math.PI*Math.random();sparks.push({x,y,vx:Math.cos(a)*(60+Math.random()*200),vy:Math.sin(a)*(80+Math.random()*220),life:.4+Math.random()*.5})}}
+function puff(x,y,n=8){for(let i=0;i<n;i++)smoke.push({x:x+(Math.random()-.5)*20,y,vx:(Math.random()-.5)*20,vy:-20-Math.random()*30,r:5+Math.random()*6,life:1.6,l0:1.6})}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.35),w=img.width*hgt/img.height;
+  let cx=CHX-(CHX-DOORC.x)*crawl,y=CHB-crawl*60-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const MAXW=320,lines=[];let cur='';         // 長句換行，泡泡靠右，不擋到電磁鐵
+    for(const ch of bubble.text){if(ctx.measureText(cur+ch).width>MAXW&&cur){lines.push(cur);cur=ch}else cur+=ch}if(cur)lines.push(cur);
+    const tw=Math.max(...lines.map(l=>ctx.measureText(l).width)),bh=14+lines.length*21,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-14-bh;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,bh,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+bh);ctx.lineTo(cx+4,by+bh+12);ctx.lineTo(cx+10,by+bh);ctx.fill();
+    ctx.fillStyle='#22190f';lines.forEach((l,i)=>ctx.fillText(l,bx+14,by+22+i*21));
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 工坊的顏色：遊戲中整間工坊是灰暗的（全灰階＋壓暗、燈泡熄滅）。
+   開門：光從門洞湧進來 → 顏色從門口往外一圈圈擴散回來 → 兩盞燈泡依序點亮 → 黃銅管線與銅線發出金光 → 光束裡飄著灰塵。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>12&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,236,170,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y,9,12,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y,1,L.x,L.y,8);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-9,L.y-9,18,18)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05+Math.PI*.5,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:DOORR.x+10+Math.random()*(DOORR.w-20),y:DOORR.y+20+Math.random()*(DOORR.h-40),vx:-10-Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawDoor(t);drawGlow(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawDoorLights();drawInfo();drawRack(t);drawConsole(t);drawPoster(t);ctx.restore()}
+  drawStack(t);drawScale(t);drawBoltBox(t);drawCrane(t);
+  if(rodDrag){const r=RODS.find(q=>q.id===rodDrag.id);drawRod(r,rodDrag.x,rodDrag.y,nearMagnet(rodDrag.x,rodDrag.y),true);
+    if(nearMagnet(rodDrag.x,rodDrag.y))label('放進線圈',crane.x,crane.y-MH-CAP-24,'#9dffb5')}
+  drawFx();
+  drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false,hum=null;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+function humOn(level){if(!ac||hum)return;const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();o.type='sawtooth';o.frequency.value=60;o2.type='sine';o2.frequency.value=120;g.gain.value=0;g.gain.setTargetAtTime(.03+.05*level,ac.currentTime,.05);o.connect(g);o2.connect(g);g.connect(master);o.start();o2.start();hum={o,o2,g}}
+function humOff(){if(!hum||!ac){hum=null;return}const h=hum;hum=null;h.g.gain.setTargetAtTime(0,ac.currentTime,.05);setTimeout(()=>{try{h.o.stop();h.o2.stop()}catch(e){}},300)}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  thud:()=>{noise(.5,.45,160);tone(60,.4,'sine',.45,0,35)},
+  clank:()=>{tone(1200,.08,'square',.1);tone(640,.25,'triangle',.18,.02);noise(.18,.3,2500)},
+  plates:()=>{for(let i=0;i<4;i++)tone(900+Math.random()*700,.1,'triangle',.07,i*.05);noise(.25,.2,1800)},
+  spark:()=>{noise(.12,.6,6000);noise(.3,.35,2200);tone(90,.3,'sawtooth',.2,0,40)},
+  buzz:()=>{tone(150,.5,'square',.12);tone(155,.5,'square',.1)},
+  winch:()=>{tone(220,.35,'sawtooth',.03,0,180)},trolley:()=>{noise(.5,.08,500)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【電磁域・起重工坊】頭頂的鐵軌上掛著一台起重機，吊鉤的位置是一顆纏滿銅線的線圈。出口的鐵門上了兩道鎖。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……第一道是秤盤鎖，要放上剛好的重量。電磁鐵通了電才有磁力，吸多吸少，看你怎麼調。'},
+  {who:'linS',signal:true,text:'第二道……門栓本身就是一根磁鐵。電磁鐵哪一端是 N 極，要用右手——（訊號雜音）'},
+  {who:'owl',text:'線圈、電池、鐵棒都給你了。調得太弱吸不起來，太強嘛……一樣不對。呵呵呵。'},
+  {who:'me',text:'先把電磁鐵組好，放下去吸吸看。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】鐵門升起，起重工坊從門口一圈圈恢復了顏色，浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候我打翻媽媽的針線盒，大頭針撒了一地。爸爸拿來一根大鐵釘，在上面一圈一圈纏電線，接上電池。'},
+  {who:'lin',text:'鐵釘一靠近，針就一根根跳上來。「多繞幾圈，吸得更多。」他把電池拿掉，針全掉回盒子裡：「電一停，磁就沒了。」'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+function nearMagnet(x,y){const cy=crane.y-7-MH/2;return Math.abs(x-crane.x)<52&&Math.abs(y-cy)<64}
+const idleA=()=>state==='play'&&!seq;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷器材（芯棒、線圈、控制台），筆記最後：器材疊在筆記上面時一樣點得到
+  if(state==='play'){
+    for(let i=0;i<3;i++){const p=rodHome(i);if(Math.abs(x-p.x)<34&&Math.abs(y-p.y)<16&&core!==RODS[i].id){
+      if(stage!=='A'){say('鐵芯留在線圈裡就好。',2.4);return}
+      if(seq){return}
+      rodDrag={id:RODS[i].id,x,y,x0:x,y0:y,from:'rack'};cv.setPointerCapture(e.pointerId);sfx.click();return}}
+    if(core&&nearMagnet(x,y)&&Math.abs(x-crane.x)<30){
+      if(stage!=='A'){say('鐵芯留在線圈裡就好。',2.4);return}
+      if(seq||crane.x!==STACK_X||crane.load)return;
+      rodDrag={id:core,x,y,x0:x,y0:y,from:'coil'};core=null;cv.setPointerCapture(e.pointerId);sfx.click();return}
+    for(let i=0;i<G.ns.length;i++)if(inB(BTN.turn(i),x,y)){if(seq)return;Ni=i;sfx.click();return}
+    if(inB(BTN.minus,x,y)){if(seq)return;bat=Math.max(1,bat-1);sfx.click();return}
+    if(inB(BTN.plus,x,y)){if(seq)return;bat=Math.min(4,bat+1);sfx.click();if(bat===4)say('四顆……會不會太多？',2.4);return}
+    if(inB(BTN.sw,x,y)){if(seq)return;sw=-sw;sfx.click();if(stage==='A'&&firstTry)say('電流方向反過來了……鐵片在乎嗎？',2.6);return}
+    if(stage==='B'&&inB(BTN.pN,x,y)){if(seq)return;pred='N';sfx.click();return}
+    if(stage==='B'&&inB(BTN.pS,x,y)){if(seq)return;pred='S';sfx.click();return}
+    if(inB(BTN.go,x,y)){if(seq)return;if(stage==='A')doLift();else if(stage==='B')doBolt();return}
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{const [x,y]=pos(e);if(rodDrag){rodDrag.x=x;rodDrag.y=y}});
+function endDrag(){
+  if(!rodDrag)return;const r=rodDrag;rodDrag=null;
+  const tap=Math.hypot(r.x-r.x0,r.y-r.y0)<8;
+  if((r.from==='rack'&&(tap||nearMagnet(r.x,r.y)))||(r.from==='coil'&&nearMagnet(r.x,r.y)&&!tap)){
+    core=r.id;sfx.clank();const m=RODS.find(q=>q.id===r.id).name;say(`把${m}插進線圈裡。`,2.2);return}
+  sfx.click();                                  // 放回芯棒架
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+
+function doLift(){                              // 段A：放下電磁鐵 → 通電 → 吸起 n 片 → 移到秤盤 → 斷電放下
+  firstTry=false;const top=FLOOR-STACK_BASE-stackN*PLATE_H;let n=0,blown=false;
+  run([moveTo(STACK_X),moveY(top,.75),
+    wait(.55,()=>{if(bat>=4){blown=true;crane.on=false;humOff();fuseT=nowS;heatT=nowS;sfx.spark();burst(CON.x+190,CON.y+14,14);burst(crane.x,crane.y-30,16);puff(crane.x,crane.y-40,10);shake=10;charMood='panic';
+        say('啪！電流 2 A 超過保險絲 1.5 A，保險絲熔斷了！',3.4);owlSay('電池塞越多越好？燒啦～',2.6);return}
+      n=liftN(Fnow(),G.p)},()=>{if(bat<4){crane.on=true;humOn(Math.min(1,Fnow()/10));poleShow=0}}),
+    {start:()=>{if(!blown&&n>0){stackN-=n;crane.load=n;sfx.plates()}sfx.winch()},d:.8,f:k=>{crane.y=top+(REST_Y-top)*ease(k)}}],
+    ()=>{
+      if(blown){charMood='idle';return}
+      if(n===0){crane.on=false;humOff();
+        say(core==='iron'?'一片都吸不起來……磁力太弱了。':!core?'線圈裡空空的……一片都吸不起來。':`${RODS.find(q=>q.id===core).name}好像沒有用……一片都吸不起來。`,3.4);
+        if(core!=='iron'&&Math.random()<.7)owlSay(core?'不是什麼棒子都會被磁化喔。':'空心的線圈？真大方。',2.8);return}
+      say(`吸起 ${n} 片＝${n*G.p} 公斤重，放到秤盤上……`,2.4);
+      const py=PAN_Y-n*PLATE_H;
+      run([moveTo(SCALE_X),moveY(py,.6),
+        wait(.9,null,()=>{crane.on=false;humOff();panN=n;crane.load=0;sfx.thud();needleTo=n*G.p}),
+        wait(.2,()=>{judgeScale(n)}),moveY(REST_Y,.6)],()=>afterScale(n));
+    });
+}
+function judgeScale(n){
+  if(n===G.k){panState=1;scaleOK=true;sfx.clank();sfx.hit();charMood='cheer';say('剛好！秤盤鎖打開了！',3);post('progress',{step:1,total:3,label:'秤盤鎖（電磁鐵吸力）'})}
+  else{panState=-1;sfx.wrong();wrongA++;charMood='panic';say(n<G.k?`才 ${n*G.p} 公斤重，太輕了……磁力要再強一點。`:`${n*G.p} 公斤重，太重了！吸太多片了。`,3.4);
+    owlSay(n<G.k?['太輕啦～','這點磁力，連門都不想理你。'][Math.min(wrongA-1,1)]:['磁力越強越好？才不。','剛好，懂嗎？剛——好。'][Math.min(wrongA-1,1)],2.8);
+    if(wrongA>=2&&!showNums){showNums=true;setTimeout(()=>say('線圈上方浮出吸力的算式了……',3.5),2200)}}
+}
+function afterScale(n){
+  if(n===G.k){                                 // 進段B：吊車移到門栓上方
+    setTimeout(()=>{if(state!=='play')return;run([moveTo(BOLT_X),moveY(BOLT_HOVER,.7)],()=>{stage='B';pred=null;charMood='idle';
+      say('門栓是一根磁鐵！電磁鐵下端要跟它相吸才拉得起來。',4.4);setTimeout(()=>{if(stage==='B'&&state==='play')owlSay('同極相斥，猜錯就頂回去喔。',3)},1800)})},900);
+    return}
+  setTimeout(()=>{if(state!=='play')return;const m=panN;panState=0;needleTo=0;
+    plateFly={n:m,x0:SCALE_X,y0:PAN_Y,x1:STACK_X,y1:FLOOR-STACK_BASE-stackN*PLATE_H,t:0,d:.7};panN=0;sfx.plates();
+    run([wait(.72,()=>{stackN+=m;plateFly=null;if(timeLeft>60)charMood='idle'}),moveTo(STACK_X)],null)},1300);
+}
+function doBolt(){                              // 段B：通電 → 下端磁極和門栓頂端相吸／相斥
+  if(!pred){say('先判斷：通電後電磁鐵「下端」是 N 還是 S？按控制台的 N／S。',4);sfx.click();return}
+  if(bat>=4){fuseT=nowS;heatT=nowS;sfx.spark();burst(CON.x+190,CON.y+14,14);burst(crane.x,crane.y-30,12);shake=8;say('保險絲又熔斷了！電池拿掉一顆。',3);return}
+  const bp=bottomPole(),attract=bp!==G.boltTop,right=pred===bp&&attract;
+  run([wait(.4,null,()=>{crane.on=true;humOn(.6);poleShow=1}),
+    attract?{start:()=>{sfx.clank()},d:.3,f:k=>{bolt.y=BOLT_TOP0+(BOLT_HOVER-BOLT_TOP0)*k*k},end:()=>{bolt.stuck=true;shake=5}}
+           :{start:()=>{sfx.thud();sfx.spark();burst(BOLT_X,BOLT_TOP0-10,14);shake=10},d:.35,f:k=>{bolt.y=BOLT_TOP0+10*Math.sin(Math.min(1,k*2)*Math.PI/2);crane.y=BOLT_HOVER-14*Math.sin(k*Math.PI);crane.swing=Math.sin(k*Math.PI*3)*.05}},
+    wait(.35,()=>{
+      if(right){seq.steps.splice(seq.i+1);verifier=1;latchOK=true;sfx.hit();charMood='cheer';stage='done';say('吸住了！門栓拉起來，第二道鎖也開了！',3.4);post('progress',{step:2,total:3,label:'磁力門栓（右手定則）'});
+        setTimeout(()=>owlSay('……門鎖還要最後一道驗證。答對才放你走。',3.2),900);setTimeout(()=>{if(state==='play')showQuiz()},2400);return}
+      verifier=-1;sfx.buzz();wrongB++;charMood='panic';
+      if(!attract&&pred===bp)say(`下端真的是 ${bp} 極……可是門栓頂端也是 ${bp}，同極相斥被頂回去了！`,4.2);
+      else if(!attract)say(`被頂回去了！而且下端其實是 ${bp} 極，不是 ${pred}。`,4);
+      else say(`門栓吸起來了，可是驗證燈說：下端是 ${bp} 極，不是 ${pred}！`,4.2);
+      owlSay(['右手呢？右手長來做什麼的？','四指、拇指，分得清楚嗎？','同極相斥……你上課有在聽嗎？'][Math.min(wrongB-1,2)],2.8);
+      if(wrongB>=2&&!showRH){showRH=true;setTimeout(()=>say('線圈旁邊浮出一隻右手的提示……',3.5),2600)}}),
+    wait(1.6,()=>{crane.on=false;humOff();poleShow=0;verifier=0;bolt.stuck=false}),
+    {d:.3,f:k=>{bolt.y=bolt.y+(BOLT_TOP0-bolt.y)*k;crane.y=crane.y+(BOLT_HOVER-crane.y)*k}}],()=>{if(stage==='done')return;crane.y=BOLT_HOVER;bolt.y=BOLT_TOP0;crane.swing=0;if(timeLeft>60&&stage==='B')charMood='idle'});
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function drawSolenoid(c,x,y,w,h,dir,opt={}){     // 共用：直立線圈（dir＝正面電流 +1 向右）
+  c.fillStyle='#555';c.fillRect(x-7,y-10,14,h+20);
+  for(let j=0;j<7;j++){const yy=y+(j+.5)*h/7;c.fillStyle='#d9853a';c.beginPath();c.ellipse(x,yy,w/2,h/16,0,0,7);c.fill();c.strokeStyle='#6a3410';c.lineWidth=1;c.stroke()}
+  c.fillStyle=opt.arrow||'#c22';c.strokeStyle=opt.arrow||'#c22';c.lineWidth=2.5;
+  for(let j=1;j<7;j+=2){const yy=y+(j+.5)*h/7+h/16;c.beginPath();c.moveTo(x-dir*w/3,yy);c.lineTo(x+dir*w/3,yy);c.stroke();c.beginPath();c.moveTo(x+dir*w/3+dir*7,yy);c.lineTo(x+dir*w/3,yy-5);c.lineTo(x+dir*w/3,yy+5);c.fill()}
+}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=220;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);c.textAlign='center';
+  // 左：右手定則
+  drawSolenoid(c,110,50,70,120,1);
+  c.strokeStyle='#1a7fb0';c.lineWidth=5;c.beginPath();c.moveTo(190,170);c.lineTo(190,50);c.stroke();c.fillStyle='#1a7fb0';c.beginPath();c.moveTo(190,36);c.lineTo(181,54);c.lineTo(199,54);c.fill();
+  c.font='bold 15px sans-serif';c.fillStyle='#c22';c.fillText('N',110,40);c.fillStyle='#1a7fb0';c.fillText('S',110,200);
+  c.fillStyle='#3a2a18';c.font='bold 13px sans-serif';c.fillText('紅箭頭＝正面電流',110,216);c.fillText('拇指',214,110);
+  c.font='bold 13px sans-serif';c.fillText('四指順電流彎',250,140);c.fillText('拇指＝N 極',250,158);
+  // 右：指南針
+  const cx=470,cy=110;c.fillStyle='#777';c.fillRect(cx-90,cy-14,70,28);c.fillStyle='#1a7fb0';c.fillRect(cx-90,cy-14,35,28);c.fillStyle='#c22';c.fillRect(cx-55,cy-14,35,28);
+  c.fillStyle='#fff';c.font='bold 14px sans-serif';c.fillText('S',cx-72,cy+5);c.fillText('N',cx-37,cy+5);
+  c.fillStyle='#fff';c.beginPath();c.arc(cx+40,cy,26,0,7);c.fill();c.strokeStyle='#b88f45';c.lineWidth=3;c.stroke();
+  c.fillStyle='#e8e3d8';c.beginPath();c.moveTo(cx+18,cy);c.lineTo(cx+40,cy-5);c.lineTo(cx+40,cy+5);c.fill();c.fillStyle='#c22';c.beginPath();c.moveTo(cx+62,cy);c.lineTo(cx+40,cy-5);c.lineTo(cx+40,cy+5);c.fill();
+  c.fillStyle='#3a2a18';c.font='bold 13px sans-serif';c.fillText('磁鐵 N 端旁：指南針紅端（N）指離',cx-10,cy+50);c.fillText('S 端旁：紅端指向它',cx-10,cy+68);
+  c.font='bold 16px sans-serif';c.fillText('磁力 ∝ 匝數 × 電流　＋鐵芯 大增',w/2,24);c.textAlign='left';
+}
+
+/* ========== 觀念題 ========== */
+const Q={text:'下列哪一種做法「不能」讓電磁鐵的磁力變強？',
+  opts:[['把電池的正負極對調',true],['增加線圈的匝數',false],['加大通過線圈的電流',false],['在線圈中放入鐵棒',false]]};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  drawSolenoid(c,300,40,90,120,1,{arrow:'#ffd27a'});
+  c.strokeStyle='#d9853a';c.lineWidth=2.5;c.beginPath();c.moveTo(345,60);c.lineTo(470,60);c.lineTo(470,95);c.moveTo(470,125);c.lineTo(470,175);c.lineTo(255,175);c.lineTo(255,150);c.stroke();
+  c.fillStyle='#7d93a0';c.fillRect(455,95,30,30);c.fillStyle='#fff';c.font='bold 14px sans-serif';c.textAlign='center';c.fillText('+',470,92);c.fillText('電池',520,115);
+  c.fillStyle='#ffd27a';c.fillText('鐵芯',300,30);c.fillText('線圈',200,105);c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();humOff();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();post('progress',{step:3,total:3,label:'觀念題'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(txt.includes('鐵棒')?'鐵芯會被磁化，磁力大增。這個「能」。':'這個明明能讓磁力變強。再想想？',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';rodDrag=null;humOff();['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;crawl=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('先挑一根芯棒拖進線圈，再調匝數和電池。',4.5),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'elec6',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play'||seq)return;
+  if(stage==='A'){core='iron';Ni=G.ns.indexOf(G.aN);bat=G.ab;doLift()}
+  else if(stage==='B'){pred=opp(G.boltTop);if(bottomPole()!==pred)sw=-sw;doBolt()}};
+newLayout();
+// 給自動測試用（不影響遊戲）
+window.__e6={get G(){return G},get state(){return state},get stage(){return stage},get core(){return core},get Ni(){return Ni},get bat(){return bat},get sw(){return sw},get pred(){return pred},
+  get busy(){return !!seq},get panN(){return panN},get stackN(){return stackN},get wrongA(){return wrongA},get wrongB(){return wrongB},get scaleOK(){return scaleOK},get latchOK(){return latchOK},
+  makeLayout,Fof,liftN,bottomPole,newLayout,
+  rodPt:id=>{const i=RODS.findIndex(r=>r.id===id);const p=rodHome(i);return [p.x,p.y]},magPt:()=>[crane.x,crane.y-7-MH/2],
+  btn:k=>{const b=typeof k==='number'?BTN.turn(k):BTN[k];return [b.x+b.w/2,b.y+b.h/2]},posterPt:()=>[POSTER.x+POSTER.w/2,POSTER.y+POSTER.h/2]};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='6';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state==='play'||state==='quiz'||state==='door')stepSeq(dt);
+  if(plateFly)plateFly.t+=dt;
+  needle+=(needleTo-needle)*Math.min(1,dt*6);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>

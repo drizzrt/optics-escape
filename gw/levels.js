@@ -52,9 +52,10 @@ window.GW_REGIONS = [
     boss:{ id:'sound-boss', title:'區域魔王：失調交響塔', url:null },
     island:{ poly:[[265,600],[330,545],[345,490],[470,480],[570,540],[620,640],[560,700],[470,725],[380,725],[305,680]],
       label:[445,748], boss:[590,665], dots:[[320,640],[365,670],[410,690],[460,700],[510,680],[545,640],[505,600]] } },
-  { id:'elec',   name:'電域',   law:'電的法則',     color:'#ff7a6b', open:false, boss:null,
+  { id:'elec',   name:'電磁域', law:'電與磁的法則', color:'#ff7a6b', open:true,
+    boss:{ id:'elec-boss', title:'區域魔王：城市電網', url:null },
     island:{ poly:[[700,600],[760,500],[790,455],[950,440],[1005,560],[970,660],[880,705],[760,690]],
-      label:[855,728], boss:null, dots:[] } }
+      label:[855,728], boss:[985,620], dots:[[745,640],[790,665],[840,680],[890,670],[930,640],[955,595],[905,560]] } }
 ];
 window.GW_CORE = { id:'core-boss', title:'核心失序：夜鴞', url:null };
 
@@ -91,6 +92,14 @@ window.GW_LEVELS = [
   { id:'sound5', region:'sound', order:5, title:'示波器之鎖', law:'響度與振幅', fragment:'看得見的聲音', url:'../sound/sound5.html', status:'ready', proto:'gw' },
   { id:'sound6', region:'sound', order:6, title:'音色之鎖', law:'音色與波形', fragment:'不同的聲音', url:'../sound/sound6.html', status:'ready', proto:'gw' },
   { id:'sound7', region:'sound', order:7, title:'共鳴音叉', law:'共鳴', fragment:'一起唱的音叉', url:'../sound/sound7.html', status:'ready', proto:'gw' },
+  // ── 電磁域（12-28）
+  { id:'elec1', region:'elec', order:1, title:'靜電迴廊', law:'靜電', fragment:'毛衣上的火花', url:'../elec/elec1.html', status:'ready', proto:'gw' },
+  { id:'elec2', region:'elec', order:2, title:'斷電的路燈', law:'電路', fragment:'亮起的路燈', url:'../elec/elec2.html', status:'ready', proto:'gw' },
+  { id:'elec3', region:'elec', order:3, title:'歐姆之鎖', law:'歐姆定律', fragment:'剛好的電流', url:'../elec/elec3.html', status:'ready', proto:'gw' },
+  { id:'elec4', region:'elec', order:4, title:'串並聯燈陣', law:'串聯與並聯', fragment:'一整排燈', url:'../elec/elec4.html', status:'ready', proto:'gw' },
+  { id:'elec5', region:'elec', order:5, title:'電費帳單', law:'電功率與電能', fragment:'爸爸的電費單', url:'../elec/elec5.html', status:'ready', proto:'gw' },
+  { id:'elec6', region:'elec', order:6, title:'電磁起重機', law:'電流的磁效應', fragment:'吸起的鐵塊', url:'../elec/elec6.html', status:'ready', proto:'gw' },
+  { id:'elec7', region:'elec', order:7, title:'發電機燈塔', law:'電磁感應', fragment:'腳踏車的燈', url:'../elec/elec7.html', status:'ready', proto:'gw' },
 
   // ── 物質域（原子熔爐）
   { id:'matter1', region:'matter', order:1, title:'元素鎖',   law:'原子序與質子', fragment:'第一顆原子', url:null, status:'planned', proto:'gw' },
