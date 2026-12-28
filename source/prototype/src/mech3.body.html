@@ -1,0 +1,737 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i class="cur"></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚙️ 格物之塔：機械域</h2>
+  <p>第 3 關試作：滑輪井。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入石室</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 機械筆記・第 3 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>定滑輪改變拉的方向，不省力；動滑輪省力，但拉的繩子變長。</b></p>
+  <p>拉力 ＝（物重 ＋ 動滑輪重）÷ 吊住動滑輪的繩段數；物體升高 1 m，手要拉「繩段數」m 的繩子。<b>省力就費時，距離較長；費力就省時，距離較短。</b></p>
+  <p class="help">本關忽略摩擦力；滑輪本身有重量，每個 2 公斤重。定滑輪的重量由橫梁承擔，動滑輪要跟著物體一起被拉起來。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 動滑輪跟沙包一起被吊起：(30 ＋ 2) ÷ 2 段繩。沙包升 1 m 時，2 段繩都要各縮短 1 m。</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。寶箱就永遠留在井底吧。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，寶箱重量、井深、繩長和你的力氣都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 機械域第 3 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「機械筆記」<b>3 / 6</b>　＋　⚙️ 核心碎片 <b>3 / 6</b></p></div>
+  <p>下一層：<b>生鏽絞盤</b>（輪軸）。夜鴞把絞盤鏽死了。</p>
+  <button class="big" id="btnAgain">再玩一次第 3 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 mech3_bg.jpg 1376×768 → 1024×571；正面剖面：上半石牆，y≈303 地面，中間 x≈445–580 是井道） ========== */
+const W=1024,H=571;
+const FLOOR=303,SHAFT={x0:445,x1:580},CX=512;
+const CHEST={w:112,rest:556};                 // 寶箱寬；靜止時底邊 y（井底）
+const R=13;                                   // 滑輪半徑（px）
+const BEAM={x:392,y:110,w:304,h:26};          // 井口橫梁
+const HOOKY=BEAM.y+BEAM.h;                    // 掛鉤高度（橫梁底）
+const FIXX=[487,539,591],MOVX=[461,513,565],ANCH=448;   // 定滑輪掛鉤 x、寶箱吊架掛鉤 x（＝FIXX−2R → 繩段垂直）、繩頭綁在橫梁的 x
+const PWD=30;                                 // 滑輪圖寬（px）
+let PO=22;                                    // 滑輪掛點到輪心距離（載入圖片後重算）
+const FY=()=>HOOKY+PO;                        // 定滑輪輪心 y
+const HAND={x:700,y:212};                     // 學生握繩處
+const DIRECTY=262;                            // 直接拉：繩頭在井口上方
+const CHX=732,CHB=FLOOR+3,CHH=172;
+const GAUGE={x:362,y:56,w:200,h:30};
+const INFO={x:790,y:150,w:226,h:188};
+const TOOL={x:16,y:180,w:282,h:116};
+const POSTER={x:324,y:228,w:44,h:58};
+const LANT=[{x:95,y:135,on:.7},{x:989,y:200,on:1.15}];   // 牆上兩盞油燈（玻璃中心）
+const PXM=40;                                 // 手往下拉 40 px＝拉 1 m 繩
+const GRIPMAX=150;                            // 一次最多往下拉多遠（px），放手再抓
+const PW=2;                                   // 每個滑輪 2 公斤重
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 隨機參數＋規則（每次重來都換） ==========
+   工具箱 6 個一樣的滑輪（各 2 公斤重）。掛在橫梁＝定滑輪（f 個，重量由橫梁承擔，不影響拉力）；
+   掛在寶箱吊架＝動滑輪（m 個，跟寶箱一起被吊起，要算進去）。忽略摩擦力。
+   自動穿繩：m＝0 → 繩綁寶箱，繞過第 1 個定滑輪往下拉（f＝0＝直接趴在井邊往上拉）；
+            m≥1 → 繩頭綁在橫梁，動、定交替穿：吊住寶箱的繩段 n＝2m，要繞過第 m 個定滑輪最後一段才朝下。
+   拉力 F＝(W＋2m)÷n（m＝0 時 F＝W）；寶箱升 h m，手要拉 n×h m 的繩子 → 繩子要夠長：n×h ≤ L。
+   成立條件：沒有空掛的滑輪（m≥1 時 f＝m；m＝0 時 f＝1）、最後一段朝下（f≥m）、F≤S、n×h≤L。
+   出題條件：1 動爆表 (W+2)/2＞S（差 ≥3）、2 動可行 (W+4)/4≤S（餘裕 ≤2.5）、3 動繩不夠 6h＞L≥4h → 唯一解 2 定 2 動。 */
+function cfgEval(g,f,m){
+  const n=m===0?1:2*m,F=m===0?g.W:(g.W+PW*m)/n,rope=n*g.h;
+  const idle=m===0?f>1:f>m,up=m===0?f===0:f<m;
+  const heavy=F>g.S+1e-9,short=rope>g.L+1e-9;
+  return {f,m,n,F,rope,idle,up,heavy,short,ok:!idle&&!up&&!heavy&&!short};
+}
+function solutions(g){const s=[];for(let f=0;f<=3;f++)for(let m=0;m<=3;m++)if(cfgEval(g,f,m).ok)s.push([f,m]);return s}
+const CANDS=[];
+(function(){for(let Wt=30;Wt<=56;Wt+=2)for(const h of [2.5,3,3.5])for(let S=8;S<=20;S++)for(const dl of [0,.5,1,1.5,2]){
+  const g={W:Wt,h,S,L:4*h+dl};
+  if((Wt+2)/2-S<3||S-(Wt+4)/4>2.5)continue;
+  const s=solutions(g);if(s.length===1&&s[0][0]===2&&s[0][1]===2)CANDS.push(g)}})();
+const fmtN=v=>Math.abs(v-Math.round(v))<1e-9?String(Math.round(v)):v.toFixed(1);
+
+let G=null;                                   // 本局參數 {W,h,S,L}
+let PUL=[],fixL=[],movL=[];                   // 6 個滑輪；橫梁上、吊架上的滑輪（依掛上順序，靠左排）
+let pulled=0;                                 // 已經拉下來的繩長（m）
+let stage='A',handTried=false,wrongC=0,showT=false,dragP=null,hold=null,gripBack=0,topT=0,ratchetSaid=false;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,gauge={need:0,until:0},tipT={text:'',until:0};
+function newLayout(){
+  G=CANDS[Math.floor(Math.random()*CANDS.length)];
+  PUL=[0,1,2,3,4,5].map(i=>({i,home:{x:TOOL.x+34+i*43,y:TOOL.y+34},where:'box',drag:null}));
+  fixL=[];movL=[];pulled=0;stage='A';handTried=false;wrongC=0;showT=false;dragP=null;hold=null;gripBack=0;topT=0;ratchetSaid=false;
+}
+newLayout();
+const cur=()=>cfgEval(G,fixL.length,movL.length);
+
+/* ========== 幾何 ========== */
+const chestH=()=>CHEST.w*(IMG.chest.height||307)/(IMG.chest.width||520);
+const liftM=()=>{const c=cur();return Math.min(G.h,pulled/c.n)};
+const chestBot=()=>CHEST.rest-(liftM()/G.h)*(CHEST.rest-FLOOR);
+const chestTop=()=>chestBot()-chestH();
+const barY=()=>chestTop()-10;                 // 吊架橫桿（寶箱上方）
+const movY=()=>barY()-PO;                     // 動滑輪輪心 y（滑輪倒掛在吊架上）
+function gripPt(){                            // 繩子的手握端
+  const c=cur(),f=c.f,m=c.m;
+  if(m===0&&f===0)return {x:CX,y:Math.min(DIRECTY,chestTop()-30),kind:'direct'};
+  if(m>0&&c.up){const k=Math.min(f,m-1);return {x:MOVX[k]+R,y:FY()+34,kind:'up'}}
+  const k=m===0?0:m-1,sx=FIXX[k]+R,sy=FY();
+  if(c.short)return {x:sx+(HAND.x-sx)*.42,y:sy+(HAND.y-sy)*.42,kind:'short'};
+  const d=hold&&!hold.over?hold.disp:gripBack;
+  return {x:HAND.x,y:HAND.y+d,kind:'hand'};
+}
+function ropeRoute(){                         // 繩子路徑：ops（M/L/arc）＋直線段（給張力標示）
+  const c=cur(),f=c.f,m=c.m,my=movY(),fy=FY(),ops=[],segs=[];let px,py;
+  const M=(x,y)=>{ops.push(['M',x,y]);px=x;py=y};
+  const L=(x,y,sup)=>{ops.push(['L',x,y]);segs.push({x0:px,y0:py,x1:x,y1:y,sup});px=x;py=y};
+  const over=i=>{ops.push(['A',FIXX[i],fy,Math.PI,0,false]);px=FIXX[i]+R;py=fy};    // 繞過定滑輪上緣（左→右）
+  const under=i=>{ops.push(['A',MOVX[i],my,Math.PI,0,true]);px=MOVX[i]+R;py=my};    // 繞過動滑輪下緣（左→右）
+  const g=gripPt();
+  if(m===0){M(CX,chestTop()-6);
+    if(f===0){L(g.x,g.y,true);return {ops,segs,g}}
+    L(FIXX[0]-R,fy,true);over(0);L(g.x,g.y,false);return {ops,segs,g}}
+  M(ANCH,HOOKY+3);
+  for(let i=0;i<m;i++){L(MOVX[i]-R,my,true);under(i);
+    if(i<f){L(FIXX[i]-R,fy,true);over(i);if(i===m-1)L(g.x,g.y,false)}
+    else{L(g.x,g.y,true);break}}
+  return {ops,segs,g};
+}
+function threaded(kind,idx){const c=cur();if(kind==='fix')return c.m===0?idx===0:idx<Math.min(c.f,c.m);return c.f>=c.m||idx<=c.f}
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function iron(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#6d6a63');g.addColorStop(.5,'#45423d');g.addColorStop(1,'#2a2825');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#14120f';ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function wood(x,y,w,h){const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#5a3818');g.addColorStop(.45,'#8a5a2b');g.addColorStop(1,'#4a2e12');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#2a180a';ctx.lineWidth=1.3;ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+  ctx.strokeStyle='rgba(30,18,8,.5)';ctx.lineWidth=1;for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x+3+k*4,y+10+k*30);ctx.lineTo(x+4+k*4,y+h-20-k*25);ctx.stroke()}}
+function drawFrame(t){                         // 橫梁＋兩根立柱＋掛鉤
+  wood(BEAM.x+6,BEAM.y+8,16,FLOOR-BEAM.y-6);wood(BEAM.x+BEAM.w-22,BEAM.y+8,16,FLOOR-BEAM.y-6);
+  for(const x of [BEAM.x+2,BEAM.x+BEAM.w-26])iron(x,FLOOR-12,24,12);
+  ctx.drawImage(IMG.beam,BEAM.x-6,BEAM.y-4,BEAM.w+12,BEAM.h+10);
+  const glow=state==='play'&&(dragP||(stage==='A'&&handTried&&fixL.length===0));
+  const p=.5+.5*Math.sin(t*5);
+  for(let i=0;i<3;i++){const x=FIXX[i];iron(x-3,HOOKY-2,6,8);
+    if(glow&&i>=fixL.length&&i===fixL.length){ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.45+.5*p})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,HOOKY+PO,R+6,0,7);ctx.stroke();ctx.restore()}}
+  iron(ANCH-3,HOOKY-2,6,9);ctx.strokeStyle='#8f8a7e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(ANCH,HOOKY+5,3.5,0,7);ctx.stroke();   // 綁繩頭的鐵環
+}
+function drawPulleyImg(x,y,flip,scale=1,glow=false,alpha=1){   // (x,y)＝輪心
+  const im=IMG.pulley,w=PWD*scale,h=w*im.height/im.width,cy=h-w/2;
+  ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);if(flip)ctx.scale(1,-1);
+  if(glow){ctx.shadowColor='rgba(255,210,120,.95)';ctx.shadowBlur=14}
+  ctx.drawImage(im,-w/2,-cy,w,h);ctx.restore();
+}
+function drawWell(t){                          // 井深刻度
+  if(!['play','quiz'].includes(state))return;const x=432;ctx.save();ctx.strokeStyle='rgba(255,224,138,.7)';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(x,FLOOR+2);ctx.lineTo(x,CHEST.rest);ctx.stroke();ctx.setLineDash([]);
+  for(const y of [FLOOR+2,CHEST.rest]){ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.stroke()}ctx.restore();
+  label(`井深 ${fmtN(G.h)} m`,x-6,440,'#ffe08a',undefined,12);
+}
+function drawChest(t){
+  const ct=chestTop(),h=chestH(),x0=CX-CHEST.w/2;
+  if(['door','ending','win'].includes(state)){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(CX,ct+h/2,4,CX,ct+h/2,120);g.addColorStop(0,`rgba(255,215,140,${.5*Math.min(1,doorOpen+.2)})`);g.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=g;ctx.fillRect(CX-130,ct-80,260,260);ctx.restore()}
+  ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.ellipse(CX,CHEST.rest+4,CHEST.w*.5,5,0,0,7);ctx.fill();
+  ctx.drawImage(IMG.chest,x0,ct,CHEST.w,h);
+  const by=barY();                              // 吊架：橫桿＋兩條鐵鍊到箱角＋中間吊環
+  ctx.strokeStyle='#2a2825';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(452,by+5);ctx.lineTo(x0+10,ct+6);ctx.moveTo(572,by+5);ctx.lineTo(x0+CHEST.w-10,ct+6);ctx.stroke();
+  iron(449,by,126,6);rivet(455,by+3,1.6);rivet(569,by+3,1.6);
+  ctx.strokeStyle='#8f8a7e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(CX,by-3,3.5,0,7);ctx.stroke();
+  const glow=state==='play'&&(dragP||(stage==='B'&&movL.length===0&&!hold));const p=.5+.5*Math.sin(t*5);
+  if(glow){ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.45+.5*p})`;ctx.lineWidth=2.5;ctx.setLineDash([6,4]);ctx.strokeRect(445,by-PO-R-6,136,PO+R+14);ctx.setLineDash([]);ctx.restore();
+    if(stage==='B'&&!dragP)label('寶箱吊架',CX,by-PO-R-12,'#ffe08a','rgba(10,16,17,.75)',11)}
+}
+function drawRope(t){
+  const rt=ropeRoute(),g=rt.g,c=cur();
+  const path=()=>{ctx.beginPath();for(const o of rt.ops){if(o[0]==='M')ctx.moveTo(o[1],o[2]);else if(o[0]==='L')ctx.lineTo(o[1],o[2]);else ctx.arc(o[1],o[2],R,o[3],o[4],o[5])}};
+  ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  path();ctx.strokeStyle='#3a2612';ctx.lineWidth=5;ctx.stroke();path();ctx.strokeStyle='#d2ad6e';ctx.lineWidth=2.6;ctx.stroke();
+  ctx.setLineDash([3,5]);path();ctx.strokeStyle='rgba(120,80,30,.8)';ctx.lineWidth=1.2;ctx.stroke();ctx.setLineDash([]);
+  // 繩尾
+  if(g.kind==='short'){ctx.strokeStyle='#d2ad6e';ctx.lineWidth=1.5;for(const a of [-.6,0,.7]){ctx.beginPath();ctx.moveTo(g.x,g.y);ctx.lineTo(g.x+Math.cos(a+.9)*8,g.y+Math.sin(a+.9)*8);ctx.stroke()}}
+  else{ctx.fillStyle='#2b2620';roundRect(g.x-6,g.y-4,12,16,4);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke()}   // 握把
+  ctx.restore();
+  // 提示：可以拉
+  if(state==='play'&&!hold&&!dragP&&stage!=='done'&&(g.kind==='hand'||g.kind==='direct')&&!c.idle){const p=.5+.5*Math.sin(t*5);ctx.fillStyle=`rgba(255,215,120,${.5+.4*p})`;ctx.font=`bold 18px ${FONT}`;ctx.textAlign='center';ctx.fillText(g.kind==='direct'?'⬆':'⬇',g.x+(g.kind==='direct'?0:16),g.kind==='direct'?g.y-14-p*4:g.y+30+p*4);ctx.textAlign='left'}
+  if(state==='play'&&g.kind==='up'){label('✖ 最後一段朝上，站在井邊拉不到',740,FLOOR+100,'#ff9a8a','rgba(40,10,6,.88)',13)}
+  if(state==='play'&&g.kind==='short'){label(`✖ 繩子不夠長：要 ${c.n}×${fmtN(G.h)}＝${fmtN(c.rope)} m，只有 ${fmtN(G.L)} m`,760,FLOOR+100,'#ff9a8a','rgba(40,10,6,.88)',13)}
+  if(state==='play'&&c.idle&&!dragP)label('有滑輪沒穿到繩子（空掛）',FIXX[2]+30,FY()+40,'#ffd27a','rgba(10,16,17,.85)',11);
+  return rt;
+}
+function drawCoil(){                           // 拉下來的繩子堆在學生腳邊
+  if(pulled<=0)return;const n=Math.min(14,Math.ceil(pulled/1));ctx.save();
+  for(let k=0;k<n;k++){ctx.strokeStyle=k%2?'#a8844c':'#d2ad6e';ctx.lineWidth=2.2;ctx.beginPath();ctx.ellipse(668+(k%3-1)*3,FLOOR-4-k*2.1,22-k*.6,6,0,0,7);ctx.stroke()}
+  ctx.restore();
+}
+function drawPulleys(t){
+  const c=cur();
+  fixL.forEach((id,i)=>drawPulleyImg(FIXX[i],FY(),false,1,false,threaded('fix',i)?1:.8));
+  movL.forEach((id,i)=>drawPulleyImg(MOVX[i],movY(),true,1,false,1));
+}
+function drawTension(rt){                      // 錯兩次後：每段繩旁浮出張力；寶箱與動滑輪重量分開標
+  if(!showT||state!=='play'||stage==='done')return;const c=cur();if(c.m===0&&c.f===0)return;
+  const T=fmtN(c.F);let k=0;
+  rt.segs.forEach(s=>{const mx=(s.x0+s.x1)/2,my=(s.y0+s.y1)/2;
+    if(s.sup){label(T,s.x0,Math.max(FY()+28,my-28+(k%2)*30),'#9df0ff','rgba(6,22,30,.92)',11);k++}
+    else label(`手 ${T}`,mx+18,my-6,'#9df0ff','rgba(6,22,30,.92)',12)});
+  const ct=chestTop();
+  const t1=`寶箱 ${G.W} ＋ 動滑輪 ${PW}×${c.m}＝${PW*c.m}`,t2=c.m?`共 ${G.W+PW*c.m}，由 ${c.n} 段繩分擔：每段 ${T}`:`共 ${G.W}，1 段繩：${T}`;
+  ctx.font=`bold 12px ${FONT}`;const lx=Math.max(ctx.measureText(t2).width/2+12,250);
+  label(t1,lx,Math.min(ct+18,520-(c.f?22:0)),'#ffe08a','rgba(10,16,17,.92)',12);label(t2,lx,Math.min(ct+40,542-(c.f?22:0)),'#9df0ff','rgba(10,16,17,.92)',12);
+  if(c.f)label(`定滑輪 ${PW}×${c.f} 掛在橫梁：重量由橫梁承擔，不算`,lx,Math.min(ct+62,564),'#d9c9a0','rgba(10,16,17,.88)',11);
+}
+function drawLiftInfo(){                       // 拉的時候：繩長 vs 寶箱升高
+  if(state!=='play'||stage==='done')return;const c=cur(),now=tipT.until>nowS;
+  if(hold&&!hold.over&&c.ok||pulled>0&&stage!=='done'){label(`已拉 ${pulled.toFixed(1)} m 繩 ／ 寶箱升 ${liftM().toFixed(1)} m（目標 ${fmtN(G.h)} m）`,780,FLOOR+68,'#9dffb5','rgba(10,16,17,.9)',13)}
+  else if(hold&&c.m>0||now)label(tipT.until>nowS&&tipT.text?tipT.text:`寶箱升 1 m → 手要拉 ${c.n} m 繩`,780,FLOOR+68,'#ffe08a','rgba(10,16,17,.9)',13);
+}
+function drawTool(t){
+  const {x,y,w,h}=TOOL,on=state==='play'&&handTried&&stage!=='done';
+  if(on&&fixL.length+movL.length===0){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,w*.7);g.addColorStop(0,`rgba(255,210,120,${.2*p+.06})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-40,y-40,w+80,h+80);ctx.restore()}
+  ctx.fillStyle='rgba(20,14,8,.7)';roundRect(x,y-22,w,h+22,10);ctx.fill();ctx.strokeStyle=on?'#ffd27a':'rgba(201,163,90,.5)';ctx.lineWidth=on?2.2:1.5;ctx.stroke();
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#ffe08a':'#a99f8a';ctx.fillText('🧰 工具箱：滑輪 ×6（每個 2 公斤重）',x+10,y-6);
+  ctx.fillStyle='#6b4423';ctx.fillRect(x+10,y+22,w-20,5);
+  PUL.forEach(p=>{ctx.fillStyle='#b88f45';ctx.beginPath();ctx.arc(p.home.x,p.home.y-6,2.5,0,7);ctx.fill();
+    if(p.where==='box')drawPulleyImg(p.home.x,p.home.y+26,false,1.25)});
+  // 一捆繩子
+  ctx.save();for(let k=0;k<5;k++){ctx.strokeStyle=k%2?'#a8844c':'#d2ad6e';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x+36,y+h-16,18-k*2.4,9-k*1.2,0,0,7);ctx.stroke()}ctx.restore();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#f1e6cf';ctx.fillText(`繩子一捆：${fmtN(G.L)} m`,x+62,y+h-11);
+  if(!on){ctx.fillStyle='rgba(0,0,0,.3)';roundRect(x,y-22,w,h+22,10);ctx.fill()}
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const rows=[['寶箱重',`${G.W} 公斤重`],['井深',`${fmtN(G.h)} m`],['力氣上限',`${G.S} 公斤重`],['繩子',`${fmtN(G.L)} m（只有一捆）`],['滑輪',`每個 ${PW} 公斤重`],['拉繩','站在井邊，只能往下拉']];
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚙ 井邊數據',x+10,y+19);
+  rows.forEach((r,i)=>{const hot=i===5;ctx.font=`13px ${FONT}`;ctx.fillStyle=hot?'#ffb08a':'#a99f8a';ctx.fillText(r[0],x+10,y+42+i*20);ctx.fillStyle=hot?'#ffd0b0':'#f1e6cf';ctx.font=`bold 13px ${FONT}`;ctx.fillText(r[1],x+76,y+42+i*20)});
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText('本關忽略摩擦力；滑輪有重量',x+10,y+h-22);
+  ctx.fillStyle='#7e7564';ctx.fillText('定滑輪的重量由橫梁承擔',x+10,y+h-7);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x+4,y+18);ctx.lineTo(x+w-4,y+18);ctx.stroke();
+  ctx.beginPath();ctx.arc(x+28,y+24,5,0,7);ctx.stroke();ctx.beginPath();ctx.arc(x+18,y+40,5,0,7);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x+13,y+40);ctx.lineTo(x+13,y+18);ctx.moveTo(x+23,y+40);ctx.lineTo(x+23,y+24);ctx.moveTo(x+33,y+24);ctx.lineTo(x+38,y+44);ctx.stroke();
+  ctx.fillStyle='#8a5a2b';ctx.fillRect(x+11,y+46,14,8);
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記3',x+7,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawGauge(t){
+  const {x,y,w,h}=GAUGE,act=gauge.until>nowS||!!hold,need=act?gauge.need:0,S=G.S,frac=need/S,over=frac>1+1e-9;
+  ctx.fillStyle='rgba(14,26,27,.82)';roundRect(x-74,y-4,w+258,h+8,12);ctx.fill();ctx.strokeStyle=over?'#ff4b3e':'rgba(201,163,90,.6)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#e2c487';ctx.fillText('💪 力氣條',x-66,y+h/2+5);
+  ctx.fillStyle='#0b1112';roundRect(x,y+4,w,h-8,6);ctx.fill();
+  const fw=Math.min(1,frac)*w;if(fw>0){const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#5fd38a');g.addColorStop(.7,'#f0c94a');g.addColorStop(1,'#ff6a3a');ctx.fillStyle=over?`rgba(255,60,40,${.75+.25*Math.sin(t*30)})`:g;roundRect(x,y+4,fw,h-8,6);ctx.fill()}
+  if(over){ctx.fillStyle=`rgba(255,80,60,${.7+.3*Math.sin(t*30)})`;for(let k=0;k<5;k++){const bx=x+w+Math.random()*10,by=y+4+Math.random()*(h-8);ctx.fillRect(bx,by,4+Math.random()*8,3)}}
+  ctx.fillStyle=over?'#ff6b5a':'#fff';ctx.font=`bold 13px ${FONT}`;
+  ctx.fillText(over?`需要 ${fmtN(need)}，拉不動！`:act?`需要 ${fmtN(need)} ／ 上限 ${S}`:`上限 ${S} 公斤重`,x+w+18,y+h/2+5);
+  ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+w,y+1);ctx.lineTo(x+w,y+h-1);ctx.stroke();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH,w=img.width*hgt/img.height;
+  const cx=CHX;let y=CHB-hgt,x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer')y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  if(hold&&!hold.over)y+=Math.min(10,hold.disp*.07);
+  ctx.save();ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,CHB,w*.42,7,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=Math.max(96,y-48);
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();if(by===y-48){ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill()}
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 石室的顏色：遊戲中整間石室是灰暗的（全灰階＋壓暗、油燈熄滅）。
+   過關（沿用 mech1）：光從井口湧出來 → 顏色從門口往外一圈圈擴散回來 → 兩盞油燈依序點亮 → 黃銅管線與齒輪發出金光 → 光束裡飄著灰塵。約 2 秒，3.6 秒後才出現記憶碎片對話。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;   // 黃銅（管線、齒輪、門框鉚條）的遮罩 → 金光
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:CX,y:FLOOR-40};                // 過關：顏色從井口往外擴散
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);   // 擴散的光環
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){                          // 黃銅金光＋油燈（只在開門之後）
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){                          // 門洞射出的光束＋灰塵
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}   // 開門瞬間的一道強光
+  ctx.filter='blur(4px)';                      // 柔和的光束：從門洞邊緣往外散開
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:CX-60+Math.random()*120,y:FLOOR-150+Math.random()*170,vx:10+Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;   // 過關時資料板、工具箱淡出，讓恢復色彩的石室露出來
+  drawFrame(t);drawWell(t);drawChest(t);drawPulleys(t);const rt=drawRope(t);drawCoil();drawRays(t);
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawTool(t);drawPoster(t);ctx.restore()}
+  PUL.forEach(p=>{if(p.drag)drawPulleyImg(p.drag.x,p.drag.y,false,1.25,true)});
+  if(dragP){const {x,y}=dragP.drag;const b=nearBeam(x,y),c=nearChest(x,y);
+    if(b&&fixL.length<3)label(`掛在橫梁 → 定滑輪`,FIXX[fixL.length],FY()+R+26,'#9dffb5');
+    else if(c&&movL.length<3)label(stage==='A'?'先掛在橫梁上試試':`掛在寶箱 → 動滑輪`,MOVX[movL.length],movY()-R-12,stage==='A'?'#ffb08a':'#9dffb5')}
+  drawTension(rt);drawLiftInfo();
+  if(state!=='login'&&state!=='story'&&uiA>0){ctx.save();ctx.globalAlpha=uiA;drawGauge(t);ctx.restore()}
+  drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音 ========== */
+let ac;function au(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(ac.destination);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(ac.destination);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  clank:()=>{tone(420,.08,'square',.08);tone(260,.18,'triangle',.12,.03);noise(.15,.2,1200)},
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},tick:()=>tone(2200,.015,'square',.02),
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  strain:()=>{tone(110,.5,'sawtooth',.12,0,80);noise(.4,.15,300)},
+  thud:()=>{noise(.7,.5,160);tone(60,.5,'sine',.5,0,35)},
+  crack:()=>{noise(.12,.7,4200);noise(.25,.5,1800);tone(140,.25,'sawtooth',.25,0,50);tone(520,.06,'square',.12,.03,180);noise(.5,.3,600)},
+  creak:()=>tone(160+Math.random()*60,.12,'sawtooth',.04,0,120),
+  clink:()=>{tone(1800,.08,'triangle',.08);tone(2400,.12,'triangle',.05,.04)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');   // 結局：對話框縮到右下，讓井口的光不被擋住
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【機械域・滑輪井】石室中央是一口深井。井底躺著一只上了鎖的寶箱，下一層的鑰匙就在裡面。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……寶箱比你能拉的重太多了。井口有橫梁和掛鉤，工具箱裡有滑輪和一捆繩子。'},
+  {who:'linS',signal:true,text:'記住：這裡忽略摩擦力，可是滑輪本身有重量，每個 2 公斤重——（訊號雜音）'},
+  {who:'owl',text:'繩子就那麼一捆。多繞幾圈？呵，看你夠不夠用。'},
+  {who:'me',text:'先直接把繩子拉上來試試。'},
+];
+const ENDING=[                                // 過關：石室恢復色彩 → 林博士的記憶碎片
+  {who:'sys',text:'【記憶碎片】寶箱升出井口的那一刻，石牆一圈圈恢復了顏色，浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候在鄉下打井水，水桶好重。我拉兩下就喘，桶子還在半路晃。'},
+  {who:'lin',text:'爸爸在井架上多掛一個滑輪，把繩子多繞一圈：「力氣小，就多走幾步路。」我拉了好長一段繩，水桶真的慢慢升上來了。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const nearBeam=(x,y)=>x>BEAM.x+20&&x<BEAM.x+BEAM.w-10&&y>BEAM.y-30&&y<FY()+R+46;
+const nearChest=(x,y)=>Math.abs(x-CX)<95&&y>movY()-R-40&&y<chestBot()+20;
+function pulleyAt(x,y){
+  for(let i=fixL.length-1;i>=0;i--)if(Math.hypot(x-FIXX[i],y-FY())<R+8)return {p:PUL[fixL[i]],from:'fix',k:i};
+  for(let i=movL.length-1;i>=0;i--)if(Math.hypot(x-MOVX[i],y-movY())<R+8)return {p:PUL[movL[i]],from:'mov',k:i};
+  for(const p of PUL)if(p.where==='box'&&Math.abs(x-p.home.x)<21&&y>p.home.y-6&&y<p.home.y+46)return {p,from:'box'};
+  return null;
+}
+function tip(text,sec=4){tipT={text,until:nowS+sec}}
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動物件（繩子握把、滑輪），筆記海報最後：物件放在筆記上面時一樣抓得到
+  if(state==='play'&&stage!=='done'&&!hold&&!dragP){
+    const g=gripPt();
+    if(Math.hypot(x-g.x,y-g.y)<34){startPull(x,y,e);return}
+    const hit=pulleyAt(x,y);
+    if(hit){
+      if(!handTried){say('先拉拉看井裡的繩子吧。',2.6);return}
+      if(pulled>0){say('寶箱吊在半空中，先別動滑輪。',2.6);return}
+      if(hit.from==='fix')fixL.splice(hit.k,1);if(hit.from==='mov')movL.splice(hit.k,1);
+      hit.p.where='drag';hit.p.drag={x,y};dragP=hit.p;cv.setPointerCapture(e.pointerId);sfx.clink();return}
+    if(stage==='A'&&!handTried&&Math.abs(x-CX)<70&&y>chestTop()-40&&y<chestBot()+10){startPull(x,y,e);return}   // 點寶箱也算直接拉
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(dragP){dragP.drag={x,y};return}
+  if(!hold)return;
+  const c=cur();gauge.need=c.F;gauge.until=nowS+.6;
+  if(hold.over){if(y-hold.startY>6&&!hold.said){hold.said=true;sfx.strain();shake=7;charMood='panic';say(c.m===0&&c.f===0?'趴在井邊往上拉……拉不動！力氣條爆了！':'拉不動！力氣條爆了！',2.6)}return}
+  const nd=Math.max(0,Math.min(GRIPMAX,y-hold.startY));
+  if(nd>hold.disp){pulled=Math.min(c.rope,pulled+(nd-hold.disp)/PXM);if(Math.random()<.25)sfx.creak()}
+  hold.disp=nd;
+  if(!hold.said){hold.said=true;sfx.hit();charMood='cheer';say('拉得動！往下拉，一把一把拉！',2.6)}
+  if(pulled>=c.rope-1e-6)reachedTop();
+});
+function startPull(x,y,e){
+  const c=cur();
+  if(c.idle){say(c.m===0?'只要一個定滑輪就夠了，多的空掛著，沒穿到繩子。':'有滑輪空掛在橫梁上，沒穿到繩子……用不到的先拿下來。',3.6);return}
+  if(c.m>0&&c.up){failed('up');return}
+  if(c.short){failed('short');return}
+  hold={startY:y,disp:0,over:c.F>G.S+1e-9,said:false};gauge.need=c.F;gauge.until=nowS+.8;gripBack=0;
+  if(hold.over){sfx.strain();shake=5;charMood='panic'}
+  if(c.m>0)tip(`寶箱升 1 m → 手要拉 ${c.n} m 繩`,4);
+  try{cv.setPointerCapture(e.pointerId)}catch(_){}
+}
+function endDrag(){
+  if(dragP){const p=dragP,{x,y}=p.drag;dragP=null;p.drag=null;
+    if(nearBeam(x,y)){if(fixL.length>=3){say('橫梁只有 3 個掛鉤。',2.4);p.where='box';return}
+      p.where='fix';fixL.push(p.i);sfx.clank();shake=2;afterChange('fix');return}
+    if(nearChest(x,y)){if(stage==='A'){say('先試試把滑輪掛在橫梁上。',2.6);p.where='box';sfx.click();return}
+      if(movL.length>=3){say('吊架只有 3 個掛鉤。',2.4);p.where='box';return}
+      p.where='mov';movL.push(p.i);sfx.clank();shake=2;afterChange('mov');return}
+    p.where='box';sfx.click();return}
+  if(!hold)return;const h=hold;hold=null;if(charMood!=='idle'&&timeLeft>60)charMood='idle';
+  if(h.over){failed('heavy');return}
+  if(stage==='done')return;
+  if(h.disp>0){gripBack=h.disp;if(!ratchetSaid&&pulled>0){ratchetSaid=true;say('井邊的止滑扣卡住繩子，放手寶箱也不會掉。再抓、再拉！',3.6)}}
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function afterChange(kind){
+  const c=cur();
+  if(stage==='A'&&kind==='fix'&&c.f===1)say('繩子繞過橫梁上的滑輪，可以站著往下拉了！',3.2);
+  else if(kind==='mov'&&c.m===1&&stage==='B')say('滑輪掛上寶箱吊架，繩頭改綁在橫梁上。',3.2);
+  else if(c.idle)say('有一個滑輪空掛著，沒穿到繩子。',2.6);
+}
+const OWL_C=['拉不動吧？呵呵。','滑輪越多越好？你數過繩子嗎？','你算過了嗎？'];
+function toStage(s){stage=s;post('progress',{step:s==='B'?2:3,total:3,label:s==='B'?'動滑輪':'滑輪組'})}
+function failed(kind){
+  const c=cur();
+  if(kind==='up')say('最後一段繩朝上……我站在井邊，只能往下拉！',3.4);
+  if(kind==='short')say(`繩子不夠長！這樣穿要 ${c.n}×${fmtN(G.h)}＝${fmtN(c.rope)} m，只有 ${fmtN(G.L)} m。`,4);
+  if(kind==='heavy'){
+    if(stage==='A'){
+      if(c.m===0&&c.f===0){if(!handTried){handTried=true;setTimeout(()=>{if(state==='play'&&stage==='A'){charMood='idle';say('井口的橫梁上有掛鉤……掛個滑輪試試？',4)}},2400)}
+        else say(`寶箱 ${G.W} 公斤重，我最多只能出 ${G.S}……`,3);return}
+      if(c.m===0&&c.f===1){say('能站著往下拉了，可是一樣重！定滑輪只改變方向，不省力。',4.4);owlSay('換個方向就變輕？呵呵。',2.8);toStage('B');
+        setTimeout(()=>{if(state==='play'&&stage==='B'&&!hold){charMood='idle';say('寶箱上有吊架……把滑輪掛在寶箱上呢？',4)}},4600);return}
+    }
+    if(stage==='B'&&c.m===0){say('跟剛才一樣重……試試把滑輪掛在寶箱的吊架上？',3.4);return}
+    if(stage==='B'){say(`力氣省了一半！可是 ${fmtN(c.F)} 還是超過 ${G.S}……而且繩子要拉 ${c.n} 倍長。`,4.6);owlSay('只省一半？不夠喔。',2.6);toStage('C');
+      setTimeout(()=>{if(state==='play'&&stage==='C'&&!hold){charMood='idle';say(`多掛幾個滑輪呢？不過繩子只有 ${fmtN(G.L)} m……`,4.2)}},4800);return}
+    say(`拉不動！需要 ${fmtN(c.F)}，我只有 ${G.S}。`,3.2);
+  }
+  if(stage==='A'&&kind!=='heavy')return;
+  if(stage==='B'){if(c.m>0)toStage('C');return}
+  if(stage==='C'){wrongC++;sfx.wrong();owlSay(kind==='short'?'繩子不夠？那就別貪心。':kind==='up'?'往上拉？你要飛起來嗎？':OWL_C[Math.min(wrongC-1,OWL_C.length-1)],2.8);checkT()}
+}
+function checkT(){if(wrongC>=2&&!showT){showT=true;setTimeout(()=>say('每段繩子旁邊浮出數字了……寶箱和滑輪的重量分開算？',4.4),1800)}}
+function reachedTop(){
+  if(stage==='done')return;hold=null;pulled=cur().rope;stage='done';gripBack=0;topT=nowS;sfx.click();sfx.hit();shake=4;charMood='cheer';
+  say('拉上來了！寶箱出井口了！',3);
+  setTimeout(()=>owlSay('……寶箱的鎖，要答對才打得開。',3.2),900);setTimeout(()=>{if(state==='play')showQuiz()},2300);
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function miniPulley(c,x,y,r,col='#8a6a35'){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='#e9dcb8';c.beginPath();c.arc(x,y,r*.3,0,7);c.fill();c.strokeStyle='#3a2a18';c.lineWidth=1.5;c.beginPath();c.arc(x,y,r,0,7);c.stroke()}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  c.textAlign='center';const ceil=32,r=12;
+  const cols=[{x:100,t:'定滑輪',m:0,F:'F ＝ W',d:'拉 1 m，升 1 m'},{x:300,t:'動滑輪',m:1,F:'F ＝ (W＋G)÷2',d:'拉 2 m，升 1 m'},{x:500,t:'滑輪組（2 定 2 動）',m:2,F:'F ＝ (W＋2G)÷4',d:'拉 4 m，升 1 m'}];
+  for(const k of cols){c.fillStyle='#6b4423';c.fillRect(k.x-80,ceil-8,160,8);c.strokeStyle='#5a3818';c.lineWidth=2;
+    const by=116,rope=(x0,y0,x1,y1)=>{c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke()};
+    if(k.m===0){miniPulley(c,k.x,ceil+16,r);rope(k.x-r,ceil+16,k.x-r,by);rope(k.x+r,ceil+16,k.x+r+20,by+20);c.fillStyle='#c22';c.fillRect(k.x-r-16,by,32,26);c.fillStyle='#1a7fb0';c.font='bold 18px sans-serif';c.fillText('⬇',k.x+r+22,by+40)}
+    else{const n=k.m,mx=[],fx=[];for(let i=0;i<n;i++){mx.push(k.x-(n-1)*28+i*56-r);fx.push(mx[i]+2*r)}
+      const my=by-12;rope(mx[0]-r,ceil,mx[0]-r,my);
+      for(let i=0;i<n;i++){miniPulley(c,mx[i],my,r,'#b07a3a');miniPulley(c,fx[i],ceil+16,r);rope(mx[i]+r,my,fx[i]-r,ceil+16);if(i<n-1)rope(fx[i]+r,ceil+16,mx[i+1]-r,my)}
+      rope(fx[n-1]+r,ceil+16,fx[n-1]+r+22,by+20);c.fillStyle='#1a7fb0';c.font='bold 18px sans-serif';c.fillText('⬇',fx[n-1]+r+24,by+40);
+      c.strokeStyle='#3a2a18';c.lineWidth=1.5;c.beginPath();c.moveTo(mx[0],my+r);c.lineTo(k.x-14,by+8);c.moveTo(mx[n-1],my+r);c.lineTo(k.x+14,by+8);c.stroke();
+      c.fillStyle='#c22';c.fillRect(k.x-18,by+8,36,24)}
+    c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText(k.t,k.x,ceil-14);c.font='bold 14px sans-serif';c.fillText(k.F,k.x,by+62);c.font='13px sans-serif';c.fillText(k.d,k.x,by+80)}
+  c.font='12px sans-serif';c.fillStyle='#6b5a3a';c.fillText('W＝物重　G＝一個動滑輪的重量　F＝手的拉力（忽略摩擦力）',w/2,h-8);c.textAlign='left';
+}
+
+/* ========== 觀念題（滑輪：拉力＋繩長） ========== */
+const Q={text:'忽略摩擦力。用 1 個定滑輪和 1 個動滑輪吊起 30 公斤重的沙包，動滑輪本身重 2 公斤重。手至少要出多少力？沙包升高 1 m 時，手要拉多少繩？',
+  opts:[['16 公斤重，拉 2 m',true],['15 公斤重，拉 2 m',false],['16 公斤重，拉 1 m',false],['32 公斤重，拉 0.5 m',false]]};
+const OWL_Q={'15 公斤重，拉 2 m':'15？動滑輪自己不用被拉起來嗎？','16 公斤重，拉 1 m':'省了一半力，繩子卻不用多拉？天下沒有白吃的午餐。','32 公斤重，拉 0.5 m':'你把動滑輪當成費力的了。'};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  c.fillStyle='#8a7a5a';c.fillRect(170,18,260,10);const r=16,fx=322,mx=fx-2*r,fy=46,my=120;
+  c.strokeStyle='#d2ad6e';c.lineWidth=3;c.beginPath();c.moveTo(mx-r,28);c.lineTo(mx-r,my);c.arc(mx,my,r,Math.PI,0,true);c.lineTo(fx-r,fy);c.arc(fx,fy,r,Math.PI,0,false);c.lineTo(fx+r+70,170);c.stroke();
+  const pl=(x,y,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='#0a0f10';c.beginPath();c.arc(x,y,4,0,7);c.fill()};
+  pl(fx,fy,'#8a7a5a');pl(mx,my,'#c9944f');c.strokeStyle='#8a7a5a';c.lineWidth=2;c.beginPath();c.moveTo(mx,my+r);c.lineTo(mx,148);c.stroke();
+  c.fillStyle='#a0703a';c.beginPath();c.ellipse(mx,166,30,20,0,0,7);c.fill();
+  c.font='bold 14px sans-serif';c.textAlign='center';c.fillStyle='#fff';c.fillText('30',mx,171);
+  c.fillStyle='#ffd27a';c.fillText('沙包 30 公斤重',mx-110,170);c.fillText('動滑輪 2 公斤重',mx-110,my+5);c.fillText('定滑輪',fx+70,fy+5);
+  c.fillStyle='#7fe3ff';c.fillText('手拉 ？',fx+r+128,178);c.font='bold 20px sans-serif';c.fillText('⬇',fx+r+72,192);c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('鎖開了！！',3);sfx.door();return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(OWL_Q[txt]||'算錯了。',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';hold=null;if(dragP){dragP.where='box';dragP.drag=null;dragP=null}['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('抓住井裡的繩頭，往上拉拉看',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'mech3',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+function setCfg(f,m){PUL.forEach(p=>{p.where='box';p.drag=null});fixL=[];movL=[];pulled=0;for(let i=0;i<f+m;i++){const p=PUL[i];if(i<f){p.where='fix';fixL.push(i)}else{p.where='mov';movL.push(i)}}}
+$('btnSolve').onclick=()=>{if(state!=='play'||hold||dragP||stage==='done')return;
+  if(stage==='A'){handTried=true;setCfg(1,0);failed('heavy')}
+  else if(stage==='B'){setCfg(1,1);failed('heavy')}
+  else if(stage==='C'){setCfg(2,2);reachedTop()}};
+// 給自動測試用（不影響遊戲）
+window.__mech={get G(){return G},get stage(){return stage},get state(){return state},get pulled(){return pulled},get wrongC(){return wrongC},get showT(){return showT},
+  cfg:()=>cur(),CANDS,solutions,cfgEval,newLayout,setCfg,lift:()=>liftM(),
+  grip:()=>{const g=gripPt();return [g.x,g.y,g.kind]},boxPt:()=>{const p=PUL.find(q=>q.where==='box');return p?[p.home.x,p.home.y+26]:null},
+  beamPt:()=>[FIXX[Math.min(2,fixL.length)],FY()],chestPt:()=>[MOVX[Math.min(2,movL.length)],movY()],fixPt:i=>[FIXX[i],FY()],movPt:i=>[MOVX[i],movY()],
+  get fixN(){return fixL.length},get movN(){return movL.length}};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(IMG.pulley.width)PO=PWD*IMG.pulley.height/IMG.pulley.width-PWD/2;
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='3';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(gripBack>0&&!hold)gripBack=Math.max(0,gripBack-dt*600);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/* ===== ZAPFX：時間到 → 夜鴞飛進來用雷射把學徒轟成一堆灰（卡通風）=====
+   共用模組，由 prototype/apply_zapfx.py 插入各關 script 結尾。改這裡後重跑 apply_zapfx.py 與 build_levelN.py。 */
+const ZAP={on:false,sil:{},t0:0,box:null,parts:[],smoke:[],sfxDone:{},after:null};
+const ZAP_DUR=3.4;
+(function(){
+  const _drawChar=drawChar,_render=render,_timeUp=timeUp;
+  // 量出角色這一幀畫在哪（攔截 drawChar 裡畫角色圖的那一次 drawImage）
+  drawChar=function(){
+    if(ZAP.on&&state==='play'){ZAP.on=false;ZAP.parts=[];ZAP.smoke=[]}
+    const d=ctx.drawImage,cm=IMG[charMood];let box=null;
+    ctx.drawImage=function(img,...a){if(img===cm&&a.length>=4&&!box){const m=ctx.getTransform();box={img,x:a[0]+m.e,y:a[1]+m.f,w:a[2],h:a[3]}}return d.call(ctx,img,...a)};
+    try{
+      if(ZAP.on&&ZAP.box&&zapT()>1.25){return}   // 被轟之後由 ZAP 自己畫
+      _drawChar.apply(this,arguments);
+    }finally{ctx.drawImage=d}
+    if(box&&!ZAP.on)ZAP.box=box;
+  };
+  render=function(){_render.apply(this,arguments);if(ZAP.on&&state==='zap')zapDraw()};
+  timeUp=function(){
+    if(ZAP.on)return;
+    ['quiz','hintBox','cam','codePanel','codeBoxOv','dlg'].forEach(i=>{const e=document.getElementById(i);if(e)e.classList.remove('show')});
+    try{drag=null}catch(e){}
+    try{bubble=null}catch(e){}
+    state='zap';charMood='panic';ZAP.on=true;ZAP.t0=performance.now();ZAP.parts=[];ZAP.smoke=[];ZAP.sfxDone={};
+    ZAP.after=()=>{_timeUp()};
+    try{document.getElementById('owlPop').classList.remove('show')}catch(e){}
+  };
+  // 測試按鈕
+  const ref=document.getElementById('btnSolve')||document.getElementById('btnHintNow');
+  if(ref&&ref.parentNode){const b=ref.cloneNode(false);b.id='btnZap';b.textContent='⏩ 測試：直接時間到';b.onclick=()=>{if(state==='play'||state==='quiz'){timeLeft=0;timeUp()}};ref.parentNode.appendChild(b)}
+})();
+function zapSil(img,w,h,col){const k=col+w+'x'+h;if(ZAP.sil[k]&&ZAP.sil[k].src===img)return ZAP.sil[k].c;
+  const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);const o=c.getContext('2d');o.drawImage(img,0,0,w,h);o.globalCompositeOperation='source-atop';o.fillStyle=col;o.fillRect(0,0,w,h);ZAP.sil[k]={src:img,c};return c}
+function zapT(){return ZAP.freeze!=null?ZAP.freeze:(performance.now()-ZAP.t0)/1000}
+function zapOnce(k,f){if(!ZAP.sfxDone[k]){ZAP.sfxDone[k]=1;try{f()}catch(e){}}}
+function zapNoise(d,v){if(!ac)return;const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);n.buffer=b;const g=ac.createGain();g.gain.value=v;n.connect(g).connect(ac.destination);n.start()}
+function zapDraw(){
+  const t=zapT(),B=ZAP.box||{x:100,y:340,w:110,h:225,img:IMG[charMood]};
+  const cx=B.x+B.w/2,cy=B.y+B.h*.42,feet=B.y+B.h;
+  // 夜鴞位置：從右上飛進來，停在畫面上方
+  const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
+  const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
+  ctx.save();
+  // 全畫面變暗
+  ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);
+  if(owl&&owl.width){ctx.save();ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(owl,ox-ow/2,oy-oh/2,ow,oh);ctx.restore()}
+  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx='時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
+    ctx.fillStyle='rgba(22,16,38,.94)';ctx.strokeStyle='#9d6bff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,tw+26,36,12):ctx.rect(bx,by,tw+26,36);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#e9ddff';ctx.fillText(tx,bx+13,by+24)}
+  // 1) 蓄能 0.6–1.0
+  if(t>.55&&t<1.05){zapOnce('charge',()=>tone(200,.5,'sawtooth',.12,0,1600));
+    const k=(t-.55)/.5,r=6+22*k;ctx.globalCompositeOperation='lighter';
+    const g=ctx.createRadialGradient(eyeX,eyeY,0,eyeX,eyeY,r*2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.3,'rgba(200,140,255,.9)');g.addColorStop(1,'rgba(120,40,255,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(eyeX,eyeY,r*2,0,7);ctx.fill();
+    for(let i=0;i<6;i++){const a=Math.random()*7,d=40*(1-k)+10;ctx.strokeStyle='rgba(210,170,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(eyeX+Math.cos(a)*d*2,eyeY+Math.sin(a)*d*2);ctx.lineTo(eyeX+Math.cos(a)*d,eyeY+Math.sin(a)*d);ctx.stroke()}
+    ctx.globalCompositeOperation='source-over'}
+  // 2) 發射 1.0–1.55
+  if(t>=1.0&&t<1.6){zapOnce('fire',()=>{tone(1400,.55,'sawtooth',.16,0,90);zapNoise(.6,.35);shake=18});
+    const k=t<1.1?(t-1)/.1:1,tx=eyeX+(cx-eyeX)*k,ty=eyeY+(cy-eyeY)*k,wob=Math.sin(t*80)*3;
+    ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    [[34,'rgba(120,40,255,.25)'],[18,'rgba(170,90,255,.6)'],[8,'rgba(230,200,255,.95)'],[3,'#fff']].forEach(([w,c])=>{ctx.strokeStyle=c;ctx.lineWidth=w+wob;ctx.beginPath();ctx.moveTo(eyeX,eyeY);ctx.lineTo(tx,ty);ctx.stroke()});
+    if(k>=1){const g=ctx.createRadialGradient(cx,cy,0,cx,cy,90);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,'rgba(210,160,255,.8)');g.addColorStop(1,'rgba(120,40,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,90,0,7);ctx.fill()}
+    ctx.globalCompositeOperation='source-over';
+    if(t>1.08&&t<1.2){ctx.fillStyle=`rgba(255,255,255,${.7*(1-(t-1.08)/.12)})`;ctx.fillRect(0,0,W,H)}}
+  // 角色：1.1–1.25 發白閃爍；1.25–2.05 焦黑剪影冒煙；2.05 起碎成灰
+  if(t>=1.1&&t<2.05&&B.img){
+    const jit=t<1.6?(Math.random()-.5)*6:0;
+    if(t<1.25)ctx.drawImage(zapSil(B.img,B.w,B.h,'#ffffff'),B.x+jit,B.y);
+    else{const a=Math.max(0,1-(t-1.25)/.8);ctx.save();ctx.shadowColor=`rgba(255,120,30,${a})`;ctx.shadowBlur=18*a;ctx.drawImage(zapSil(B.img,B.w,B.h,'#15110f'),B.x+jit,B.y);ctx.restore()}
+    // 頭頂冒煙、眼睛眨兩下（卡通）
+    if(t>1.3&&Math.random()<.5)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.5,y:B.y+B.h*.15,vx:(Math.random()-.5)*15,vy:-30-Math.random()*30,r:6+Math.random()*6,life:1.2});
+    if(t>1.45&&t<1.95){const blink=((t-1.45)%.25)<.06;if(!blink){ctx.fillStyle='#fff';[-.09,.09].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx*B.w,B.y+B.h*.17,3.2,0,7);ctx.fill()})}}
+  }
+  if(t>=2.05&&!ZAP.parts.length&&B.img){zapOnce('crumble',()=>{zapNoise(.5,.18);tone(90,.4,'sine',.3)});
+    for(let i=0;i<160;i++){const py=B.y+B.h*(.05+.9*Math.random());ZAP.parts.push({x:B.x+B.w*(.25+.5*Math.random()),y:py,vx:(Math.random()-.5)*40,vy:-Math.random()*20,s:2+Math.random()*4,c:Math.random()<.15?'#5a3a2a':'#1a1614',rest:false})}}
+  // 灰堆
+  if(t>=2.05){const k=Math.min(1,(t-2.05)/.6);ctx.fillStyle='#1e1a18';ctx.beginPath();ctx.ellipse(cx,feet-2,B.w*.32*k+2,14*k+1,0,Math.PI,0);ctx.fill();
+    // 護目鏡掉在灰堆上
+    if(k>=1){ctx.strokeStyle='#b88f45';ctx.lineWidth=2.5;[-9,9].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx,feet-16,6,0,7);ctx.stroke()});ctx.beginPath();ctx.moveTo(cx-3,feet-16);ctx.lineTo(cx+3,feet-16);ctx.stroke()}}
+  const dt=1/60;
+  ZAP.parts.forEach(p=>{if(!p.rest){p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>feet-4-Math.random()*10){p.y=feet-3-Math.random()*8;p.rest=true}}ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)});
+  ZAP.smoke=ZAP.smoke.filter(s=>(s.life-=dt)>0);ZAP.smoke.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.r+=10*dt;ctx.fillStyle=`rgba(90,85,90,${.5*s.life})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});
+  if(t>2.1&&t<2.6&&Math.random()<.6)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.4,y:feet-10,vx:(Math.random()-.5)*10,vy:-25,r:5,life:1});
+  ctx.restore();
+  if(t>=ZAP_DUR&&ZAP.after){const f=ZAP.after;ZAP.after=null;f()}
+}
+/* ===== /ZAPFX ===== */
+</script>
+</body>
+</html>

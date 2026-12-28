@@ -1,0 +1,764 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i></i><i></i><i class="cur"></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚙️ 格物之塔：機械域</h2>
+  <p>第 6 關試作：鐘樓齒輪。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">登上鐘樓</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 機械筆記・第 6 頁</h2>
+  <canvas id="hintCv" width="600" height="220"></canvas>
+  <p><b>齒數 × 轉數，兩邊一樣</b>（咬在一起的齒輪、用鏈條連著的齒盤和飛輪，走過的齒數相同）。所以轉數比＝齒數的反比。</p>
+  <p><b>大帶小轉得快（省時），小帶大轉得慢（省力）。</b>省力就費時，距離較長；費力就省時，距離較短。</p>
+  <p class="help">本關忽略摩擦力。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 鏈條走過的齒數兩邊一樣：前齒盤 48 齒 × 踩 1 圈 ＝ 後飛輪 16 齒 × 轉 ？圈。</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。這座鐘，再也不會響了。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，鐘樓規定的圈數和要敲的下數都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 機械域第 6 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「機械筆記」<b>6 / 6</b>　＋　⚙️ 核心碎片 <b>6 / 6</b></p></div>
+  <p>機械域的六道機關都修好了。最深處傳來走了調的鐘聲——<b>機械域魔王：失衡巨鐘</b>。</p>
+  <button class="big" id="btnAgain">再玩一次第 6 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 mech6_bg_front.png 1376×768 → 1024×571；鐘樓內牆正面平視，右上木吊架掛鉤 x≈740、y≈112，兩盞壁燈 x≈182／988） ========== */
+const W=1024,H=571;
+const PR=1.5;                                 // 同一種齒形：節圓半徑＝1.5 px × 齒數（齒距一樣才咬得上）
+const TEETH=[48,36,24,12];
+const DIAL={x:340,y:212,r:112};               // 鏤空鐘面：中心＝指針軸（裝齒輪的地方）
+const CARM_A=46;                              // 段A 手搖把長（px）
+const HAX={x:660,y:252},FAX={x:660,y:452};    // 段C：鐘鎚軸（12 齒小飛輪）、搖把軸（裝齒盤）
+const BELL={x:742,top:118,w:116};
+const INFO={x:8,y:236,w:214,h:198};
+const TRAYA={x:206,y:430,w:272,h:116},TRAY_S=.5;
+const RACKC={x:756,y:346,w:192,h:98},RACK_S=.45;
+const PANA={x:460,y:104,w:166,h:0};           // h 依行數自動算
+const PANC={x:446,y:266,w:154,h:0};
+const POSTER={x:500,y:454,w:44,h:58};
+const GAUGE={x:362,y:56,w:200,h:30};
+const CHX=980,CHB=566,CHH=165;
+const LANT=[{x:182,y:198,on:.7},{x:988,y:198,on:1.15}];   // 牆上兩盞壁燈（玻璃中心）；過關後依序點亮
+const DOORC={x:742,y:190};                    // 過關時顏色從大鐘往外恢復
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+const TAU=Math.PI*2;
+
+/* ========== 隨機參數（每次重來都換） ==========
+   段A 齒數比：手搖主動輪固定 12 齒，直接和指針軸上的齒輪咬合。咬合處走過的齒數一樣：12 × 搖把圈數 ＝ N × 指針圈數。
+     鐘樓規定「搖 K 圈 → 指針 M 圈」（K＝比×M），零件 12／24／36／48 齒，只有 N＝12K/M 成立（比 2/3/4 → 24/36/48）。
+     咬合會反轉，但用戶定：指針朝哪轉都算對，只看圈數。
+   段C 鏈條：搖把軸裝齒盤（12／24／36／48 齒），鏈條帶鐘鎚軸上的 12 齒小飛輪（同向轉）；飛輪轉 1 圈，凸輪讓鐘鎚敲 1 下。
+     限圈器只讓你搖 CT 圈，午夜要敲 HS 下 → 齒盤 N × CT ＝ 12 × HS，只有 N＝12·HS/CT 成立（大齒盤帶小飛輪）。
+   力氣條（只顯示、不設卡）：段A 需要力＝LA×12/N（小帶大省力）；段C 需要力＝LC×N/12（大帶小費力），都在上限內。
+   本關忽略摩擦力。 */
+const COMBO_A=[[2,1],[2,2],[2,3],[3,1],[3,2],[4,1]];                 // [齒數比, 指針圈數 M]；K＝比×M ≤ 6
+const COMBO_C=[[2,2],[2,3],[2,4],[3,2],[3,3],[3,4],[4,2],[4,3]];       // [齒數比, 限圈 CT]；HS＝比×CT ≤ 12
+function genParams(){
+  const pick=a=>a[Math.floor(Math.random()*a.length)],A=pick(COMBO_A),C=pick(COMBO_C);
+  return {rA:A[0],M:A[1],K:A[0]*A[1],NA:12*A[0],rC:C[0],CT:C[1],HS:C[0]*C[1],NC:12*C[0],S:pick([18,20,22]),LA:pick([12,14,15,16]),LC:pick([3,3.5,4,4.5])};
+}
+const handTurnsOf=(N,p)=>p.K*12/N;            // 搖 K 圈時，N 齒指針齒輪轉幾圈
+const strikesOf=(N,p)=>p.CT*N/12;             // 搖 CT 圈時，N 齒齒盤帶 12 齒飛輪轉幾圈（＝敲幾下）
+function solutions(p){return {A:TEETH.filter(N=>Math.abs(handTurnsOf(N,p)-p.M)<1e-9),C:TEETH.filter(N=>Math.abs(strikesOf(N,p)-p.HS)<1e-9)}}
+
+let P=null;
+let gearA=null,sprC=null;                      // 指針軸上的齒輪、搖把軸上的齒盤（齒數）
+let thA=0,thC=0;                               // 兩支搖把轉過的角度（rad，正＝順時針，可正可負）
+let drvY=0,drag=null,crank=null;               // drag＝{kind:'gear'|'spr',N,x,y}；crank＝{seg,a}
+let stage='A',anim=null,wrongA=0,wrongC=0,showNumsA=false,showNumsC=false,struck=0,result=null,handRun=0,bellSw=0,ringT=-9,tickA=0,tickC=0;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,gauge={need:0,until:0};
+const drvTarget=()=>DIAL.y+PR*((gearA||48)+12);   // 手搖座在直滑槽上，自動滑到和指針齒輪咬合的位置
+function newLayout(){
+  P=genParams();gearA=null;sprC=null;thA=0;thC=0;drag=null;crank=null;stage='A';anim=null;wrongA=wrongC=0;showNumsA=showNumsC=false;
+  struck=0;result=null;handRun=0;bellSw=0;ringT=-9;drvY=drvTarget();
+}
+newLayout();
+
+/* ========== 幾何 ========== */
+const handAng=()=>gearA?-thA*12/gearA:0;        // 咬合：反方向轉，轉數＝主動輪 × 12/N
+const handTurns=()=>gearA?Math.abs(thA)*12/gearA/TAU:0;
+const crankTurnsA=()=>Math.abs(thA)/TAU,crankTurnsC=()=>Math.abs(thC)/TAU;
+const hamTurns=()=>sprC?Math.abs(thC)*sprC/12/TAU:0;        // 鏈條：同方向轉，飛輪轉數＝齒盤轉數 × N/12
+const rearAng=()=>sprC?thC*sprC/12:0;
+const carmC=()=>Math.max(56,(sprC?PR*sprC:0)+18);
+function knobA(){const a=thA+Math.PI/2;return [DIAL.x+Math.cos(a)*CARM_A,drvY+Math.sin(a)*CARM_A]}
+function knobC(){const a=thC+Math.PI/2,L=carmC();return [FAX.x+Math.cos(a)*L,FAX.y+Math.sin(a)*L]}
+const TRAYX={48:252,36:334,24:398,12:446},RACKX={48:794,36:858,24:904,12:933};
+const trayPt=N=>[TRAYX[N],TRAYA.y+52],rackPt=N=>[RACKX[N],RACKC.y+50];
+const dist=(a,b,x,y)=>Math.hypot(a-x,b-y);
+function needForce(seg){return seg==='A'?(gearA?P.LA*12/gearA:0):(sprC?P.LC*sprC/12:0)}
+const fmt1=v=>Math.abs(v-Math.round(v))<1e-6?String(Math.round(v)):v.toFixed(1);
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r,c=ctx){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+/* 齒輪／齒盤：N 齒，齒的中心在 ang + k·(2π/N)。kind 'spr'＝鏈條齒盤（鋼色、尖齒） */
+function gearPath(c,cx,cy,N,ang,s,kind){
+  const r=PR*N*s,ad=3.4*s*(kind==='spr'?1.2:1),step=TAU/N;
+  const pts=kind==='spr'?[[-.5,r-ad],[-.2,r+ad*.85],[.2,r+ad*.85],[.5,r-ad]]:[[-.5,r-ad],[-.27,r+ad],[.27,r+ad],[.5,r-ad]];
+  c.beginPath();
+  for(let k=0;k<N;k++){const a=ang+k*step;pts.forEach(([f,rr],i)=>{const aa=a+f*step,X=cx+Math.cos(aa)*rr,Y=cy+Math.sin(aa)*rr;(k===0&&i===0)?c.moveTo(X,Y):c.lineTo(X,Y)})}
+  c.closePath();
+}
+function drawGear(c,cx,cy,N,ang,s=1,o={}){
+  const r=PR*N*s,spr=o.kind==='spr';
+  c.save();if(o.alpha!=null)c.globalAlpha=o.alpha;
+  if(o.glow){c.shadowColor='rgba(255,210,120,.95)';c.shadowBlur=16}
+  gearPath(c,cx,cy,N,ang,s,o.kind);
+  const g=c.createRadialGradient(cx-r*.3,cy-r*.35,r*.1,cx,cy,r+4);
+  if(spr){g.addColorStop(0,'#c4c0b4');g.addColorStop(.6,'#7d7a72');g.addColorStop(1,'#45423d')}
+  else{g.addColorStop(0,'#f2cb72');g.addColorStop(.55,'#b88a3a');g.addColorStop(1,'#6a4a1c')}
+  c.fillStyle=g;c.fill();c.shadowBlur=0;c.strokeStyle=spr?'#1d1c1a':'#3a2610';c.lineWidth=1.2;c.stroke();
+  if(r>14){const nh=N>=36?6:N>=24?5:4,hr=r*.2;c.fillStyle=spr?'rgba(16,15,13,.88)':'rgba(32,22,8,.85)';
+    for(let k=0;k<nh;k++){const a=ang+(k+.5)*TAU/nh;c.beginPath();c.arc(cx+Math.cos(a)*r*.55,cy+Math.sin(a)*r*.55,hr,0,TAU);c.fill()}}
+  c.strokeStyle=spr?'rgba(255,255,255,.2)':'rgba(255,230,160,.4)';c.lineWidth=1;c.beginPath();c.arc(cx,cy,r*.84,0,TAU);c.stroke();
+  const hb=Math.max(3,r*.17);c.fillStyle=spr?'#2a2825':'#5a3d17';c.beginPath();c.arc(cx,cy,hb,0,TAU);c.fill();c.fillStyle='#14110d';c.beginPath();c.arc(cx,cy,hb*.45,0,TAU);c.fill();
+  c.restore();
+}
+/* 鏈條：兩個圓的外公切線＋包住兩個齒盤的弧。c1＝後飛輪、c2＝前齒盤；路徑順著「順時針轉」的前進方向，虛線位移＝齒盤轉過的弧長 */
+function chainPath(c,x1,y1,r1,x2,y2,r2){
+  const L=Math.hypot(x2-x1,y2-y1),ph=Math.atan2(y2-y1,x2-x1),al=Math.acos((r1-r2)/L),aR=ph-al,aL=ph+al;
+  c.beginPath();c.moveTo(x1+r1*Math.cos(aR),y1+r1*Math.sin(aR));c.lineTo(x2+r2*Math.cos(aR),y2+r2*Math.sin(aR));
+  c.arc(x2,y2,r2,aR,aL,false);c.lineTo(x1+r1*Math.cos(aL),y1+r1*Math.sin(aL));c.arc(x1,y1,r1,aL,aR+TAU,false);
+}
+function drawChain(c,x1,y1,r1,x2,y2,r2,off,glow){
+  c.save();chainPath(c,x1,y1,r1,x2,y2,r2);c.lineJoin='round';
+  if(glow){c.shadowColor='rgba(255,210,120,.9)';c.shadowBlur=10}
+  c.strokeStyle='#1a1917';c.lineWidth=6;c.stroke();c.shadowBlur=0;
+  c.strokeStyle='#9a968c';c.lineWidth=3.2;c.setLineDash([5,3]);c.lineDashOffset=-off;c.stroke();c.setLineDash([]);c.restore();
+}
+function drawSlackChain(){                     // 還沒裝齒盤：鏈條掛在小飛輪上，鬆鬆垂下來
+  const r=PR*12+1;ctx.save();ctx.strokeStyle='#1a1917';ctx.lineWidth=6;ctx.lineJoin='round';
+  const path=()=>{ctx.beginPath();ctx.moveTo(HAX.x-r,HAX.y);ctx.bezierCurveTo(HAX.x-r-6,HAX.y+90,HAX.x-30,HAX.y+150,HAX.x-4,HAX.y+152);ctx.bezierCurveTo(HAX.x+26,HAX.y+150,HAX.x+r+8,HAX.y+90,HAX.x+r,HAX.y);ctx.arc(HAX.x,HAX.y,r,0,Math.PI,true)};
+  path();ctx.stroke();ctx.strokeStyle='#9a968c';ctx.lineWidth=3.2;ctx.setLineDash([5,3]);path();ctx.stroke();ctx.setLineDash([]);ctx.restore();
+}
+function iron(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#6d6a63');g.addColorStop(.5,'#45423d');g.addColorStop(1,'#2a2825');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#14120f';ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,TAU);ctx.fill()}
+function drawCrank(cx,cy,ang,L,hot,t){          // 搖把：鐵臂＋木握把；ang＝握把方向
+  const kx=cx+Math.cos(ang)*L,ky=cy+Math.sin(ang)*L;
+  ctx.save();ctx.lineCap='round';ctx.strokeStyle='#1b1a17';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(kx,ky);ctx.stroke();
+  ctx.strokeStyle='#6d6a63';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(kx,ky);ctx.stroke();ctx.restore();
+  rivet(cx,cy,4);
+  if(hot){ctx.save();ctx.globalCompositeOperation='lighter';const p=.5+.5*Math.sin(t*5),g=ctx.createRadialGradient(kx,ky,2,kx,ky,30);g.addColorStop(0,`rgba(255,215,120,${.55*p+.2})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(kx-30,ky-30,60,60);ctx.restore()}
+  const g=ctx.createRadialGradient(kx-3,ky-3,1,kx,ky,10);g.addColorStop(0,'#d9a35a');g.addColorStop(1,'#6a3e16');ctx.fillStyle=g;ctx.beginPath();ctx.arc(kx,ky,10,0,TAU);ctx.fill();ctx.strokeStyle='#2a1808';ctx.lineWidth=1.5;ctx.stroke();
+  if(hot&&state==='play'){ctx.font=`bold 15px ${FONT}`;ctx.fillStyle='rgba(255,224,138,.95)';ctx.textAlign='center';ctx.fillText('⟳ 搖',kx,ky+30);ctx.textAlign='left'}
+}
+function drawDial(t){
+  const {x,y,r}=DIAL;
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.arc(x+4,y+6,r+5,0,TAU);ctx.fill();
+  ctx.fillStyle='rgba(16,14,11,.62)';ctx.beginPath();ctx.arc(x,y,r-13,0,TAU);ctx.fill();   // 鏤空鐘面：看得到後面的齒輪
+  ctx.strokeStyle='rgba(120,100,70,.35)';ctx.lineWidth=1;for(let k=0;k<6;k++){const a=k*Math.PI/3+.3;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*20,y+Math.sin(a)*20);ctx.lineTo(x+Math.cos(a)*(r-14),y+Math.sin(a)*(r-14));ctx.stroke()}
+  // 直滑槽（手搖座沿著它上下滑）
+  iron(x-6,y+34,12,PR*60-26);
+  // 指針軸上的齒輪
+  if(gearA)drawGear(ctx,x,y,gearA,handAng()+Math.PI/2,1,{});   // 指針齒輪：最下面那顆齒對準主動輪的齒縫
+  else if(state==='play'&&stage==='A'){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.setLineDash([6,5]);ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,30,0,TAU);ctx.stroke();ctx.restore();label('把齒輪裝在鐘面中間這根軸上',x,y+r+30,'#ffe08a','rgba(10,16,17,.8)',13)}
+  // 外環＋數字
+  ctx.lineWidth=17;ctx.strokeStyle='#2c2a25';ctx.beginPath();ctx.arc(x,y,r-6.5,0,TAU);ctx.stroke();
+  ctx.lineWidth=2.5;ctx.strokeStyle='#b88f45';[r,r-13].forEach(rr=>{ctx.beginPath();ctx.arc(x,y,rr,0,TAU);ctx.stroke()});
+  ctx.textAlign='center';ctx.font=`bold 12px ${FONT}`;
+  for(let h=1;h<=12;h++){const a=-Math.PI/2+h*Math.PI/6;ctx.fillStyle=h===12?'#ffe08a':'#e9dcb8';ctx.fillText(h,x+Math.cos(a)*(r-6.5),y+Math.sin(a)*(r-6.5)+4.5)}
+  ctx.textAlign='left';
+  // 手搖主動輪（12 齒）＋搖把：在指針齒輪下方，自動滑到咬合處
+  const da=thA-Math.PI/2+Math.PI/12;            // 主動輪齒縫朝上，對準指針齒輪最下面的齒
+  drawGear(ctx,x,drvY,12,da,1,{});
+  if(state==='play'||state==='quiz')label('12 齒',x-34,drvY+6,'#e9dcb8','rgba(10,16,17,.7)',11);
+  drawCrank(x,drvY,thA+Math.PI/2,CARM_A,state==='play'&&stage==='A'&&!crank&&!anim&&!!gearA,t);
+  // 指針
+  drawHand(handAng());
+  if(gearA&&state==='play'&&stage==='A')label(`${gearA} 齒`,x+PR*gearA*.62,y-PR*gearA*.62,'#ffe08a','rgba(10,16,17,.78)',12);
+  // 段A 結果：差多少／轉太多，用紅弧畫出來
+  if(result&&result.seg==='A'&&!result.ok&&nowS<result.until){const tt=result.turns,fr=tt-Math.floor(tt+1e-9),dir=result.dir;
+    if(fr>1e-6){ctx.save();ctx.strokeStyle=tt<P.M?'rgba(255,200,90,.9)':'rgba(255,90,70,.9)';ctx.lineWidth=5;ctx.setLineDash([4,4]);ctx.beginPath();const a0=-Math.PI/2;
+      if(tt<P.M)ctx.arc(x,y,r-24,a0+dir*fr*TAU,a0+dir*TAU,dir<0);          // 還差這一段才回到 12
+      else ctx.arc(x,y,r-24,a0,a0+dir*fr*TAU,dir<0);                        // 多轉了這一段
+      ctx.stroke();ctx.restore()}
+  }
+}
+function drawHand(ang){
+  const {x,y}=DIAL,L=88;ctx.save();ctx.translate(x,y);ctx.rotate(ang);
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.moveTo(-4,18);ctx.lineTo(6,18);ctx.lineTo(3,-L+12);ctx.lineTo(1,-L+2);ctx.closePath();ctx.fill();
+  const g=ctx.createLinearGradient(-5,0,5,0);g.addColorStop(0,'#fff2c8');g.addColorStop(1,'#b88f45');ctx.fillStyle=g;
+  ctx.beginPath();ctx.moveTo(-5,16);ctx.lineTo(5,16);ctx.lineTo(2.6,-L+18);ctx.lineTo(7,-L+18);ctx.lineTo(0,-L);ctx.lineTo(-7,-L+18);ctx.lineTo(-2.6,-L+18);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#3a2610';ctx.lineWidth=1.2;ctx.stroke();ctx.restore();
+  ctx.fillStyle='#b88f45';ctx.beginPath();ctx.arc(x,y,8,0,TAU);ctx.fill();ctx.fillStyle='#2a1c0c';ctx.beginPath();ctx.arc(x,y,3,0,TAU);ctx.fill();
+}
+function bellH(){return BELL.w*IMG.bell.height/IMG.bell.width}
+function hammerGeom(){                         // 鐘鎚：裝在鐘鎚軸上；凸輪每轉一圈把它慢慢抬起、再放開敲鐘
+  const bh=bellH(),tx=BELL.x-BELL.w*.37,ty=BELL.top+bh*.72,rest=Math.atan2(ty-HAX.y,tx-HAX.x),L=Math.hypot(tx-HAX.x,ty-HAX.y)-9;
+  const ph=hamTurns()%1,lift=state==='play'||state==='quiz'?(sprC&&hamTurns()>0?1.05*ph:0):0;
+  return {ang:rest-lift,L};
+}
+function drawBellArea(t){
+  const bh=bellH(),sw=bellSw*Math.sin((nowS-ringT)*18)*Math.exp(-(nowS-ringT)*2.2);
+  // 鐘
+  ctx.save();ctx.translate(BELL.x,BELL.top-6);ctx.rotate(sw);
+  ctx.strokeStyle='#2a2825';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(0,8);ctx.stroke();
+  ctx.drawImage(IMG.bell,-BELL.w/2,6,BELL.w,bh);ctx.restore();
+  const since=nowS-ringT;if(since<1.2){ctx.save();ctx.globalCompositeOperation='lighter';for(let k=0;k<3;k++){const rr=40+since*120+k*22,a=Math.max(0,.5-since*.42-k*.1);if(a<=0)continue;ctx.strokeStyle=`rgba(255,220,150,${a})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(BELL.x,BELL.top+bh*.55,rr,-.9,.9);ctx.stroke();ctx.beginPath();ctx.arc(BELL.x,BELL.top+bh*.55,rr,Math.PI-.9,Math.PI+.9);ctx.stroke()}ctx.restore()}
+  // 鏈條（後面）
+  const rr=PR*12,rf=sprC?PR*sprC:0,off=thC*rf;
+  if(sprC)drawChain(ctx,HAX.x,HAX.y,rr+1,FAX.x,FAX.y,rf+1,off,false);else drawSlackChain();
+  // 鐵支架：鐘鎚軸、搖把軸
+  ctx.save();ctx.strokeStyle='#24221f';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(HAX.x,HAX.y);ctx.lineTo(HAX.x+46,HAX.y+30);ctx.moveTo(FAX.x,FAX.y);ctx.lineTo(FAX.x+44,FAX.y+90);ctx.stroke();ctx.restore();
+  // 小飛輪（12 齒）＋鐘鎚
+  drawGear(ctx,HAX.x,HAX.y,12,rearAng(),1,{kind:'spr'});
+  const hg=hammerGeom(),hx=HAX.x+Math.cos(hg.ang)*hg.L,hy=HAX.y+Math.sin(hg.ang)*hg.L;
+  ctx.save();ctx.lineCap='round';ctx.strokeStyle='#1b1a17';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(HAX.x,HAX.y);ctx.lineTo(hx,hy);ctx.stroke();ctx.strokeStyle='#7a6a4a';ctx.lineWidth=3.5;ctx.beginPath();ctx.moveTo(HAX.x,HAX.y);ctx.lineTo(hx,hy);ctx.stroke();
+  ctx.translate(hx,hy);ctx.rotate(hg.ang);const g=ctx.createLinearGradient(0,-12,0,12);g.addColorStop(0,'#77736a');g.addColorStop(1,'#2a2825');ctx.fillStyle=g;roundRect(-10,-12,20,24,4);ctx.fill();ctx.strokeStyle='#14120f';ctx.lineWidth=1.2;ctx.stroke();ctx.fillStyle='#b88f45';ctx.fillRect(-10,-3,20,6);ctx.restore();
+  rivet(HAX.x,HAX.y,3.4);
+  if(state==='play'||state==='quiz')label('飛輪 12 齒',HAX.x-48,HAX.y+4,'#e9dcb8','rgba(10,16,17,.7)',11);
+  // 前齒盤＋搖把
+  if(sprC){drawGear(ctx,FAX.x,FAX.y,sprC,thC,1,{kind:'spr'});if(state==='play'&&stage==='C')label(`${sprC} 齒`,FAX.x,FAX.y-PR*sprC-12,'#ffe08a','rgba(10,16,17,.78)',12)}
+  else{ctx.fillStyle='#2a2825';ctx.beginPath();ctx.arc(FAX.x,FAX.y,9,0,TAU);ctx.fill();
+    if(state==='play'&&stage==='C'){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.setLineDash([6,5]);ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(FAX.x,FAX.y,34,0,TAU);ctx.stroke();ctx.restore();label('齒盤裝在搖把軸上',FAX.x,FAX.y-46,'#ffe08a','rgba(10,16,17,.75)',12)}}
+  drawCrank(FAX.x,FAX.y,thC+Math.PI/2,carmC(),state==='play'&&stage==='C'&&!crank&&!anim&&!!sprC,t);
+  // 敲鐘計數
+  if(stage!=='A'&&(state==='play'||state==='quiz'))label(`🔔 ${struck} / ${P.HS} 下`,BELL.x,BELL.top+bh+24,struck===P.HS?'#9dffb5':'#ffe08a',undefined,14);
+}
+function drawTray(t){
+  const {x,y,w,h}=TRAYA,on=state==='play'&&stage==='A';
+  if(on&&!gearA){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,w*.7);g.addColorStop(0,`rgba(255,210,120,${.2*p+.06})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-50,y-50,w+100,h+100);ctx.restore()}
+  ctx.fillStyle='rgba(30,20,10,.72)';roundRect(x,y-20,w,h+20,10);ctx.fill();ctx.strokeStyle=on?'#ffd27a':'rgba(201,163,90,.45)';ctx.lineWidth=on?2.2:1.4;ctx.stroke();
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#ffe08a':'#a99f8a';ctx.textAlign='center';ctx.fillText('零件箱：齒輪（同一種齒形）',x+w/2,y-5);
+  TEETH.forEach(N=>{const [cx,cy]=trayPt(N);ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.arc(cx,cy,PR*N*TRAY_S+5,0,TAU);ctx.fill();
+    if(N!==gearA&&!(drag&&drag.kind==='gear'&&drag.N===N))drawGear(ctx,cx,cy,N,0,TRAY_S,{});
+    ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#f1e6cf';ctx.fillText(`${N} 齒`,cx,y+h-8)});
+  ctx.textAlign='left';
+}
+function drawRack(t){
+  const {x,y,w,h}=RACKC,on=state==='play'&&stage==='C';
+  if(on&&!sprC){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,w*.75);g.addColorStop(0,`rgba(255,210,120,${.2*p+.06})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-50,y-50,w+100,h+100);ctx.restore()}
+  ctx.fillStyle='rgba(20,18,16,.72)';roundRect(x,y-20,w,h+20,10);ctx.fill();ctx.strokeStyle=on?'#ffd27a':'rgba(201,163,90,.45)';ctx.lineWidth=on?2.2:1.4;ctx.stroke();
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#ffe08a':'#a99f8a';ctx.textAlign='center';ctx.fillText('鏈條齒盤架',x+w/2,y-5);
+  TEETH.forEach(N=>{const [cx,cy]=rackPt(N);if(N!==sprC&&!(drag&&drag.kind==='spr'&&drag.N===N))drawGear(ctx,cx,cy,N,0,RACK_S,{kind:'spr'});
+    ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#f1e6cf';ctx.fillText(`${N}`,cx,y+h-6)});
+  ctx.textAlign='left';
+  if(stage==='A'&&state==='play'){ctx.fillStyle='rgba(0,0,0,.45)';roundRect(x,y-20,w,h+20,10);ctx.fill();label('🔒 先讓指針走對',x+w/2,y+h/2+4,'#d9c9a0','rgba(10,16,17,.8)',12)}
+}
+function drawDragged(t){
+  if(!drag)return;const spr=drag.kind==='spr',tgt=spr?FAX:DIAL,near=dist(drag.x,drag.y,tgt.x,tgt.y)<80;
+  if(near){ctx.save();ctx.strokeStyle='rgba(120,255,160,.9)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(tgt.x,tgt.y,14,0,TAU);ctx.stroke();ctx.restore()}
+  drawGear(ctx,drag.x,drag.y,drag.N,t*.3,1,{kind:spr?'spr':'',glow:true,alpha:.92});
+  label(`${drag.N} 齒`,drag.x,drag.y-PR*drag.N-12,near?'#9dffb5':'#ffe08a');
+}
+function panel(R,title,rows,hot){
+  const {x,y,w}=R,h=30+rows.length*21;ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle=hot?'rgba(255,210,122,.8)':'rgba(201,163,90,.45)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText(title,x+10,y+19);
+  rows.forEach((r,i)=>{ctx.font=`bold ${r.s||13}px ${FONT}`;ctx.fillStyle=r.c||'#f1e6cf';ctx.fillText(r.t,x+10,y+42+i*21)});
+}
+function drawPanels(){
+  const okA=stage!=='A';
+  panel(PANA,okA?'⚙ 指針計數 ✔':'⚙ 指針計數',[
+    {t:`搖把　${(stage==='A'?crankTurnsA():P.K).toFixed(1)} / ${P.K} 圈`},
+    {t:`指針　${(stage==='A'?handTurns():P.M).toFixed(1)} 圈（要 ${P.M} 圈）`,c:okA?'#9dffb5':'#f1e6cf'},
+    ...(showNumsA&&stage==='A'?[{t:`12 齒 × ${P.K} 圈 ＝ ？齒 × ${P.M} 圈`,c:'#7fe3ff',s:12}]:[])],stage==='A');
+  if(stage!=='A')panel(PANC,'🔔 鐘鎚計數',[
+    {t:`搖把　${crankTurnsC().toFixed(1)} / ${P.CT} 圈`},
+    {t:`敲了　${struck} / ${P.HS} 下`,c:struck===P.HS&&stage!=='C'?'#9dffb5':'#f1e6cf'},
+    ...(showNumsC&&stage==='C'?[{t:`？齒 × ${P.CT} 圈 ＝ 12 齒 × ${P.HS} 圈`,c:'#7fe3ff',s:11}]:[])],stage==='C');
+}
+function drawResult(){
+  if(!result||nowS>result.until)return;
+  if(result.seg==='A')label(result.text,DIAL.x,DIAL.y+DIAL.r+44,result.ok?'#9dffb5':'#ffb08a','rgba(10,16,17,.92)',15);
+  else label(result.text,BELL.x-20,BELL.top+bellH()+54,result.ok?'#9dffb5':'#ffb08a','rgba(10,16,17,.92)',15);
+}
+function drawGauge(t){
+  const {x,y,w,h}=GAUGE,act=gauge.until>nowS||!!crank,need=act?gauge.need:0,S=P.S,frac=need/S,over=frac>1+1e-9;
+  ctx.fillStyle='rgba(14,26,27,.82)';roundRect(x-74,y-4,w+258,h+8,12);ctx.fill();ctx.strokeStyle=over?'#ff4b3e':'rgba(201,163,90,.6)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#e2c487';ctx.fillText('💪 力氣條',x-66,y+h/2+5);
+  ctx.fillStyle='#0b1112';roundRect(x,y+4,w,h-8,6);ctx.fill();
+  const fw=Math.min(1,frac)*w;if(fw>0){const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#5fd38a');g.addColorStop(.7,'#f0c94a');g.addColorStop(1,'#ff6a3a');ctx.fillStyle=g;roundRect(x,y+4,fw,h-8,6);ctx.fill()}
+  ctx.fillStyle='#fff';ctx.font=`bold 13px ${FONT}`;
+  ctx.fillText(act&&need>0?`需要 ${need.toFixed(1)} ／ 上限 ${S}`:act?'空轉，不費力':`上限 ${S} 公斤重`,x+w+18,y+h/2+5);
+  ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+w,y+1);ctx.lineTo(x+w,y+h-1);ctx.stroke();
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const rows=[['手搖主動輪','12 齒'],['鐘樓規定',`搖 ${P.K} 圈 → 指針 ${P.M} 圈`],['指針方向','順轉、倒轉都算'],['鐘鎚飛輪','12 齒，1 圈敲 1 下'],['午夜要敲',`${P.HS} 下`],['限圈器',`只來得及搖 ${P.CT} 圈`],['力氣上限',`${P.S} 公斤重`]];
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚙ 鐘樓數據',x+10,y+19);
+  rows.forEach((r,i)=>{const sec=i>=3;ctx.font=`12px ${FONT}`;ctx.fillStyle=sec&&stage==='A'?'#6f685a':'#a99f8a';ctx.fillText(r[0],x+10,y+42+i*21);ctx.fillStyle=sec&&stage==='A'?'#8f8676':'#f1e6cf';ctx.font=`bold 12px ${FONT}`;ctx.fillText(r[1],x+80,y+42+i*21)});
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText('本關忽略摩擦力',x+10,y+h-9);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#8a5a2b';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x+15,y+36,9,0,TAU);ctx.stroke();ctx.beginPath();ctx.arc(x+32,y+36,5,0,TAU);ctx.stroke();
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記6',x+7,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH,w=img.width*hgt/img.height;
+  let cx=CHX,y=CHB-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer')y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,TAU);ctx.fill();ctx.drawImage(img,x,y,w,hgt);
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-48;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 石室的顏色：遊戲中整間石室是灰暗的（全灰階＋壓暗、油燈熄滅）。
+   開門：光從門洞湧進來 → 顏色從門口往外一圈圈擴散回來 → 兩盞油燈依序點亮 → 黃銅管線與齒輪發出金光 → 光束裡飄著灰塵。約 2 秒，3.6 秒後才出現記憶碎片對話。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;   // 黃銅（管線、齒輪、門框鉚條）的遮罩 → 金光
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);   // 擴散的光環
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){                          // 黃銅金光＋油燈（只在開門之後）
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+
+/* ========== 聲音 ========== */
+let ac;function au(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(ac.destination);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(ac.destination);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},tick:()=>tone(2200,.015,'square',.02),
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  strain:()=>{tone(110,.5,'sawtooth',.12,0,80);noise(.4,.15,300)},
+  thud:()=>{noise(.7,.5,160);tone(60,.5,'sine',.5,0,35)},
+  crack:()=>{noise(.12,.7,4200);noise(.25,.5,1800);tone(140,.25,'sawtooth',.25,0,50);tone(520,.06,'square',.12,.03,180);noise(.5,.3,600)},
+  creak:()=>tone(160+Math.random()*60,.12,'sawtooth',.04,0,120),
+  clink:()=>{tone(1800,.08,'triangle',.08);tone(2400,.12,'triangle',.05,.04)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');   // 結局：對話框縮到右下
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+
+function drawRays(t){                          // 過關：大鐘發出暖光＋光裡飄著灰塵
+  const T=endT();if(T<0)return;const I=T>=99?.5:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.3*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  const g=ctx.createRadialGradient(cx,cy,5,cx,cy,280);g.addColorStop(0,`rgba(255,235,180,${.45*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-280,cy-280,560,560);
+  if(DUST.length<70&&Math.random()<.8){const a=Math.random()*TAU,r=30+Math.random()*130;DUST.push({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r*.8,vx:(Math.random()-.5)*20,vy:-6-Math.random()*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8})}
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;   // 過關時資料板、零件箱淡出，讓恢復色彩的鐘樓露出來
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawPoster(t);drawTray(t);drawRack(t);drawPanels();ctx.restore()}
+  drawBellArea(t);drawDial(t);drawRays(t);drawDragged(t);drawResult();
+  if(state!=='login'&&state!=='story'&&uiA>0){ctx.save();ctx.globalAlpha=uiA;drawGauge(t);ctx.restore()}
+  drawChar(t);drawMood(t);ctx.restore();
+}
+Object.assign(sfx,{
+  bell:()=>{[1,2,2.4,3,4.1].forEach((m,i)=>tone(220*m,2.4-i*.35,'sine',.17/(i+1)));noise(.08,.15,2500)},
+  gtick:()=>tone(1900,.012,'square',.018),
+  chime:()=>{[392,494,587,784].forEach((f,i)=>tone(f,1.4,'sine',.13,i*.32))},
+});
+function ring(){sfx.bell();ringT=nowS;bellSw=.07}
+
+function prologue(){return [
+  {who:'sys',text:'【機械域・鐘樓】巨大的鐘面停在十二點，指針一動也不動。牆邊掛著一口銅鐘，鐘鎚垂著，很久沒響過了。'},
+  {who:'lin',signal:true,text:'{name}，這是機械域的最後一道關卡。夜鴞把鐘樓的齒輪全拆了，只留下一個 12 齒的手搖主動輪。'},
+  {who:'linS',signal:true,text:'齒輪都上好油了，這關不用管摩擦力……記住，咬在一起的兩個齒輪，走過的齒數一樣多——（訊號雜音）'},
+  {who:'owl',text:'鐘停了，機械域就停了。想讓它再響？先數數齒吧。呵呵呵。'},
+  {who:'me',text:`鐘樓規定：搖把搖 ${P.K} 圈，指針要剛好轉 ${P.M} 圈。先從零件箱挑一個齒輪。`},
+]}
+const ENDING=[                                // 過關：鐘樓從大鐘處恢復色彩 → 林博士的記憶碎片 → 夜鴞預告魔王 → 過關畫面
+  {who:'sys',text:'【記憶碎片】鐘聲一下一下盪開，鐘樓從大鐘那裡恢復了顏色，浮出一段泛黃的畫面……'},
+  {who:'lin',text:'那年暑假，爸爸把舊腳踏車倒過來，讓我用手搖踏板。大齒盤搖一圈，後輪就呼呼轉了好幾圈。'},
+  {who:'lin',text:'他說：「要輪子跑得快，手就得多出點力。機械不是幫你省力，就是幫你省時，沒有白白多出來的。」'},
+  {who:'owl',text:'敲得真響……可惜，真正的鐘在最底下。那座巨鐘，早就失衡了。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const wrapPi=a=>{while(a>Math.PI)a-=TAU;while(a<-Math.PI)a+=TAU;return a};
+function trayHit(x,y){for(const N of TEETH){if(N===gearA)continue;const [cx,cy]=trayPt(N);if(dist(x,y,cx,cy)<PR*N*TRAY_S+8)return N}return null}
+function rackHit(x,y){for(const N of TEETH){if(N===sprC)continue;const [cx,cy]=rackPt(N);if(dist(x,y,cx,cy)<PR*N*RACK_S+8)return N}return null}
+let heavySaid=false;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動器材（搖把、齒輪、齒盤），筆記海報最後：器材疊在筆記上時一樣抓得到
+  if(state==='play'&&!anim){
+    const [ax,ay]=knobA(),[kx,ky]=knobC();
+    if(dist(x,y,ax,ay)<32){if(stage!=='A'){say('指針已經對好了，換鐘鎚。',2.4);return}
+      crank={seg:'A',a:Math.atan2(y-drvY,x-DIAL.x)};cv.setPointerCapture(e.pointerId);if(!gearA)say('主動輪空轉……指針軸上還沒有齒輪。',2.8);return}
+    if(dist(x,y,kx,ky)<34){if(stage!=='C'){say(stage==='A'?'先讓指針走對，再來弄鐘鎚。':'鐘已經敲好了！',2.4);return}
+      crank={seg:'C',a:Math.atan2(y-FAX.y,x-FAX.x)};cv.setPointerCapture(e.pointerId);if(!sprC)say('搖把空轉……鏈條還沒掛上齒盤。',2.8);return}
+    if(stage==='A'){
+      const N=trayHit(x,y);if(N){drag={kind:'gear',N,x,y};cv.setPointerCapture(e.pointerId);sfx.clink();return}
+      if(gearA&&dist(x,y,DIAL.x,DIAL.y)<PR*gearA+4){drag={kind:'gear',N:gearA,x,y};gearA=null;thA=0;result=null;cv.setPointerCapture(e.pointerId);sfx.clink();return}
+      if(rackHit(x,y)){say('先讓指針走對，再來弄鐘鎚。',2.4);return}
+    }
+    if(stage==='C'){
+      const N=rackHit(x,y);if(N){drag={kind:'spr',N,x,y};cv.setPointerCapture(e.pointerId);sfx.clink();return}
+      if(sprC&&dist(x,y,FAX.x,FAX.y)<PR*sprC+4){drag={kind:'spr',N:sprC,x,y};sprC=null;thC=0;struck=0;result=null;cv.setPointerCapture(e.pointerId);sfx.clink();return}
+      if(trayHit(x,y)){say('指針已經對好了，不用再換齒輪。',2.4);return}
+    }
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(drag){drag.x=x;drag.y=y;return}
+  if(!crank||state!=='play')return;
+  const c=crank.seg==='A'?[DIAL.x,drvY]:[FAX.x,FAX.y],a=Math.atan2(y-c[1],x-c[0]);let da=wrapPi(a-crank.a);crank.a=a;
+  if(Math.hypot(x-c[0],y-c[1])<8)return;            // 手指太靠近軸心時角度亂跳，不算
+  da=Math.max(-1,Math.min(1,da));
+  gauge.need=needForce(crank.seg);gauge.until=nowS+.6;
+  if(crank.seg==='A'){
+    if(!gearA){thA+=da;return}
+    const lim=P.K*TAU;thA=Math.max(-lim,Math.min(lim,thA+da));
+    const tk=Math.floor(thA/(TAU/12));if(tk!==tickA){tickA=tk;sfx.gtick()}
+    if(Math.abs(thA)>=lim-1e-6){crank=null;evalA()}
+  }else{
+    if(!sprC){thC+=da;return}
+    const lim=P.CT*TAU;thC=Math.max(-lim,Math.min(lim,thC+da));
+    const s=Math.floor(hamTurns()+1e-6);if(s>struck){struck=s;ring()}else if(s<struck)struck=s;
+    const tk=Math.floor(thC/(TAU/12));if(tk!==tickC){tickC=tk;sfx.gtick()}
+    if(!heavySaid&&gauge.need>=P.S*.6){heavySaid=true;say('好重……可是鐘鎚擺得好快！',2.6)}
+    if(Math.abs(thC)>=lim-1e-6){crank=null;evalC()}
+  }
+});
+function endDrag(){
+  if(drag){const d=drag;drag=null;
+    if(d.kind==='gear'){if(dist(d.x,d.y,DIAL.x,DIAL.y)<80){gearA=d.N;thA=0;tickA=0;result=null;sfx.thud();shake=3;say(`裝上 ${d.N} 齒的齒輪，手搖座自己滑過去咬住了。`,3)}else sfx.click()}
+    else{if(dist(d.x,d.y,FAX.x,FAX.y)<80){sprC=d.N;thC=0;tickC=0;struck=0;result=null;sfx.thud();shake=3;say(`裝上 ${d.N} 齒的齒盤，鏈條掛好了。`,3)}else sfx.click()}
+    return}
+  if(crank){crank=null;if(timeLeft>60&&charMood!=='cheer')charMood='idle'}
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+const OWL_AF=['轉太多啦，呵呵。','指針轉昏頭了～','小齒輪轉得可快了。','你算過齒數了嗎？'];
+const OWL_AS=['指針還沒回到 12 喔～','太慢了，呵呵。','大齒輪轉得可慢了。','你算過齒數了嗎？'];
+const OWL_CF=['午夜過了，鐘還沒敲完。','鐘鎚太慢啦～','省力？時間可不等你。','你算過齒數了嗎？'];
+const OWL_CM=['鐘聲亂了，哈。','敲太多下啦～','全鎮都被你吵醒了。','你算過齒數了嗎？'];
+function evalA(){
+  const tt=handTurnsOf(gearA,P),ok=gearA===P.NA,dir=Math.sign(handAng())||1;
+  if(ok){result={seg:'A',ok:true,turns:tt,dir,until:nowS+3,text:`指針剛好轉了 ${P.M} 圈，回到 12！`};sfx.hit();charMood='cheer';say('指針走對了！',2.4);
+    anim={kind:'okA',t:0};post('progress',{step:1,total:2,label:'指針齒輪（齒數比）'});return}
+  wrongA++;sfx.wrong();shake=8;charMood='panic';const more=tt>P.M;
+  result={seg:'A',ok:false,turns:tt,dir,until:nowS+2.7,text:more?`指針轉了 ${fmt1(tt)} 圈，轉太多了！`:`指針只轉了 ${fmt1(tt)} 圈，還不到 ${P.M} 圈！`};
+  owlSay((more?OWL_AF:OWL_AS)[Math.min(wrongA-1,3)],2.6);anim={kind:'rewA',t:0,th0:thA};
+}
+function evalC(){
+  const s=strikesOf(sprC,P),ok=sprC===P.NC;struck=s;
+  if(ok){result={seg:'C',ok:true,until:nowS+3,text:`敲滿 ${P.HS} 下！鐘聲響遍鐘樓！`};sfx.hit();charMood='cheer';say('趕上午夜了！',2.6);
+    anim={kind:'okC',t:0};post('progress',{step:2,total:2,label:'鐘鎚鏈條（大帶小）'});return}
+  wrongC++;sfx.wrong();const more=s>P.HS;shake=more?12:6;charMood='panic';if(more){bellSw=.16;ringT=nowS}
+  result={seg:'C',ok:false,until:nowS+2.7,text:more?`敲了 ${s} 下，多敲了 ${s-P.HS} 下，鐘聲亂了！`:`只敲了 ${s} 下，午夜過了還沒敲完！`};
+  owlSay((more?OWL_CM:OWL_CF)[Math.min(wrongC-1,3)],2.6);anim={kind:'rewC',t:0,th0:thC};
+}
+function stepAnim(dt){
+  if(!anim)return;anim.t+=dt;const a=anim;
+  if(a.kind==='rewA'||a.kind==='rewC'){               // 停一下讓學生看結果 → 發條彈回原位
+    const k=Math.min(1,Math.max(0,(a.t-2)/.7)),v=a.th0*(1-k*k*(3-2*k));
+    if(a.kind==='rewA')thA=v;else{thC=v;struck=Math.floor(hamTurns()+1e-6)}
+    if(a.t>=2.7){anim=null;if(a.kind==='rewA'){thA=0}else{thC=0;struck=0}if(timeLeft>60)charMood='idle';
+      if(a.kind==='rewA'&&wrongA>=2&&!showNumsA){showNumsA=true;setTimeout(()=>say('計數板浮出數字了……兩邊要一樣？',4),300)}
+      if(a.kind==='rewC'&&wrongC>=2&&!showNumsC){showNumsC=true;setTimeout(()=>say('計數板浮出數字了……兩邊要一樣？',4),300)}}}
+  if(a.kind==='okA'&&a.t>=1.6){anim=null;stage='C';result=null;charMood='idle';heavySaid=false;
+    say(`只能搖 ${P.CT} 圈，卻要敲 ${P.HS} 下……鐘鎚得擺得很快才行。`,5.5);
+    setTimeout(()=>{if(stage==='C'&&state==='play')owlSay(`午夜快到了。鐘要敲 ${P.HS} 下，你只來得及搖 ${P.CT} 圈。`,3.6)},1400)}
+  if(a.kind==='okC'&&a.t>=1.5){anim=null;stage='done';
+    setTimeout(()=>owlSay('……還有最後一道驗證。答對才算數。',3.2),300);setTimeout(()=>{if(state==='play')showQuiz()},1700)}
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=220;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  c.textAlign='center';c.fillStyle='#3a2a18';c.font='bold 17px sans-serif';c.fillText('齒數 × 轉數，兩邊一樣',w/2,24);
+  // 左：咬合齒輪 12 帶 36（小帶大）
+  const s=1.05,r1=PR*12*s,r2=PR*36*s,x1=88,y0=108,x2=x1+r1+r2;
+  drawGear(c,x2,y0,36,Math.PI,s,{});drawGear(c,x1,y0,12,Math.PI/12,s,{});
+  c.fillStyle='#3a2a18';c.font='bold 13px sans-serif';c.fillText('12 齒轉 3 圈 → 36 齒轉 1 圈',(x1+x2)/2,y0+r2+20);
+  c.fillStyle='#1a6a3a';c.fillText('小帶大：轉得慢（省力）',(x1+x2)/2,y0+r2+40);
+  // 右：鏈條 36 帶 12（大帶小）
+  const sf=1.05,rf=PR*36*sf,rr=PR*12*sf,fx=390,rx=530;
+  drawChain(c,rx,y0,rr+1,fx,y0,rf+1,0,false);drawGear(c,fx,y0,36,0,sf,{kind:'spr'});drawGear(c,rx,y0,12,0,sf,{kind:'spr'});
+  c.fillStyle='#3a2a18';c.fillText('齒盤 36 齒搖 1 圈 → 飛輪 12 齒轉 3 圈',(fx+rx)/2,y0+r2+20);
+  c.fillStyle='#a3361f';c.fillText('大帶小：轉得快（省時）',(fx+rx)/2,y0+r2+40);
+  c.textAlign='left';
+}
+
+/* ========== 觀念題（腳踏車齒盤） ========== */
+const Q={text:'腳踏車的前齒盤有 48 齒，後飛輪有 16 齒，用鏈條連著。踏板踩 1 圈，後輪轉幾圈？',
+  opts:[['3 圈',true],['1/3 圈',false],['32 圈',false],['64 圈',false]]};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  const s=.9,rf=PR*48*s,rr=PR*16*s,fx=210,rx=420,y0=100;
+  drawChain(c,rx,y0,rr+1,fx,y0,rf+1,0,false);drawGear(c,fx,y0,48,0,s,{kind:'spr'});drawGear(c,rx,y0,16,0,s,{kind:'spr'});
+  c.save();c.lineCap='round';c.strokeStyle='#6d6a63';c.lineWidth=7;c.beginPath();c.moveTo(fx,y0);c.lineTo(fx+50,y0+70);c.stroke();c.restore();
+  c.fillStyle='#d9a35a';c.fillRect(fx+38,y0+66,28,9);
+  c.textAlign='center';c.font='bold 15px sans-serif';c.fillStyle='#ffd27a';c.fillText('前齒盤 48 齒（踩 1 圈）',fx-30,y0-rf-10<16?18:y0-rf-10);c.fillText('後飛輪 16 齒（轉 ？圈）',rx+40,y0-rr-16);c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('鐘樓活過來了！！',3);ring();sfx.chime();return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(txt==='1/3 圈'?'1/3？大齒盤帶小飛輪會變慢嗎？你弄反了。':'齒數算錯了。腦袋也生鏽了？',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';crank=null;drag=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];heavySaid=false;
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('把齒輪拖到鐘面中間的軸上，再搖搖看',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(prologue(),startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'mech6',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play'||anim||crank||drag)return;
+  if(stage==='A'){gearA=P.NA;drvY=drvTarget();thA=P.K*TAU;evalA()}
+  else if(stage==='C'){sprC=P.NC;thC=P.CT*TAU;struck=P.HS;ring();evalC()}};
+// 給自動測試用（不影響遊戲）
+window.__mech={get P(){return P},get stage(){return stage},get state(){return state},get gearA(){return gearA},get sprC(){return sprC},get anim(){return anim&&anim.kind},
+  get struck(){return struck},get wrongA(){return wrongA},get wrongC(){return wrongC},get showNumsA(){return showNumsA},get thA(){return thA},get thC(){return thC},
+  trayPt,rackPt,dial:()=>[DIAL.x,DIAL.y],fax:()=>[FAX.x,FAX.y],knobA,knobC,drvC:()=>[DIAL.x,drvY],genParams,solutions,handTurnsOf,strikesOf,COMBO_A,COMBO_C,TEETH,newLayout};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='6';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  stepAnim(dt);
+  drvY+=(drvTarget()-drvY)*Math.min(1,dt*8);
+  if(['door','ending','win'].includes(state)&&gearA)thA-=dt*.9;   // 過關：鐘走起來了
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+
+/* ===== ZAPFX：時間到 → 夜鴞飛進來用雷射把學徒轟成一堆灰（卡通風）=====
+   共用模組，由 prototype/apply_zapfx.py 插入各關 script 結尾。改這裡後重跑 apply_zapfx.py 與 build_levelN.py。 */
+const ZAP={on:false,sil:{},t0:0,box:null,parts:[],smoke:[],sfxDone:{},after:null};
+const ZAP_DUR=3.4;
+(function(){
+  const _drawChar=drawChar,_render=render,_timeUp=timeUp;
+  // 量出角色這一幀畫在哪（攔截 drawChar 裡畫角色圖的那一次 drawImage）
+  drawChar=function(){
+    if(ZAP.on&&state==='play'){ZAP.on=false;ZAP.parts=[];ZAP.smoke=[]}
+    const d=ctx.drawImage,cm=IMG[charMood];let box=null;
+    ctx.drawImage=function(img,...a){if(img===cm&&a.length>=4&&!box){const m=ctx.getTransform();box={img,x:a[0]+m.e,y:a[1]+m.f,w:a[2],h:a[3]}}return d.call(ctx,img,...a)};
+    try{
+      if(ZAP.on&&ZAP.box&&zapT()>1.25){return}   // 被轟之後由 ZAP 自己畫
+      _drawChar.apply(this,arguments);
+    }finally{ctx.drawImage=d}
+    if(box&&!ZAP.on)ZAP.box=box;
+  };
+  render=function(){_render.apply(this,arguments);if(ZAP.on&&state==='zap')zapDraw()};
+  timeUp=function(){
+    if(ZAP.on)return;
+    ['quiz','hintBox','cam','codePanel','codeBoxOv','dlg'].forEach(i=>{const e=document.getElementById(i);if(e)e.classList.remove('show')});
+    try{drag=null}catch(e){}
+    try{bubble=null}catch(e){}
+    state='zap';charMood='panic';ZAP.on=true;ZAP.t0=performance.now();ZAP.parts=[];ZAP.smoke=[];ZAP.sfxDone={};
+    ZAP.after=()=>{_timeUp()};
+    try{document.getElementById('owlPop').classList.remove('show')}catch(e){}
+  };
+  // 測試按鈕
+  const ref=document.getElementById('btnSolve')||document.getElementById('btnHintNow');
+  if(ref&&ref.parentNode){const b=ref.cloneNode(false);b.id='btnZap';b.textContent='⏩ 測試：直接時間到';b.onclick=()=>{if(state==='play'||state==='quiz'){timeLeft=0;timeUp()}};ref.parentNode.appendChild(b)}
+})();
+function zapSil(img,w,h,col){const k=col+w+'x'+h;if(ZAP.sil[k]&&ZAP.sil[k].src===img)return ZAP.sil[k].c;
+  const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);const o=c.getContext('2d');o.drawImage(img,0,0,w,h);o.globalCompositeOperation='source-atop';o.fillStyle=col;o.fillRect(0,0,w,h);ZAP.sil[k]={src:img,c};return c}
+function zapT(){return ZAP.freeze!=null?ZAP.freeze:(performance.now()-ZAP.t0)/1000}
+function zapOnce(k,f){if(!ZAP.sfxDone[k]){ZAP.sfxDone[k]=1;try{f()}catch(e){}}}
+function zapNoise(d,v){if(!ac)return;const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);n.buffer=b;const g=ac.createGain();g.gain.value=v;n.connect(g).connect(ac.destination);n.start()}
+function zapDraw(){
+  const t=zapT(),B=ZAP.box||{x:100,y:340,w:110,h:225,img:IMG[charMood]};
+  const cx=B.x+B.w/2,cy=B.y+B.h*.42,feet=B.y+B.h;
+  // 夜鴞位置：從右上飛進來，停在畫面上方
+  const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
+  const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
+  ctx.save();
+  // 全畫面變暗
+  ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);
+  if(owl&&owl.width){ctx.save();ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(owl,ox-ow/2,oy-oh/2,ow,oh);ctx.restore()}
+  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx='時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
+    ctx.fillStyle='rgba(22,16,38,.94)';ctx.strokeStyle='#9d6bff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,tw+26,36,12):ctx.rect(bx,by,tw+26,36);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#e9ddff';ctx.fillText(tx,bx+13,by+24)}
+  // 1) 蓄能 0.6–1.0
+  if(t>.55&&t<1.05){zapOnce('charge',()=>tone(200,.5,'sawtooth',.12,0,1600));
+    const k=(t-.55)/.5,r=6+22*k;ctx.globalCompositeOperation='lighter';
+    const g=ctx.createRadialGradient(eyeX,eyeY,0,eyeX,eyeY,r*2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.3,'rgba(200,140,255,.9)');g.addColorStop(1,'rgba(120,40,255,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(eyeX,eyeY,r*2,0,7);ctx.fill();
+    for(let i=0;i<6;i++){const a=Math.random()*7,d=40*(1-k)+10;ctx.strokeStyle='rgba(210,170,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(eyeX+Math.cos(a)*d*2,eyeY+Math.sin(a)*d*2);ctx.lineTo(eyeX+Math.cos(a)*d,eyeY+Math.sin(a)*d);ctx.stroke()}
+    ctx.globalCompositeOperation='source-over'}
+  // 2) 發射 1.0–1.55
+  if(t>=1.0&&t<1.6){zapOnce('fire',()=>{tone(1400,.55,'sawtooth',.16,0,90);zapNoise(.6,.35);shake=18});
+    const k=t<1.1?(t-1)/.1:1,tx=eyeX+(cx-eyeX)*k,ty=eyeY+(cy-eyeY)*k,wob=Math.sin(t*80)*3;
+    ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    [[34,'rgba(120,40,255,.25)'],[18,'rgba(170,90,255,.6)'],[8,'rgba(230,200,255,.95)'],[3,'#fff']].forEach(([w,c])=>{ctx.strokeStyle=c;ctx.lineWidth=w+wob;ctx.beginPath();ctx.moveTo(eyeX,eyeY);ctx.lineTo(tx,ty);ctx.stroke()});
+    if(k>=1){const g=ctx.createRadialGradient(cx,cy,0,cx,cy,90);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,'rgba(210,160,255,.8)');g.addColorStop(1,'rgba(120,40,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,90,0,7);ctx.fill()}
+    ctx.globalCompositeOperation='source-over';
+    if(t>1.08&&t<1.2){ctx.fillStyle=`rgba(255,255,255,${.7*(1-(t-1.08)/.12)})`;ctx.fillRect(0,0,W,H)}}
+  // 角色：1.1–1.25 發白閃爍；1.25–2.05 焦黑剪影冒煙；2.05 起碎成灰
+  if(t>=1.1&&t<2.05&&B.img){
+    const jit=t<1.6?(Math.random()-.5)*6:0;
+    if(t<1.25)ctx.drawImage(zapSil(B.img,B.w,B.h,'#ffffff'),B.x+jit,B.y);
+    else{const a=Math.max(0,1-(t-1.25)/.8);ctx.save();ctx.shadowColor=`rgba(255,120,30,${a})`;ctx.shadowBlur=18*a;ctx.drawImage(zapSil(B.img,B.w,B.h,'#15110f'),B.x+jit,B.y);ctx.restore()}
+    // 頭頂冒煙、眼睛眨兩下（卡通）
+    if(t>1.3&&Math.random()<.5)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.5,y:B.y+B.h*.15,vx:(Math.random()-.5)*15,vy:-30-Math.random()*30,r:6+Math.random()*6,life:1.2});
+    if(t>1.45&&t<1.95){const blink=((t-1.45)%.25)<.06;if(!blink){ctx.fillStyle='#fff';[-.09,.09].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx*B.w,B.y+B.h*.17,3.2,0,7);ctx.fill()})}}
+  }
+  if(t>=2.05&&!ZAP.parts.length&&B.img){zapOnce('crumble',()=>{zapNoise(.5,.18);tone(90,.4,'sine',.3)});
+    for(let i=0;i<160;i++){const py=B.y+B.h*(.05+.9*Math.random());ZAP.parts.push({x:B.x+B.w*(.25+.5*Math.random()),y:py,vx:(Math.random()-.5)*40,vy:-Math.random()*20,s:2+Math.random()*4,c:Math.random()<.15?'#5a3a2a':'#1a1614',rest:false})}}
+  // 灰堆
+  if(t>=2.05){const k=Math.min(1,(t-2.05)/.6);ctx.fillStyle='#1e1a18';ctx.beginPath();ctx.ellipse(cx,feet-2,B.w*.32*k+2,14*k+1,0,Math.PI,0);ctx.fill();
+    // 護目鏡掉在灰堆上
+    if(k>=1){ctx.strokeStyle='#b88f45';ctx.lineWidth=2.5;[-9,9].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx,feet-16,6,0,7);ctx.stroke()});ctx.beginPath();ctx.moveTo(cx-3,feet-16);ctx.lineTo(cx+3,feet-16);ctx.stroke()}}
+  const dt=1/60;
+  ZAP.parts.forEach(p=>{if(!p.rest){p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>feet-4-Math.random()*10){p.y=feet-3-Math.random()*8;p.rest=true}}ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)});
+  ZAP.smoke=ZAP.smoke.filter(s=>(s.life-=dt)>0);ZAP.smoke.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.r+=10*dt;ctx.fillStyle=`rgba(90,85,90,${.5*s.life})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});
+  if(t>2.1&&t<2.6&&Math.random()<.6)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.4,y:feet-10,vx:(Math.random()-.5)*10,vy:-25,r:5,life:1});
+  ctx.restore();
+  if(t>=ZAP_DUR&&ZAP.after){const f=ZAP.after;ZAP.after=null;f()}
+}
+/* ===== /ZAPFX ===== */
+</script>
+</body>
+</html>

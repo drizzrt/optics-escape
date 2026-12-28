@@ -64,11 +64,11 @@ window.GW_LEVELS = [
 
   // ── 機械域（簡單機械六關）
   { id:'mech1', region:'mech', order:1, title:'巨石閘門', law:'槓桿原理', fragment:'撐起巨石的支點', url:'../mech/mech1.html', status:'ready', proto:'gw' },
-  { id:'mech2', region:'mech', order:2, title:'工具間',   law:'生活中的槓桿', fragment:'工具箱的祕密', url:null, status:'planned', proto:'gw' },
-  { id:'mech3', region:'mech', order:3, title:'滑輪井',   law:'滑輪',     fragment:'井底的水桶',     url:null, status:'planned', proto:'gw' },
-  { id:'mech4', region:'mech', order:4, title:'生鏽絞盤', law:'輪軸',     fragment:'轉動的絞盤',     url:null, status:'planned', proto:'gw' },
-  { id:'mech5', region:'mech', order:5, title:'水晶坡道', law:'斜面',     fragment:'坡道上的水晶',   url:null, status:'planned', proto:'gw' },
-  { id:'mech6', region:'mech', order:6, title:'鐘樓齒輪', law:'齒輪與鏈條', fragment:'咬合的齒輪',   url:null, status:'planned', proto:'gw' },
+  { id:'mech2', region:'mech', order:2, title:'工具間',   law:'生活中的槓桿', fragment:'工具箱的祕密', url:'../mech/mech2.html', status:'ready', proto:'gw' },
+  { id:'mech3', region:'mech', order:3, title:'滑輪井',   law:'滑輪',     fragment:'井底的水桶',     url:'../mech/mech3.html', status:'ready', proto:'gw' },
+  { id:'mech4', region:'mech', order:4, title:'生鏽絞盤', law:'輪軸',     fragment:'轉動的絞盤',     url:'../mech/mech4.html', status:'ready', proto:'gw' },
+  { id:'mech5', region:'mech', order:5, title:'水晶坡道', law:'斜面',     fragment:'坡道上的水晶',   url:'../mech/mech5.html', status:'ready', proto:'gw' },
+  { id:'mech6', region:'mech', order:6, title:'鐘樓齒輪', law:'齒輪與鏈條', fragment:'咬合的齒輪',   url:'../mech/mech6.html', status:'ready', proto:'gw' },
 
   // ── 物質域（原子熔爐）
   { id:'matter1', region:'matter', order:1, title:'元素鎖',   law:'原子序與質子', fragment:'第一顆原子', url:null, status:'planned', proto:'gw' },

@@ -585,8 +585,9 @@ const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'l
 function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
 function nextLine(){
   if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
-  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');dlgDone&&dlgDone();return}
-  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');   // 結局：對話框縮到右下，左邊門口的光不被擋住$('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');   // 結局：對話框縮到右下，左邊門口的光不被擋住
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
   if(l.signal)sfx.static();
   $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
   if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
@@ -1050,7 +1051,7 @@ window.__NOBGM=1;
   ['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
   unlock();
   function tick(){
-    if(isPaused()){if(C.state==='running')C.suspend().catch(()=>{});return}
+    if(isPaused()||document.hidden){if(C.state==='running')C.suspend().catch(()=>{});return}
     let st='';try{st=typeof state!=='undefined'?state:''}catch(e){}
     let tl=99;try{if(typeof timeLeft==='number')tl=timeLeft}catch(e){}
     const t={base:0,A:0,B:0,C:0};
@@ -1064,6 +1065,7 @@ window.__NOBGM=1;
     for(const k in track){const tr=track[k];if(Math.abs(tr.v-t[k])>.001){tr.v=t[k];tr.g.gain.cancelScheduledValues(now);tr.g.gain.setTargetAtTime(t[k],now,k==='A'?.25:.6)}}
   }
   setInterval(tick,200);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(C.state==='running')C.suspend().catch(()=>{})}else if(!isPaused())C.resume().catch(()=>{})});
 
   /* ---------- 靜音鍵 ---------- */
   const b=document.createElement('button');b.id='muteBtn';b.type='button';
