@@ -1,0 +1,714 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i></i><i></i><i class="cur"></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚙️ 格物之塔：運動域</h2>
+  <p>第 6 關試作：推箱秤（冰原時計站）。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入車站</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 運動筆記・第 6 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>牛頓第二定律：F ＝ m × a</b>　（力 N ＝ 質量 kg × 加速度 m/s²）</p>
+  <p>同樣的力，<b>質量越大，加速度越小</b>：a ＝ F ÷ m。從靜止推 t 秒，速度 v ＝ a × t。</p>
+  <p>放手以後冰面沒有摩擦，箱子會用同樣的速度一直滑（慣性）。<b>v-t 圖下面的面積＝走過的距離</b>。</p>
+  <p class="help">本關忽略摩擦力與空氣阻力。1 公斤重 ≈ 9.8 N。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="190" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 a ＝ F ÷ m ＝ 60 ÷ 20 ＝ 3 m/s²，意思是「每秒快 3 m/s」。推了 2 秒 → v ＝ 3 × 2 ＝ ？</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。這座車站，不會再有任何東西上去。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，箱子質量、距離、時限和速度都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 運動域第 6 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「運動筆記」<b>6 / 7</b>　＋　⚙️ 核心碎片 <b>6 / 7</b></p></div>
+  <p>下一層：<b>冰原火箭</b>（第三定律）。</p>
+  <button class="big" id="btnAgain">再玩一次第 6 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+/*__PHYSICS__*/
+
+/* ========== 場景座標（背景 motion6_bg 1376×768 → 1024×571；正面平視的結霜車站牆，右邊升降井 x≈776–914、y≈186–486，冰面 y≈487 以下） ========== */
+const W=1024,H=571;
+const FLOOR=494;                              // 冰面上物體的底
+const SH={x0:776,x1:914,top:186,bot:486};     // 升降井開口
+const PLAT={x0:782,x1:910};                   // 升降台台面
+const BUMP=898;                               // 擋板：箱子前緣停在這裡
+const X0=236;                                 // 箱子一開始的前緣
+const CW=92,CHT=57,TW=124,TH=80;              // 箱子、推車畫面大小
+const RISE=FLOOR-SH.top+30;                   // 升降台升到井外的位移
+const CHX=972,CHB=566,CHH=176;                // 學生（右下，升降井旁）
+const INFO={x:14,y:54,w:252,h:210};
+const VT={x:410,y:54,w:352,h:226};
+const CTRL={x:410,y:290,w:300,h:130};
+const POSTER={x:726,y:302,w:44,h:58};
+const RACK={x:250,y:336,w:150,h:104};
+const LANT=[{x:513,y:186,on:.7},{x:988,y:190,on:1.15}];   // 牆上兩盞油燈；過關後依序點亮
+const HINT_AT=120,SPEED=2;                    // 模擬播放快轉 2 倍（圖上的時間仍是真實秒數）
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 隨機參數（每次重來都換；候選由 m6cands() 產生，tools/motion6_verify.js 驗證唯一解） ==========
+   段A：箱子 m kg、擋板在 D m 外、升降台 T 秒準時升起、擋板最多承受 vmax m/s。推車推 2 秒後放開。
+     推力 F（10 N 一格）→ a＝F/m，推完 v＝2a。要「T 秒內到」（F 不能太小）又要「到達 v ≤ vmax」（F 不能太大），只有一格成立。
+   段B：推力旋鈕被凍在 FB N；空箱 10 kg＋砝碼（5、5、10、10、20、20 kg）。速度鎖要到達速度剛好 vB（±0.03）。
+     v＝2·FB/m → 只有一個總質量 m＝2·FB/vB 成立（相鄰質量差至少 0.08 m/s）。 */
+const CAND=m6cands();
+let G=null,F=50,stage='A',run=null,ghost=null,seq=null,wrongA=0,wrongB=0,showNums=false,blocks=[],frags=[],platY=0,lockOn=false,lockSpin=0,crateA=1;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0;
+function newLayout(){
+  const a=CAND.A[Math.floor(Math.random()*CAND.A.length)];let b;
+  do{b=CAND.B[Math.floor(Math.random()*CAND.B.length)]}while(b.FB===a.Fs);
+  G=Object.assign({},a,b);
+  F=50;stage='A';run=null;ghost=null;seq=null;wrongA=0;wrongB=0;showNums=false;frags=[];platY=0;lockOn=false;lockSpin=0;crateA=1;crawl=0;
+  blocks=M6.BLK.map((w,i)=>({w,i,on:false,ord:0}));
+}
+newLayout();
+const PX=()=>(BUMP-X0)/G.D;                   // 每公尺幾個畫面像素
+const mNow=()=>stage==='A'?G.m:M6.M0+blocks.reduce((s,b)=>s+(b.on?b.w:0),0);
+const fNow=()=>stage==='A'?F:G.FB;
+function solveBlocks(){                       // 湊出 mB 的砝碼組合（顆數最少）
+  let best=null;for(let k=0;k<64;k++){let t=M6.M0,n=0;for(let j=0;j<6;j++)if(k>>j&1){t+=M6.BLK[j];n++}if(t===G.mB&&(!best||n<best.n))best={k,n}}
+  return best?best.k:0;
+}
+function tAxis(){if(stage==='A')return Math.ceil(G.T+1.5);const r=m6sim(G.FB,G.mB,G.D,60);return Math.max(6,Math.ceil(r.tArr*1.6))}
+function vAxis(){return Math.ceil((stage==='A'?G.vmax:G.vB)*1.7)}
+/* 在模擬時間 t 的位置與速度（每步等加速度 → 用公式內插；超過資料尾端就等速外推） */
+function sampleAt(s,t){
+  const n=s.T.length-1;if(t>=s.T[n]){const v=s.V[n];return {x:s.X[n]+v*(t-s.T[n]),v}}
+  const i=Math.min(n-1,Math.floor(t/M6.DT+1e-9)),ac=i<Math.round(M6.TP/M6.DT)?s.a:0,dt=t-s.T[i];
+  return {x:s.X[i]+s.V[i]*dt+.5*ac*dt*dt,v:s.V[i]+ac*dt};
+}
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width;let bx=align==='center'?x-tw/2-7:x-7;bx=Math.max(4,Math.min(W-tw-18,bx));
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function iron(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#6d6a63');g.addColorStop(.5,'#45423d');g.addColorStop(1,'#2a2825');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#14120f';ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function btn(x,y,w,h,txt,on=true,hot=false,size=15){
+  ctx.fillStyle=!on?'rgba(40,40,40,.8)':hot?'#7a4f1a':'#2c3b3a';roundRect(x,y,w,h,8);ctx.fill();ctx.strokeStyle=!on?'#555':hot?'#ffd27a':'#c9a35a';ctx.lineWidth=hot?2.5:1.5;ctx.stroke();
+  ctx.fillStyle=on?'#f6e7c4':'#777';ctx.font=`bold ${size}px ${FONT}`;ctx.textAlign='center';ctx.fillText(txt,x+w/2,y+h/2+size*.36);ctx.textAlign='left';
+}
+/* 地上的距離刻度 */
+function drawRuler(){
+  if(!['play','quiz'].includes(state))return;const px=PX(),step=G.D>14?2:1;
+  ctx.save();ctx.strokeStyle='rgba(220,240,255,.45)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(X0,FLOOR+12);ctx.lineTo(BUMP,FLOOR+12);ctx.stroke();
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='rgba(225,240,255,.8)';ctx.textAlign='center';
+  for(let m=0;m<=G.D;m+=step){const x=X0+m*px;ctx.beginPath();ctx.moveTo(x,FLOOR+8);ctx.lineTo(x,FLOOR+16);ctx.stroke();if(m<G.D-step*.6)ctx.fillText(m,x,FLOOR+29)}
+  ctx.restore();label(`擋板 ${G.D} m`,BUMP-8,FLOOR+32,'#bfe6ff','rgba(10,16,17,.8)',12);
+}
+/* 升降井：坑、鐵鍊、台面、擋板（段A 緩衝擋板／段B 速度鎖） */
+function drawShaft(t){
+  const py=FLOOR-platY;
+  if(platY>2){ctx.save();const g=ctx.createLinearGradient(0,FLOOR,0,H);g.addColorStop(0,'rgba(3,4,6,.95)');g.addColorStop(1,'rgba(10,14,20,.98)');ctx.fillStyle=g;
+    ctx.beginPath();ctx.moveTo(SH.x0+2,FLOOR-4);ctx.lineTo(SH.x1-2,FLOOR-4);ctx.lineTo(SH.x1+10,H);ctx.lineTo(SH.x0-10,H);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='rgba(190,225,255,.35)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(SH.x0+2,FLOOR-4);ctx.lineTo(SH.x0-10,H);ctx.moveTo(SH.x1-2,FLOOR-4);ctx.lineTo(SH.x1+10,H);ctx.stroke();ctx.restore()}
+  ctx.save();ctx.beginPath();ctx.rect(SH.x0-4,SH.top,SH.x1-SH.x0+30,H-SH.top);ctx.clip();
+  ctx.strokeStyle='#5d574b';ctx.lineWidth=3;ctx.setLineDash([5,3]);for(const x of [PLAT.x0+8,PLAT.x1-8]){ctx.beginPath();ctx.moveTo(x,SH.top);ctx.lineTo(x,py);ctx.stroke()}ctx.setLineDash([]);
+  iron(PLAT.x0,py,PLAT.x1-PLAT.x0,platY>2?12:22);for(let x=PLAT.x0+10;x<PLAT.x1;x+=24)rivet(x,py+6,1.8);
+  // 擋板柱
+  const bx=BUMP,bh=64;iron(bx,py-bh,12,bh);ctx.fillStyle='#d1a400';for(let k=0;k<4;k++){ctx.fillRect(bx+1,py-bh+6+k*15,10,7)}
+  if(stage==='A'||(seq&&seq.kind==='rise')){             // 緩衝彈簧墊
+    ctx.strokeStyle='#b9b2a2';ctx.lineWidth=2;ctx.beginPath();for(let k=0;k<=8;k++){const yy=py-48+k*4.5;ctx.lineTo(bx-(k%2?7:1),yy)}ctx.stroke()}
+  if(lockOn)drawLock(bx+6,py-bh-30,t);
+  ctx.restore();
+  // 井口上方的時計
+  if(stage==='A'&&['play','quiz'].includes(state)){const left=run&&run.st==='A'?Math.max(0,G.T-run.t):G.T;
+    label(run&&run.ev==='late'?'⏱ 升降台已經升起了！':`⏱ 升降台 ${left.toFixed(1)} s 後升起`,(SH.x0+SH.x1)/2,SH.top-8,left<1.5&&run?'#ff9a7a':'#ffe08a','rgba(10,16,17,.9)',13)}
+  if(stage==='A'&&state==='play'&&!run)label(`緩衝擋板：最多承受 ${G.vmax} m/s`,BUMP-40,py-bh-12,'#ffd0b0','rgba(10,16,17,.85)',12);
+}
+function drawLock(x,y,t){                      // 速度鎖：錶盤 0 到 2vB，綠色缺口在 vB
+  const r=25,vB=G.vB,ang=v=>Math.PI*(.85+1.3*Math.min(1,v/(2*vB)));
+  ctx.fillStyle='#2a2620';ctx.beginPath();ctx.arc(x,y,r+4,0,7);ctx.fill();ctx.fillStyle='#e9dcb8';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.strokeStyle='#2fae5a';ctx.lineWidth=6;ctx.beginPath();ctx.arc(x,y,r-5,ang(vB)-.06,ang(vB)+.06);ctx.stroke();
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1.2;for(let k=0;k<=8;k++){const a=ang(2*vB*k/8);ctx.beginPath();ctx.moveTo(x+Math.cos(a)*(r-2),y+Math.sin(a)*(r-2));ctx.lineTo(x+Math.cos(a)*(r-7),y+Math.sin(a)*(r-7));ctx.stroke()}
+  let v=0;if(run&&run.st==='B'&&run.ev)v=run.s.vArr;const a=ang(v)+lockSpin;
+  ctx.strokeStyle='#b8231a';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*(r-6),y+Math.sin(a)*(r-6));ctx.stroke();rivet(x,y,3);
+  if(state==='play'&&stage==='B')label(`速度鎖：剛好 ${vB} m/s`,x-34,y-r-8,'#9dffb5','rgba(10,16,17,.88)',12);
+}
+/* 推車＋箱子 */
+function crateFront(){
+  if(run){const s=run.s,q=sampleAt(s,Math.min(run.t,run.tStop!=null?run.tStop:run.t));let x=X0+q.x*PX();
+    if(run.back)x-=run.back;return x}
+  return X0;
+}
+function tugX(){                               // 推車：推的時候貼著箱子；放開後煞車（0.6 秒內停下）
+  if(!run)return X0-CW-TW+4;const s=run.s,tp=M6.TP,te=Math.min(run.t,tp);const q=sampleAt(s,Math.min(te,s.tArr!=null?s.tArr:te));
+  let x=q.x;if(run.t>tp&&(s.tArr==null||s.tArr>tp)){const v=s.V[Math.round(tp/M6.DT)],dd=Math.min(run.t-tp,.6);x+=v*dd-.5*(v/.6)*dd*dd}
+  return X0+x*PX()-CW-TW+4;
+}
+function blockSize(w){const ww=w===5?34:w===10?40:48;return {w:ww,h:ww*IMG.blk.height/IMG.blk.width}}
+function blockSpots(){                         // 箱子上的砝碼：左右兩疊
+  const on=blocks.filter(b=>b.on).sort((a,b)=>a.ord-b.ord),col=[0,0],out=[];
+  on.forEach((b,k)=>{const c=k%2,s=blockSize(b.w);out.push({b,dx:c?22:-22,dy:-col[c]-s.h,s});col[c]+=s.h-2});return out;
+}
+function drawBlock(b,x,y,s,glow){              // (x,y)＝左上
+  if(glow){ctx.save();ctx.shadowColor='rgba(255,210,120,.95)';ctx.shadowBlur=12}
+  ctx.drawImage(IMG.blk,x,y,s.w,s.h);if(glow)ctx.restore();
+  ctx.font=`bold ${b.w===20?13:11}px ${FONT}`;ctx.fillStyle='#ffe3a3';ctx.textAlign='center';ctx.fillText(b.w+'kg',x+s.w/2,y+s.h*.72);ctx.textAlign='left';
+}
+function drawTug(t){
+  const x=tugX(),y=FLOOR-TH+2,pushing=run&&run.t<M6.TP&&!(run.ev&&run.s.tArr<M6.TP);
+  ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.ellipse(x+TW/2,FLOOR+2,TW*.45,5,0,0,7);ctx.fill();
+  ctx.drawImage(IMG.tug,x,y,TW,TH);
+  // 推力錶指針
+  const dx=x+TW*.58,dy=y+TH*.44,f=pushing||!run?fNow():0,a=Math.PI*(.75+1.5*Math.min(1,f/M6.FMAX));
+  ctx.strokeStyle='#b8231a';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(dx,dy);ctx.lineTo(dx+Math.cos(a)*7,dy+Math.sin(a)*7);ctx.stroke();
+  if(stage!=='A'){ctx.fillStyle='rgba(190,230,255,.55)';ctx.beginPath();ctx.arc(dx,dy,9,0,7);ctx.fill()}   // 凍住的旋鈕
+  if(pushing){if(Math.random()<.5)frags.push({smoke:1,x:x+TW*.13,y:y+4,vx:-20-Math.random()*30,vy:-40-Math.random()*20,r:5,life:1.2});
+    const cx=x+TW+2,cy=FLOOR-CHT-20;ctx.strokeStyle='#ffb347';ctx.fillStyle='#ffb347';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+52,cy);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(cx+62,cy);ctx.lineTo(cx+50,cy-8);ctx.lineTo(cx+50,cy+8);ctx.fill();label(`F ${fNow()} N`,cx+30,cy-10,'#ffd27a','rgba(10,16,17,.85)',12)}
+}
+function drawCrate(t){
+  if(run&&run.smash)return;
+  let xf=crateFront(),yb=FLOOR,alpha=crateA;
+  if(run&&run.fall){yb+=run.fall.y;xf+=run.fall.x}
+  if(seq&&(seq.kind==='rise'||seq.kind==='hold')){yb=FLOOR-platY;xf=BUMP}
+  if(seq&&['hold2','down','gone'].includes(seq.kind))return;
+  ctx.save();ctx.globalAlpha=alpha;
+  if(run&&run.fall||seq&&seq.kind==='rise'){ctx.beginPath();ctx.rect(run&&run.fall?SH.x0-60:SH.x0-4,run&&run.fall?0:SH.top,run&&run.fall?SH.x1-SH.x0+70:SH.x1-SH.x0+30,H);ctx.clip()}
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(xf-CW/2,yb+2,CW*.46,4,0,0,7);ctx.fill();
+  ctx.drawImage(IMG.crate,xf-CW,yb-CHT,CW,CHT);
+  for(const sp of blockSpots())drawBlock(sp.b,xf-CW/2+sp.dx-sp.s.w/2,yb-CHT+sp.dy+2,sp.s,false);
+  ctx.restore();
+  if(['play'].includes(state)&&!seq){const m=mNow(),top=yb-CHT-(stage==='B'?Math.max(0,...blockSpots().map(s=>-s.dy)):0);
+    label(`${m} kg`,xf-CW/2,top-8,'#f6e7c4','rgba(10,16,17,.8)',13)}
+}
+function drawFrags(){
+  const dt=1/60;frags=frags.filter(p=>p.life==null||(p.life-=dt)>0);
+  for(const p of frags){
+    if(p.smoke){p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=12*dt;ctx.fillStyle=`rgba(215,215,220,${.4*p.life})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();continue}
+    if(!p.rest){p.vy+=900*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=p.vr*dt;if(p.y>p.fy){p.y=p.fy;if(p.vy>200){p.vy*=-.3;p.vx*=.6}else{p.rest=true}}}
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);
+    if(p.img)ctx.drawImage(p.img,p.sx,p.sy,p.sw,p.sh,-p.w/2,-p.h/2,p.w,p.h);else{ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-1.5,p.w,3)}
+    ctx.restore()}
+}
+function smashCrate(xf){                       // 箱子撞碎：圖切成 6 塊飛出去＋木屑
+  const im=IMG.crate,sw=im.width/3,sh=im.height/2;
+  for(let i=0;i<3;i++)for(let j=0;j<2;j++)frags.push({img:im,sx:i*sw,sy:j*sh,sw,sh,w:CW/3,h:CHT/2,x:xf-CW+CW/6+i*CW/3,y:FLOOR-CHT+CHT/4+j*CHT/2,vx:-60-Math.random()*160+i*30,vy:-200-Math.random()*220,r:0,vr:(Math.random()-.5)*14,fy:FLOOR-8+Math.random()*10,life:3});
+  for(const sp of blockSpots())frags.push({img:IMG.blk,sx:0,sy:0,sw:IMG.blk.width,sh:IMG.blk.height,w:sp.s.w,h:sp.s.h,x:xf-CW/2+sp.dx,y:FLOOR-CHT+sp.dy,vx:(Math.random()-.5)*120,vy:-150-Math.random()*100,r:0,vr:(Math.random()-.5)*6,fy:FLOOR-sp.s.h/2,life:3});
+  for(let k=0;k<26;k++){const an=-Math.PI*Math.random();frags.push({x:xf-10,y:FLOOR-CHT/2,vx:Math.cos(an)*(80+Math.random()*240)-80,vy:Math.sin(an)*(120+Math.random()*260),r:Math.random()*6,vr:(Math.random()-.5)*30,w:4+Math.random()*9,c:Math.random()<.5?'#c9944f':'#e8c486',fy:FLOOR-2+Math.random()*30,life:3})}
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const rows=stage==='A'?[['箱子質量',`${G.m} kg`],['到擋板距離',`${G.D} m`],['升降台升起',`${G.T} 秒後（準時）`],['擋板最多承受',`${G.vmax} m/s`],['推車每次推','2 秒，然後放開'],['推力旋鈕','10 N 一格']]
+    :[['推力（凍住）',`${G.FB} N`],['空箱質量',`${M6.M0} kg`],['砝碼架','5、5、10、10、20、20 kg'],['速度鎖要',`剛好 ${G.vB} m/s`],['推車每次推','2 秒，然後放開'],['到擋板距離',`${G.D} m（不限時）`]];
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText(stage==='A'?'⚙ 車站數據・段 A':'⚙ 車站數據・段 B',x+10,y+19);
+  rows.forEach((r,i)=>{const hot=stage==='A'?(i===2||i===3):i===3;ctx.font=`13px ${FONT}`;ctx.fillStyle=hot?'#ffb08a':'#a99f8a';ctx.fillText(r[0],x+10,y+43+i*21);ctx.fillStyle=hot?'#ffd0b0':'#f1e6cf';ctx.font=`bold 13px ${FONT}`;ctx.fillText(r[1],x+100,y+43+i*21)});
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText('冰面：忽略摩擦力與空氣阻力',x+10,y+h-24);ctx.fillStyle='#7e7564';ctx.fillText('1 公斤重 ≈ 9.8 N',x+10,y+h-9);
+}
+/* v-t 圖：目前這次（實線＋面積）、上一次（淡線）、限制線 */
+function drawVT(t){
+  const {x,y,w,h}=VT,ox=x+44,oy=y+h-34,gw=w-60,gh=h-66,tm=tAxis(),vm=vAxis(),X=tt=>ox+gw*Math.min(1,tt/tm),Y=v=>oy-gh*Math.min(1.04,v/vm);
+  ctx.fillStyle='rgba(10,15,16,.88)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('📈 v-t 圖',x+10,y+18);
+  ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=1;ctx.font=`10px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.textAlign='center';
+  const ts=tm>10?2:1;for(let k=0;k<=tm;k+=ts){ctx.beginPath();ctx.moveTo(X(k),oy);ctx.lineTo(X(k),oy-gh);ctx.stroke();ctx.fillText(k,X(k),oy+12)}
+  ctx.textAlign='right';for(let k=0;k<=vm;k++){ctx.beginPath();ctx.moveTo(ox,Y(k));ctx.lineTo(ox+gw,Y(k));ctx.stroke();ctx.fillText(k,ox-5,Y(k)+3)}ctx.textAlign='left';
+  ctx.strokeStyle='#a99f8a';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(ox,oy-gh-4);ctx.lineTo(ox,oy);ctx.lineTo(ox+gw+4,oy);ctx.stroke();
+  ctx.fillStyle='#a99f8a';ctx.fillText('t (s)',ox+gw-28,oy-6);ctx.fillText('v (m/s)',x+6,y+34);
+  // 限制線
+  ctx.save();ctx.setLineDash([6,4]);ctx.lineWidth=2;
+  if(stage==='A'){ctx.strokeStyle='rgba(255,90,70,.9)';ctx.beginPath();ctx.moveTo(ox,Y(G.vmax));ctx.lineTo(ox+gw,Y(G.vmax));ctx.stroke();
+    ctx.strokeStyle='rgba(255,210,90,.9)';ctx.beginPath();ctx.moveTo(X(G.T),oy);ctx.lineTo(X(G.T),oy-gh);ctx.stroke()}
+  else{ctx.strokeStyle='rgba(90,255,140,.9)';ctx.beginPath();ctx.moveTo(ox,Y(G.vB));ctx.lineTo(ox+gw,Y(G.vB));ctx.stroke()}
+  ctx.restore();
+  ctx.font=`bold 11px ${FONT}`;
+  if(stage==='A'){ctx.fillStyle='#ff8a7a';ctx.fillText(`上限 ${G.vmax} m/s`,ox+gw-74,Y(G.vmax)-5);ctx.fillStyle='#ffe08a';ctx.fillText(`${G.T} s 升起`,X(G.T)-52,oy-gh+10)}
+  else{ctx.fillStyle='#9dffb5';ctx.fillText(`速度鎖 ${G.vB} m/s`,ox+gw-90,Y(G.vB)-5)}
+  const curve=(s,tt,col,lw,fill)=>{const pts=[];const n=Math.min(tt,tm);for(let k=0;k<=60;k++){const q=sampleAt(s,n*k/60);pts.push([X(n*k/60),Y(q.v)])}
+    if(fill){ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(ox,oy);pts.forEach(p=>ctx.lineTo(p[0],p[1]));ctx.lineTo(pts[pts.length-1][0],oy);ctx.closePath();ctx.fill()}
+    ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()};
+  if(ghost)curve(ghost.s,ghost.t,'rgba(160,200,255,.35)',2,null);
+  if(run){const te=run.tStop!=null?Math.min(run.t,run.tStop):run.t;curve(run.s,te,'#7fd3ff',3,'rgba(90,170,255,.22)');
+    const q=sampleAt(run.s,te);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X(te),Y(run.tStop!=null&&run.t>run.tStop?0:q.v),4,0,7);ctx.fill();
+    ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#dff3ff';ctx.fillText(`t ${te.toFixed(1)} s　v ${q.v.toFixed(2)} m/s　x ${Math.min(G.D,q.x).toFixed(1)} m`,x+96,y+18);
+    if(q.x>.3){ctx.fillStyle='rgba(190,230,255,.9)';ctx.font=`bold 11px ${FONT}`;ctx.fillText(`面積＝滑了 ${Math.min(G.D,q.x).toFixed(1)} m`,ox+8,oy-6)}}
+  else{ctx.font=`12px ${FONT}`;ctx.fillStyle='#a9bcc4';ctx.fillText('調好之後按 ▶ 推！（播放快轉 2 倍）',x+96,y+18)}
+  if(showNums&&state==='play'){const f=fNow(),m=mNow(),a=f/m;ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#ffe08a';
+    ctx.fillText(`a＝F÷m＝${f}÷${m}＝${a.toFixed(2)} m/s²　→ 推完 v＝a×2＝${(2*a).toFixed(2)} m/s`,x+10,y+h-8)}
+}
+const CB={m50:[420,370,50,32],m10:[476,370,50,32],p10:[532,370,50,32],p50:[588,370,50,32],play:[644,312,58,92]};
+function drawCtrl(t){
+  const {x,y,w,h}=CTRL,busy=!!run||!!seq;
+  ctx.fillStyle='rgba(12,18,18,.86)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText(stage==='A'?'🚂 蒸汽推車・推力旋鈕':'🚂 推力旋鈕被凍住了',x+10,y+19);
+  ctx.font=`bold 26px ${FONT}`;ctx.fillStyle=stage==='A'?'#fff':'#bfe6ff';ctx.fillText(`F ＝ ${fNow()} N`,x+12,y+56);
+  if(stage==='A'){for(const [k,tx] of [['m50','−50'],['m10','−10'],['p10','＋10'],['p50','＋50']]){const b=CB[k];btn(b[0],b[1],b[2],b[3],tx,!busy)}}
+  else{ctx.font=`bold 17px ${FONT}`;ctx.fillStyle='#f1e6cf';ctx.fillText(`箱子總質量 m ＝ ${mNow()} kg`,x+12,y+92);ctx.font=`11px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText('點砝碼放上箱子，再點一次拿下來',x+12,y+112)}
+  if(stage==='A'){ctx.font=`11px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText('每次推 2 秒就放開',x+12,y+122)}
+  const p=CB.play,hot=!busy&&state==='play'&&(stage==='A'||stage==='B');btn(p[0],p[1],p[2],p[3],'',hot,hot&&Math.sin(t*4)>0);
+  ctx.fillStyle=hot?'#ffd27a':'#777';ctx.font=`bold 22px ${FONT}`;ctx.textAlign='center';ctx.fillText('▶',p[0]+p[2]/2,p[1]+38);ctx.font=`bold 15px ${FONT}`;ctx.fillText('推！',p[0]+p[2]/2,p[1]+66);ctx.textAlign='left';
+}
+function rackSpot(i){return [RACK.x+28+(i%3)*47,RACK.y+(i<3?32:74)]}   // 架上砝碼中心
+function drawRack(t){
+  if(stage==='A'&&!(seq&&seq.kind==='down'))return;const {x,y,w,h}=RACK,on=stage==='B'&&state==='play'&&!run;
+  if(on){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,w*.8);g.addColorStop(0,`rgba(255,210,120,${.16*p+.06})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-60,y-60,w+120,h+120);ctx.restore()}
+  ctx.fillStyle='rgba(20,14,8,.7)';roundRect(x,y-22,w,h+22,10);ctx.fill();ctx.strokeStyle=on?'#ffd27a':'rgba(201,163,90,.45)';ctx.lineWidth=on?2.5:1.5;ctx.stroke();
+  ctx.fillStyle='#6b4423';for(const yy of [y+44,y+88])ctx.fillRect(x+10,yy,w-20,6);
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#ffe08a':'#a99f8a';ctx.textAlign='center';ctx.fillText('砝碼架（點一下放上去）',x+w/2,y-7);ctx.textAlign='left';
+  blocks.forEach(b=>{if(b.on)return;const [cx,cy]=rackSpot(b.i),s=blockSize(b.w);drawBlock(b,cx-s.w/2,cy+12-s.h,s,false)});
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+6,y+h-8);ctx.lineTo(x+6,y+20);ctx.moveTo(x+6,y+h-8);ctx.lineTo(x+w-5,y+h-8);ctx.stroke();
+  ctx.strokeStyle='#1a7fb0';ctx.beginPath();ctx.moveTo(x+6,y+h-8);ctx.lineTo(x+18,y+28);ctx.lineTo(x+w-5,y+28);ctx.stroke();
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記6',x+7,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.25),w=img.width*hgt/img.height;
+  let cx=CHX-(CHX-846)*crawl,y=CHB-crawl*(CHB-FLOOR)-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-48;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 車站的顏色：遊戲中整間是灰暗的（灰階＋壓暗、油燈熄滅）。
+   過關：光從升降井湧出 → 顏色從井口一圈圈擴散回來 → 兩盞油燈依序點亮 → 黃銅管線與齒輪發金光 → 光束裡飄著冰晶。約 2 秒，3.6 秒後出現記憶碎片。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:(SH.x0+SH.x1)/2,y:340};
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=1.7+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:SH.x0+10+Math.random()*(SH.x1-SH.x0-20),y:SH.top+20+Math.random()*(SH.bot-SH.top-40),vx:-10-Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(225,240,255,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawShaft(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0&&state!=='login'&&state!=='story'){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawVT(t);drawCtrl(t);drawRack(t);drawRuler();ctx.restore()}
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawPoster(t);ctx.restore()}
+  if(crawl>0)drawChar(t);
+  drawTug(t);drawCrate(t);drawFrags();
+  if(crawl<=0)drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音 ========== */
+let ac;function au(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(ac.destination);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(ac.destination);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  steam:()=>{noise(1,.28,2600);tone(90,.8,'sawtooth',.06,0,70)},brake:()=>{noise(.3,.2,5000);tone(1200,.25,'square',.03,0,600)},
+  thud:()=>{noise(.7,.5,160);tone(60,.5,'sine',.5,0,35)},bump:()=>{noise(.3,.35,300);tone(110,.25,'sine',.3,0,70)},
+  crack:()=>{noise(.12,.7,4200);noise(.25,.5,1800);tone(140,.25,'sawtooth',.25,0,50);tone(520,.06,'square',.12,.03,180);noise(.5,.3,600)},
+  fall:()=>{tone(500,1,'sine',.12,0,80);noise(.4,.3,150)},lift:()=>{tone(70,1.5,'sawtooth',.08,0,110);noise(1.5,.12,300)},
+  clink:()=>{tone(1800,.08,'triangle',.08);tone(2400,.12,'triangle',.05,.04)},freeze:()=>{noise(.6,.2,7000);[1800,2400,3000].forEach((f,i)=>tone(f,.3,'sine',.04,i*.08))},
+  gear:()=>{for(let i=0;i<6;i++)tone(900+i*60,.04,'square',.05,i*.09)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【運動域・冰原時計站】浮空島上的老車站整個結了冰，鐘在霧裡喀喀地走。貨箱得送上升降台，月台的閘門才會打開。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……這片冰面幾乎沒有摩擦。推一下，箱子就會一直滑下去，不會自己停。'},
+  {who:'linS',signal:true,text:'升降台到點就升起，等不了人；可是撞得太快，箱子會碎……推力、質量、加速度，三個是綁在一起的——（訊號雜音）'},
+  {who:'owl',text:'推箱子誰不會？用力推就對了啊。……碎了可別哭。呵呵呵。'},
+  {who:'me',text:'先調推力，按播放試試看。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】升降井裡的光往外漫開，結霜的牆面一點一點恢復了顏色，浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候冬天，池塘結了冰。我坐在木箱做的雪橇上，爸爸在後面推一把，我就滑得好遠好遠。'},
+  {who:'lin',text:'後來妹妹也擠上來，爸爸用一樣的力氣推，我們卻慢吞吞的。他笑著說：「多一個人，就要多用一點力喔。」'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const inB=(b,x,y)=>x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3];
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷器材（按鈕、砝碼、箱子），筆記海報最後：器材疊在筆記上時一樣點得到
+  if(state==='play'&&crawl<=0){
+    const busy=!!run||!!seq;
+    if(inB(CB.play,x,y)){if(!busy)play();return}
+    if(stage==='A'&&!busy){for(const [k,dv] of [['m50',-50],['m10',-10],['p10',10],['p50',50]])if(inB(CB[k],x,y)){F=Math.max(M6.FMIN,Math.min(M6.FMAX,F+dv));sfx.click();return}}
+    if(stage==='B'&&!busy){
+      const xf=X0;for(const sp of blockSpots()){const bx=xf-CW/2+sp.dx-sp.s.w/2,by=FLOOR-CHT+sp.dy+2;if(x>bx-4&&x<bx+sp.s.w+4&&y>by-4&&y<by+sp.s.h+4){sp.b.on=false;sfx.clink();return}}
+      for(const b of blocks){if(b.on)continue;const [cx,cy]=rackSpot(b.i),s=blockSize(b.w);if(Math.abs(x-cx)<s.w/2+5&&y>cy+12-s.h-6&&y<cy+16){b.on=true;b.ord=++ordN;sfx.clink();return}}
+    }
+    if(!busy&&x>X0-CW-TW&&x<X0&&y>FLOOR-CHT-10&&y<FLOOR+6){say(stage==='A'?'先在推力旋鈕調好 F，再按 ▶ 推！':'推力被凍住了……只能改箱子的質量。',3);return}
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+let ordN=0;
+function play(){
+  if(run||seq||state!=='play')return;
+  const st=stage,f=fNow(),m=mNow();
+  run={st,F:f,m,s:m6sim(f,m,G.D,st==='A'?G.T+.02:60),t:0,ev:null,evT:0,tStop:null};
+  sfx.steam();charMood='idle';bubble=null;
+}
+const OWL_A={fast:['碎得真漂亮。','用力推就對了？我騙你的。','你算過到達速度了嗎？'],late:['升降台不等人喔。','慢吞吞的，跟蝸牛一樣。','時間跟距離，你看過了嗎？']};
+const OWL_B=['推力我凍住了，看你怎麼辦。','質量一變，加速度就變囉。','差一點點也打不開，呵。'];
+function fail(kind,msg){
+  if(run.st==='A')wrongA++;else wrongB++;const n=run.st==='A'?wrongA:wrongB;
+  say(msg,4);charMood='panic';sfx.wrong();
+  setTimeout(()=>{if(state==='play')owlSay(run&&run.st==='B'||stage==='B'?OWL_B[Math.min(n-1,2)]:OWL_A[kind][Math.min(n-1,2)],2.8)},700);
+  if(n>=2&&!showNums){showNums=true;setTimeout(()=>{if(state==='play')say('v-t 圖下面浮出算式了……a 跟 F、m 有關？',4)},3600)}
+}
+function stepRun(dt){
+  if(!run)return;const r=run,s=r.s;
+  if(!r.ev){r.t+=dt*SPEED;
+    if(r.t>=M6.TP&&!r.brk&&(s.tArr==null||s.tArr>M6.TP)){r.brk=1;sfx.brake()}
+    if(s.tArr!=null&&r.t>=s.tArr){r.t=s.tArr;r.tStop=s.tArr;r.ev='arr';r.evT=0;onArrive()}
+    else if(r.st==='A'&&r.t>=G.T){r.ev='late';r.evT=0;onLate()}
+    return}
+  r.evT+=dt;
+  if(r.ev==='late'){r.t+=dt*SPEED;platY=Math.min(RISE,platY+dt*RISE/.6);
+    const xf=X0+sampleAt(s,r.t).x*PX();
+    if(!r.fall&&xf-CW/2>SH.x0+6){r.fall={x:0,y:0,vy:0};r.tStop=r.t;sfx.fall()}
+    if(r.fall){r.fall.vy+=900*dt;r.fall.y+=r.fall.vy*dt;r.fall.x+=sampleAt(s,r.t).v*PX()*dt*.6}
+    if(r.evT>2.8)endRun();return}
+  if(r.ev==='fast'){if(r.evT>2.6)endRun();return}
+  if(r.ev==='slow'){r.back=Math.min(r.back+dt*60*(1-r.evT/1.2),40);if(r.evT>2.6)endRun();return}
+  if(r.ev==='okA'){                            // 停在擋板上，等到 T 秒升降台準時升起
+    r.t=Math.min(G.T,r.t+dt*SPEED);if(r.t>=G.T&&r.evT>=.6){run=null;ghost=null;seq={kind:'rise',t:0};sfx.lift();say('升降台準時升起，箱子上去了！',3)}return}
+}
+function onArrive(){
+  const r=run,v=r.s.vArr,xf=BUMP;
+  if(r.st==='A'){
+    if(v>G.vmax+1e-9){r.ev='fast';r.smash=1;smashCrate(xf);sfx.crack();shake=16;fail('fast',`太快了！撞擊 ${v.toFixed(2)} m/s ＞ ${G.vmax}，箱子碎了！`)}
+    else{r.ev='okA';sfx.bump();shake=4;charMood='cheer';say(`穩穩停住！撞擊 ${v.toFixed(2)} m/s，還有 ${(G.T-r.s.tArr).toFixed(1)} 秒。`,3.2)}
+  }else{
+    if(Math.abs(v-G.vB)<M6.TOLV){r.ev='okB';sfx.bump();sfx.gear();lockSpinTo=Math.PI*4;charMood='cheer';say(`剛好 ${v.toFixed(2)} m/s！速度鎖轉開了！`,3.2);stage='done';post('progress',{step:2,total:2,label:'段B 速度鎖'});
+      setTimeout(()=>owlSay('……還有最後一道驗證。答錯就別想上去。',3.2),900);setTimeout(()=>{if(state==='play')showQuiz()},2600)}
+    else if(v>G.vB){r.ev='fast';r.smash=1;smashCrate(xf);sfx.crack();shake=16;fail('fast',`太快！${v.toFixed(2)} m/s ＞ ${G.vB}，撞碎了……箱子太輕？`)}
+    else{r.ev='slow';r.back=0;sfx.bump();shake=3;fail('slow',`太慢！${v.toFixed(2)} m/s ＜ ${G.vB}，鎖撞不開……箱子太重？`)}
+  }
+}
+let lockSpinTo=0;
+function onLate(){
+  const r=run,q=sampleAt(r.s,G.T),short=G.D-q.x;sfx.lift();shake=5;
+  fail('late',`升降台走了！還差 ${short.toFixed(1)} m……太慢了。`);
+}
+function endRun(){
+  if(!run)return;ghost={s:run.s,t:run.tStop!=null?run.tStop:Math.min(run.t,tAxis())};
+  const late=run.ev==='late';run=null;frags=frags.filter(p=>p.smoke);crateA=0;
+  if(late)seq={kind:'reset',t:0};else crateA=0;
+}
+function stepSeq(dt){
+  if(crateA<1&&!seq)crateA=Math.min(1,crateA+dt*2.5);
+  lockSpin+=(lockSpinTo-lockSpin)*Math.min(1,dt*3);
+  if(!seq)return;seq.t+=dt;const s=seq;
+  if(s.kind==='reset'){platY=Math.max(0,RISE*(1-s.t/1));if(s.t>=1){platY=0;seq=null}}
+  else if(s.kind==='rise'){platY=Math.min(RISE,RISE*s.t/1.6);if(s.t>=1.6){seq={kind:'hold2',t:0};post('progress',{step:1,total:2,label:'段A 推上升降台'})}}
+  else if(s.kind==='hold2'){if(s.t>.4&&!s.o){s.o=1;sfx.freeze();owlSay('推力旋鈕，我先凍住了。看你還能改什麼？',3.6)}
+    if(s.t>1.6){seq={kind:'down',t:0};stage='B';lockOn=true;crateA=0;sfx.lift();blocks.forEach(b=>b.on=false)}}
+  else if(s.kind==='down'){platY=Math.max(0,RISE*(1-s.t/1.6));if(s.t>=1.6){platY=0;seq=null;sfx.thud();shake=5;
+    say(`擋板換成速度鎖了，要剛好 ${G.vB} m/s……推力又動不了。`,5);setTimeout(()=>{if(stage==='B'&&state==='play'&&!run)say('只能在箱子上加砝碼了。',3.5)},5200)}}
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  const ox=70,oy=190,sx=58,sy=34;c.strokeStyle='#3a2a18';c.lineWidth=2;c.beginPath();c.moveTo(ox,24);c.lineTo(ox,oy);c.lineTo(ox+8*sx+20,oy);c.stroke();
+  c.fillStyle='rgba(26,127,176,.25)';c.beginPath();c.moveTo(ox,oy);c.lineTo(ox+2*sx,oy-4*sy);c.lineTo(ox+7*sx,oy-4*sy);c.lineTo(ox+7*sx,oy);c.closePath();c.fill();
+  c.strokeStyle='#1a7fb0';c.lineWidth=3;c.beginPath();c.moveTo(ox,oy);c.lineTo(ox+2*sx,oy-4*sy);c.lineTo(ox+7*sx,oy-4*sy);c.stroke();
+  c.setLineDash([4,4]);c.strokeStyle='#3a2a18';c.lineWidth=1;c.beginPath();c.moveTo(ox+2*sx,oy);c.lineTo(ox+2*sx,oy-4*sy);c.stroke();c.setLineDash([]);
+  c.font='bold 14px sans-serif';c.fillStyle='#3a2a18';c.textAlign='center';
+  c.fillText('推 2 秒：v 越來越快',ox+sx,oy+18);c.fillText('放手：等速滑行（沒有摩擦）',ox+4.5*sx,oy+18);c.fillText('t（s）',ox+8*sx+10,oy-6);
+  c.fillText('v',ox-14,30);c.fillStyle='#c22';c.fillText('斜率＝加速度 a＝F÷m',ox+1.2*sx+30,oy-2.2*sy);
+  c.fillStyle='#1a5f86';c.fillText('藍色面積＝滑過的距離',ox+4.5*sx,oy-1.6*sy);c.fillText('三角形＋長方形',ox+4.5*sx,oy-1.6*sy+18);
+  c.fillStyle='#3a2a18';c.font='bold 13px sans-serif';c.fillText('推完的速度 v＝a×2',ox+4.5*sx,oy-4*sy-8);c.textAlign='left';
+}
+
+/* ========== 觀念題 ========== */
+const Q={text:'冰面上（忽略摩擦），用 60 N 的力推一個 20 kg 的箱子，從靜止推了 2 秒。放手的那一刻，箱子的速度是多少？',
+  opts:[['6 m/s',true],['3 m/s',false],['0.67 m/s',false],['2400 m/s',false]]};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=190;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  c.fillStyle='#9cc7dd';c.fillRect(0,150,w,40);c.strokeStyle='rgba(255,255,255,.35)';for(let x=20;x<w;x+=70){c.beginPath();c.moveTo(x,160);c.lineTo(x+40,175);c.stroke()}
+  if(IMG.crate.width)c.drawImage(IMG.crate,250,72,125,78);
+  c.strokeStyle='#ffb347';c.fillStyle='#ffb347';c.lineWidth=6;c.beginPath();c.moveTo(120,110);c.lineTo(232,110);c.stroke();c.beginPath();c.moveTo(248,110);c.lineTo(228,98);c.lineTo(228,122);c.fill();
+  c.font='bold 20px sans-serif';c.textAlign='center';c.fillText('F ＝ 60 N',175,95);c.fillStyle='#fff';c.fillText('m ＝ 20 kg',312,60);
+  c.fillStyle='#ffd27a';c.fillText('推 2 秒 → v ＝ ？',480,112);c.font='13px sans-serif';c.fillStyle='#a9bcc4';c.fillText('冰面：忽略摩擦',480,140);c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('閘門開了！！',3);sfx.door();return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(txt==='3 m/s'?'3 是加速度，不是速度。你推了幾秒？':txt==='0.67 m/s'?'m÷F？你把公式倒過來了。':'算錯了。這速度都能飛出浮空島了。',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';run=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('先調推力旋鈕，再按 ▶ 推！',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'motion6',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play'||run||seq)return;     // 測試：把參數設成正解並實際跑一次模擬
+  if(stage==='A'){F=G.Fs;play()}
+  else if(stage==='B'){const k=solveBlocks();blocks.forEach((b,j)=>{b.on=!!(k>>j&1);b.ord=j});play()}};
+// 給自動測試用（不影響遊戲）
+window.__m6={get G(){return G},get F(){return F},get stage(){return stage},get state(){return state},get run(){return run&&{ev:run.ev,t:run.t}},get seq(){return seq&&seq.kind},
+  get wrongA(){return wrongA},get wrongB(){return wrongB},mNow,CB,rackSpot,blockSize,solveBlocks,CAND,m6okA,m6okB,m6masses,
+  get blocks(){return blocks.map(b=>({w:b.w,i:b.i,on:b.on}))},newLayout};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='6';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state==='play'||state==='quiz'||state==='door'){stepRun(dt);stepSeq(dt)}
+  if(charMood!=='idle'&&state==='play'&&!run&&!seq&&timeLeft>60&&(!bubble||bubble.until<nowS))charMood='idle';
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/* ===== ZAPFX：時間到 → 夜鴞飛進來用雷射把學徒轟成一堆灰（卡通風）=====
+   共用模組，由 prototype/apply_zapfx.py 插入各關 script 結尾。改這裡後重跑 apply_zapfx.py 與 build_levelN.py。 */
+const ZAP={on:false,sil:{},t0:0,box:null,parts:[],smoke:[],sfxDone:{},after:null};
+const ZAP_DUR=3.4;
+(function(){
+  const _drawChar=drawChar,_render=render,_timeUp=timeUp;
+  // 量出角色這一幀畫在哪（攔截 drawChar 裡畫角色圖的那一次 drawImage）
+  drawChar=function(){
+    if(ZAP.on&&state==='play'){ZAP.on=false;ZAP.parts=[];ZAP.smoke=[]}
+    const d=ctx.drawImage,cm=IMG[charMood];let box=null;
+    ctx.drawImage=function(img,...a){if(img===cm&&a.length>=4&&!box){const m=ctx.getTransform();box={img,x:a[0]+m.e,y:a[1]+m.f,w:a[2],h:a[3]}}return d.call(ctx,img,...a)};
+    try{
+      if(ZAP.on&&ZAP.box&&zapT()>1.25){return}   // 被轟之後由 ZAP 自己畫
+      _drawChar.apply(this,arguments);
+    }finally{ctx.drawImage=d}
+    if(box&&!ZAP.on)ZAP.box=box;
+  };
+  render=function(){_render.apply(this,arguments);if(ZAP.on&&state==='zap')zapDraw()};
+  timeUp=function(){
+    if(ZAP.on)return;
+    ['quiz','hintBox','cam','codePanel','codeBoxOv','dlg'].forEach(i=>{const e=document.getElementById(i);if(e)e.classList.remove('show')});
+    try{drag=null}catch(e){}
+    try{bubble=null}catch(e){}
+    state='zap';charMood='panic';ZAP.on=true;ZAP.t0=performance.now();ZAP.parts=[];ZAP.smoke=[];ZAP.sfxDone={};
+    ZAP.after=()=>{_timeUp()};
+    try{document.getElementById('owlPop').classList.remove('show')}catch(e){}
+  };
+  // 測試按鈕
+  const ref=document.getElementById('btnSolve')||document.getElementById('btnHintNow');
+  if(ref&&ref.parentNode){const b=ref.cloneNode(false);b.id='btnZap';b.textContent='⏩ 測試：直接時間到';b.onclick=()=>{if(state==='play'||state==='quiz'){timeLeft=0;timeUp()}};ref.parentNode.appendChild(b)}
+})();
+function zapSil(img,w,h,col){const k=col+w+'x'+h;if(ZAP.sil[k]&&ZAP.sil[k].src===img)return ZAP.sil[k].c;
+  const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);const o=c.getContext('2d');o.drawImage(img,0,0,w,h);o.globalCompositeOperation='source-atop';o.fillStyle=col;o.fillRect(0,0,w,h);ZAP.sil[k]={src:img,c};return c}
+function zapT(){return ZAP.freeze!=null?ZAP.freeze:(performance.now()-ZAP.t0)/1000}
+function zapOnce(k,f){if(!ZAP.sfxDone[k]){ZAP.sfxDone[k]=1;try{f()}catch(e){}}}
+function zapNoise(d,v){if(!ac)return;const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);n.buffer=b;const g=ac.createGain();g.gain.value=v;n.connect(g).connect(ac.destination);n.start()}
+function zapDraw(){
+  const t=zapT(),B=ZAP.box||{x:100,y:340,w:110,h:225,img:IMG[charMood]};
+  const cx=B.x+B.w/2,cy=B.y+B.h*.42,feet=B.y+B.h;
+  // 夜鴞位置：從右上飛進來，停在畫面上方
+  const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
+  const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
+  ctx.save();
+  // 全畫面變暗
+  ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);
+  if(owl&&owl.width){ctx.save();ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(owl,ox-ow/2,oy-oh/2,ow,oh);ctx.restore()}
+  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx='時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
+    ctx.fillStyle='rgba(22,16,38,.94)';ctx.strokeStyle='#9d6bff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,tw+26,36,12):ctx.rect(bx,by,tw+26,36);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#e9ddff';ctx.fillText(tx,bx+13,by+24)}
+  // 1) 蓄能 0.6–1.0
+  if(t>.55&&t<1.05){zapOnce('charge',()=>tone(200,.5,'sawtooth',.12,0,1600));
+    const k=(t-.55)/.5,r=6+22*k;ctx.globalCompositeOperation='lighter';
+    const g=ctx.createRadialGradient(eyeX,eyeY,0,eyeX,eyeY,r*2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.3,'rgba(200,140,255,.9)');g.addColorStop(1,'rgba(120,40,255,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(eyeX,eyeY,r*2,0,7);ctx.fill();
+    for(let i=0;i<6;i++){const a=Math.random()*7,d=40*(1-k)+10;ctx.strokeStyle='rgba(210,170,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(eyeX+Math.cos(a)*d*2,eyeY+Math.sin(a)*d*2);ctx.lineTo(eyeX+Math.cos(a)*d,eyeY+Math.sin(a)*d);ctx.stroke()}
+    ctx.globalCompositeOperation='source-over'}
+  // 2) 發射 1.0–1.55
+  if(t>=1.0&&t<1.6){zapOnce('fire',()=>{tone(1400,.55,'sawtooth',.16,0,90);zapNoise(.6,.35);shake=18});
+    const k=t<1.1?(t-1)/.1:1,tx=eyeX+(cx-eyeX)*k,ty=eyeY+(cy-eyeY)*k,wob=Math.sin(t*80)*3;
+    ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    [[34,'rgba(120,40,255,.25)'],[18,'rgba(170,90,255,.6)'],[8,'rgba(230,200,255,.95)'],[3,'#fff']].forEach(([w,c])=>{ctx.strokeStyle=c;ctx.lineWidth=w+wob;ctx.beginPath();ctx.moveTo(eyeX,eyeY);ctx.lineTo(tx,ty);ctx.stroke()});
+    if(k>=1){const g=ctx.createRadialGradient(cx,cy,0,cx,cy,90);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,'rgba(210,160,255,.8)');g.addColorStop(1,'rgba(120,40,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,90,0,7);ctx.fill()}
+    ctx.globalCompositeOperation='source-over';
+    if(t>1.08&&t<1.2){ctx.fillStyle=`rgba(255,255,255,${.7*(1-(t-1.08)/.12)})`;ctx.fillRect(0,0,W,H)}}
+  // 角色：1.1–1.25 發白閃爍；1.25–2.05 焦黑剪影冒煙；2.05 起碎成灰
+  if(t>=1.1&&t<2.05&&B.img){
+    const jit=t<1.6?(Math.random()-.5)*6:0;
+    if(t<1.25)ctx.drawImage(zapSil(B.img,B.w,B.h,'#ffffff'),B.x+jit,B.y);
+    else{const a=Math.max(0,1-(t-1.25)/.8);ctx.save();ctx.shadowColor=`rgba(255,120,30,${a})`;ctx.shadowBlur=18*a;ctx.drawImage(zapSil(B.img,B.w,B.h,'#15110f'),B.x+jit,B.y);ctx.restore()}
+    // 頭頂冒煙、眼睛眨兩下（卡通）
+    if(t>1.3&&Math.random()<.5)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.5,y:B.y+B.h*.15,vx:(Math.random()-.5)*15,vy:-30-Math.random()*30,r:6+Math.random()*6,life:1.2});
+    if(t>1.45&&t<1.95){const blink=((t-1.45)%.25)<.06;if(!blink){ctx.fillStyle='#fff';[-.09,.09].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx*B.w,B.y+B.h*.17,3.2,0,7);ctx.fill()})}}
+  }
+  if(t>=2.05&&!ZAP.parts.length&&B.img){zapOnce('crumble',()=>{zapNoise(.5,.18);tone(90,.4,'sine',.3)});
+    for(let i=0;i<160;i++){const py=B.y+B.h*(.05+.9*Math.random());ZAP.parts.push({x:B.x+B.w*(.25+.5*Math.random()),y:py,vx:(Math.random()-.5)*40,vy:-Math.random()*20,s:2+Math.random()*4,c:Math.random()<.15?'#5a3a2a':'#1a1614',rest:false})}}
+  // 灰堆
+  if(t>=2.05){const k=Math.min(1,(t-2.05)/.6);ctx.fillStyle='#1e1a18';ctx.beginPath();ctx.ellipse(cx,feet-2,B.w*.32*k+2,14*k+1,0,Math.PI,0);ctx.fill();
+    // 護目鏡掉在灰堆上
+    if(k>=1){ctx.strokeStyle='#b88f45';ctx.lineWidth=2.5;[-9,9].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx,feet-16,6,0,7);ctx.stroke()});ctx.beginPath();ctx.moveTo(cx-3,feet-16);ctx.lineTo(cx+3,feet-16);ctx.stroke()}}
+  const dt=1/60;
+  ZAP.parts.forEach(p=>{if(!p.rest){p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>feet-4-Math.random()*10){p.y=feet-3-Math.random()*8;p.rest=true}}ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)});
+  ZAP.smoke=ZAP.smoke.filter(s=>(s.life-=dt)>0);ZAP.smoke.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.r+=10*dt;ctx.fillStyle=`rgba(90,85,90,${.5*s.life})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});
+  if(t>2.1&&t<2.6&&Math.random()<.6)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.4,y:feet-10,vx:(Math.random()-.5)*10,vy:-25,r:5,life:1});
+  ctx.restore();
+  if(t>=ZAP_DUR&&ZAP.after){const f=ZAP.after;ZAP.after=null;f()}
+}
+/* ===== /ZAPFX ===== */
+</script>
+</body>
+</html>

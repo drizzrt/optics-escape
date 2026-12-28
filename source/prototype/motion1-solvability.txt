@@ -1,0 +1,9 @@
+運動域第1關 迷途軌道（motion1）隨機佈局驗證 — 2026-12-28 08:34
+腳本：node work/motion1/verify_gen.js 1000（直接抽出 prototype/src/motion1.body.html 的 GEN 區段執行）
+layouts 1000: ok 1000, fail 0 []
+broken edges avg 11.3 min 5 max 21 | A tour length m avg 26.5 min 20 max 28 | distinct layouts 1000
+檢查項目（每個佈局）：
+- 段B 唯一解：從起點走「剛好 7 段（14 m）」、終點在 T、途中經過能量站 K 的走法（允許重複走同一段）窮舉只有 1 種，且就是內建解 sol（不重複走、無斷軌）。
+- T＝起點正東 10 m；陷阱月台 T14＝正東 14 m（直走剛好 14 m：路徑長對、位移錯）；D＝位移 10 m 但方向東偏北／北偏東（大小對、方向錯）；只有 T 的位移是 10 m 向東。
+- 起點那一列直走到 T14 不斷軌（10 m、14 m 的直線陷阱都走得到）。
+- 段A：三把鑰匙全部可達，最短收鑰匙回起點路線 20–28 m，整張軌道網連通。

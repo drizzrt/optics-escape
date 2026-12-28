@@ -19,7 +19,7 @@
    owl    夜鴞站在左上浮石上：img 立繪、x,y,w,h 底圖座標、eyes 面具眼睛閃光位置（點他會嗆聲） */
 window.GW_MAP = {
   w:1376, h:768, color:'img/map_color.webp', grey:'img/map_grey.webp',
-  focus:[50,0,1125,768],
+  focus:[50,0,1310,768],
   core:{ poly:[[470,390],[520,290],[670,290],[720,380],[680,470],[610,550],[540,530]], heart:[595,352], label:[595,575] },
   owl:{ img:'img/nox.webp', x:154, y:26, w:136, h:135, eyes:[[230.2,40.6],[236.9,41]] }
 };
@@ -43,9 +43,15 @@ window.GW_REGIONS = [
     boss:{ id:'matter-boss', title:'區域魔王：熔爐訂單', url:null },
     island:{ poly:[[60,410],[85,335],[150,290],[335,295],[390,430],[330,520],[200,615],[110,540]],
       label:[215,268], boss:[250,560], dots:[[100,440],[160,480],[225,505],[300,470],[350,420]] } },
-  { id:'sound',  name:'聲域',   law:'聲音的法則',   color:'#7dffb0', open:false, boss:null,
+  { id:'motion', name:'運動域', law:'運動的法則', color:'#ffa24a', open:true,
+    boss:{ id:'motion-boss', title:'區域魔王：發射塔', url:null },
+    island:{ img:{color:'img/island_motion.webp',grey:'img/island_motion_grey.webp',x:1075,y:505,w:230,h:232},
+      poly:[[1076,592],[1106,508],[1215,522],[1304,575],[1295,624],[1246,673],[1194,736],[1124,687],[1089,634]],
+      label:[1190,495], boss:[1250,690], dots:[[1110,560],[1140,590],[1175,615],[1210,640],[1240,610],[1265,580],[1230,550]] } },
+  { id:'sound',  name:'聲域',   law:'聲音的法則',   color:'#7dffb0', open:false,
+    boss:{ id:'sound-boss', title:'區域魔王：失調交響塔', url:null },
     island:{ poly:[[265,600],[330,545],[345,490],[470,480],[570,540],[620,640],[560,700],[470,725],[380,725],[305,680]],
-      label:[445,748], boss:null, dots:[] } },
+      label:[445,748], boss:[590,665], dots:[[320,640],[365,670],[410,690],[460,700],[510,680],[545,640],[505,600]] } },
   { id:'elec',   name:'電域',   law:'電的法則',     color:'#ff7a6b', open:false, boss:null,
     island:{ poly:[[700,600],[760,500],[790,455],[950,440],[1005,560],[970,660],[880,705],[760,690]],
       label:[855,728], boss:null, dots:[] } }
@@ -69,6 +75,22 @@ window.GW_LEVELS = [
   { id:'mech4', region:'mech', order:4, title:'生鏽絞盤', law:'輪軸',     fragment:'轉動的絞盤',     url:'../mech/mech4.html', status:'ready', proto:'gw' },
   { id:'mech5', region:'mech', order:5, title:'水晶坡道', law:'斜面',     fragment:'坡道上的水晶',   url:'../mech/mech5.html', status:'ready', proto:'gw' },
   { id:'mech6', region:'mech', order:6, title:'鐘樓齒輪', law:'齒輪與鏈條', fragment:'咬合的齒輪',   url:'../mech/mech6.html', status:'ready', proto:'gw' },
+  // ── 運動域（12-28）
+  { id:'motion1', region:'motion', order:1, title:'迷途軌道', law:'位移與路徑長', fragment:'回到原點的路', url:'../motion/motion1.html', status:'ready', proto:'gw' },
+  { id:'motion2', region:'motion', order:2, title:'準點列車', law:'速度與平均速度', fragment:'準時的列車', url:'../motion/motion2.html', status:'ready', proto:'gw' },
+  { id:'motion3', region:'motion', order:3, title:'x-t 圖解碼', law:'位置–時間圖', fragment:'時間的足跡', url:'../motion/motion3.html', status:'ready', proto:'gw' },
+  { id:'motion4', region:'motion', order:4, title:'剎車月台', law:'加速度', fragment:'停穩的列車', url:'../motion/motion4.html', status:'ready', proto:'gw' },
+  { id:'motion5', region:'motion', order:5, title:'慣性餐桌', law:'慣性定律', fragment:'桌布下的密碼', url:'../motion/motion5.html', status:'ready', proto:'gw' },
+  { id:'motion6', region:'motion', order:6, title:'推箱秤', law:'運動定律 F=ma', fragment:'冰上的貨箱', url:'../motion/motion6.html', status:'ready', proto:'gw' },
+  { id:'motion7', region:'motion', order:7, title:'冰原火箭', law:'作用與反作用', fragment:'互推的雙手', url:'../motion/motion7.html', status:'ready', proto:'gw' },
+  // ── 聲域（12-28）
+  { id:'sound1', region:'sound', order:1, title:'真空鐘罩', law:'聲音的傳播需要介質', fragment:'鐘罩裡的鬧鈴', url:null, status:'planned', proto:'gw' },
+  { id:'sound2', region:'sound', order:2, title:'聲速傳話筒', law:'聲速', fragment:'鋼管裡的呼喚', url:null, status:'planned', proto:'gw' },
+  { id:'sound3', region:'sound', order:3, title:'回聲深井', law:'回聲測距', fragment:'山谷的回音', url:null, status:'planned', proto:'gw' },
+  { id:'sound4', region:'sound', order:4, title:'管風琴音階', law:'音調與頻率', fragment:'汽水瓶生日歌', url:null, status:'planned', proto:'gw' },
+  { id:'sound5', region:'sound', order:5, title:'示波器之鎖', law:'響度與振幅', fragment:'看得見的聲音', url:null, status:'planned', proto:'gw' },
+  { id:'sound6', region:'sound', order:6, title:'音色辨識', law:'音色與波形', fragment:'不同的聲音', url:null, status:'planned', proto:'gw' },
+  { id:'sound7', region:'sound', order:7, title:'共鳴音叉', law:'共鳴', fragment:'一起唱的音叉', url:null, status:'planned', proto:'gw' },
 
   // ── 物質域（原子熔爐）
   { id:'matter1', region:'matter', order:1, title:'元素鎖',   law:'原子序與質子', fragment:'第一顆原子', url:null, status:'planned', proto:'gw' },
