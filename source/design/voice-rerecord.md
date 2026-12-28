@@ -38,5 +38,10 @@ lin/linS＝Sadaltager（linS 加無線電濾波）；owl/owlS＝Algenib；owlG�
 - 機械域 mech1 對話＋夜鴞泡泡 11 句（sys 2、lin 3、linS 1、owl 1、me 1、owlS 3）。
 - 魔王與 mech1 原本沒有配音機制：12-23 起 build_lightboss.py／build_mech1.py 用 prototype/voice_inject.py 插入 audio.js（window.__NOBGM＝只配音、不加背景音樂）。
 
+### 12-29 補錄（機械域第2–6關，102 句，Gemini 當日 10 次用完於第 6 次請求）
+- mech2 全部 36 句、mech3 全部 36 句；mech4/5/6 只錄開場對話＋記憶碎片（14＋8＋8）。id：sys_42–53、lin_35–49、linS_22–27、owl_36–42、me_28–33、meB_51–89、owlS_29–45（new='2026-12-29'）。
+- gather_missing.py 已擴到 mech2–6、motion1–7、sound1–7、elec1–7（含三元式泡泡、OWL_x 陣列）；12-29 後剩約 717 句（mech4–6 泡泡 78 句，之後運動域、聲域、電磁域）。
+- 流程腳本：work/plan_1229.py（排 id＋批次，用法 python3 work/plan_1229.py mech4,mech5）、work/finish_1229.sh（濾波／loudnorm／48k）。
+
 ### 待錄（12-24 已清空）
 - 12-24 補錄 meB 19 句（魔王 8、mech1 11），gather_missing.py 回報 0 缺。新增台詞明晚再掃。
