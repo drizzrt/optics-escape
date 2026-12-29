@@ -6,10 +6,10 @@
 // gwrooms/{code}
 //   teacherHash          教師密碼雜湊（開房時寫一次，之後不能改）
 //   proof/{teacherHash}  教師每次寫入時一起寫的伺服器時間；規則用它確認寫入的人知道密碼
-//   control              {status:'lobby'|'running'|'paused'|'ended', levels:'light1,light2,light-boss', thumbs:bool, focus:'07'|'', createdAt, startedAt, endedAt, ts}
-//   players/{seat}       學生即時狀態 {name, sid, online, lastSeen, joinedAt, where, region, timeLeft, lvWrongs, wrongs, cleared, assisted, totalTime, state}
-//   prog/{seat}          學生進度（換平板重登同座號就接回）{sid, name, seenIntro, cmdN, cleared, bossBeaten, fragments, attempts, sages, assists}
-//   cmd/{seat}           教師協助指令 {n, cmd:'hint'|'addTime'|'skip', lv, ts}（n 遞增，學生做過的記在 prog.cmdN）
+//   control              {status:'lobby'|'running'|'paused'|'ended', levels:'light1,light2,light-boss', thumbs:bool, focus:'07'|'', deathMode:'wait'|'full', createdAt, startedAt, endedAt, ts}
+//   players/{seat}       學生即時狀態 {name, sid, online, lastSeen, joinedAt, where, region, timeLeft, lvWrongs, wrongs, cleared, assisted, totalTime, state, hp, pot}
+//   prog/{seat}          學生進度（換平板重登同座號就接回）{sid, name, seenIntro, cmdN, cleared, bossBeaten, fragments, attempts, sages, assists, hp, hpAt, pot}（12-30 生命值）
+//   cmd/{seat}           教師協助指令 {n, cmd:'hint'|'addTime'|'skip'|'heal', lv, ts}（n 遞增，學生做過的記在 prog.cmdN；heal＝回滿血，lv 固定 'hp'）
 //   thumbs/{seat}        小畫面 data:image/jpeg;base64,…（< 20000 字）
 //   big                  {seat, img} 放大中那位學生的清晰畫面（< 150000 字）
 //   座號限 01–60（＝每房最多 60 人）。
@@ -133,6 +133,11 @@ export function setControl(db, code, hash, obj) {
 export function sendCmd(db, code, hash, seat, n, cmd, lv) {
   return db.update({ ...proof(code, hash), [rp(code, 'cmd/' + seat)]: { n, cmd, lv, ts: NOW } });
 }
+export function sendCmds(db, code, hash, list) {   // 一次送給多位學生（全班回滿血）：list＝[{seat, n, cmd, lv}]
+  const u = { ...proof(code, hash) };
+  for (const c of list) u[rp(code, 'cmd/' + c.seat)] = { n: c.n, cmd: c.cmd, lv: c.lv, ts: NOW };
+  return db.update(u);
+}
 export function removeSeat(db, code, hash, seat) {
   return db.update({ ...proof(code, hash), [rp(code, 'players/' + seat)]: null, [rp(code, 'prog/' + seat)]: null, [rp(code, 'thumbs/' + seat)]: null, [rp(code, 'cmd/' + seat)]: null });
 }
@@ -157,13 +162,16 @@ export async function claimSeat(db, code, seat, name, sid) {
 export { rp };
 
 // 進度：外殼的 prog（fragments 是陣列）⇄ 資料庫（fragments 是 {id:序號}，Firebase 不存空物件）
-export function progToNet(prog, sid, name) {
+export function progToNet(prog, sid, name, legacy) {   // legacy＝Firebase 規則還沒更新到 12-30 版：不送生命值欄位
   const fr = {}; (prog.fragments || []).forEach((id, i) => { fr[id] = i + 1; });
   const clean = o => { const r = {}; for (const k in o || {}) { const v = o[k]; if (v === undefined || v === null) continue; r[k] = (v && typeof v === 'object') ? clean(v) : v; } return r; };
-  return clean({ sid, name, seenIntro: !!prog.seenIntro, cmdN: prog.cmdN || 0, cleared: prog.cleared, bossBeaten: prog.bossBeaten, fragments: fr, attempts: prog.attempts, sages: prog.sages, assists: (prog.teacher && prog.teacher.assists) || {} });
+  const o = clean({ sid, name, seenIntro: !!prog.seenIntro, cmdN: prog.cmdN || 0, cleared: prog.cleared, bossBeaten: prog.bossBeaten, fragments: fr, attempts: prog.attempts, sages: prog.sages, assists: (prog.teacher && prog.teacher.assists) || {} });
+  if (legacy) { for (const k in o.attempts || {}) delete o.attempts[k].deaths; return o; }
+  o.hp = Math.max(0, Math.min(100, Math.round(prog.hp ?? 100))); o.pot = Math.max(0, Math.min(5, prog.pot | 0)); if (prog.hpAt > 0) o.hpAt = prog.hpAt;
+  return o;
 }
 export function progFromNet(n) {
   n = n || {};
   const fr = Object.entries(n.fragments || {}).sort((a, b) => a[1] - b[1]).map(x => x[0]);
-  return { v: 1, mode: 'class', team: null, cleared: n.cleared || {}, bossBeaten: n.bossBeaten || {}, fragments: fr, attempts: n.attempts || {}, seenIntro: !!n.seenIntro, sages: n.sages || {}, cmdN: n.cmdN || 0, teacher: { forcedBoss: {}, assists: n.assists || {} } };
+  return { v: 1, mode: 'class', team: null, cleared: n.cleared || {}, bossBeaten: n.bossBeaten || {}, fragments: fr, attempts: n.attempts || {}, seenIntro: !!n.seenIntro, sages: n.sages || {}, cmdN: n.cmdN || 0, teacher: { forcedBoss: {}, assists: n.assists || {} }, hp: n.hp ?? 100, hpAt: n.hpAt || 0, pot: n.pot || 0 };
 }

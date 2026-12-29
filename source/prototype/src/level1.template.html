@@ -521,6 +521,7 @@ $('btnFast').onclick=()=>{if(['play','cam','quiz'].includes(state)){timeLeft=Mat
 $('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
 $('btnSolve').onclick=()=>{if(state==='play'&&!stageB){aim=AIM0;cards.forEach(c=>c.hy=lineY(c.x))}};
 
+const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
 let lastStop=-2;
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
@@ -538,7 +539,7 @@ function loop(now){
   setEmit(aim);computeBeam();
   if(state==='play'&&!stageB){
     if(beamStop!==lastStop){if(lastStop!==-2&&(beamStop===-1||beamStop>lastStop))sfx.pass();lastStop=beamStop}
-    if(lensHit){hitT+=dt;if(hitT>.9&&!stageB){sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('感光鎖？沒用的，還有密碼鎖。',3.5),400);setTimeout(openCam,1600);stageB=true}}else hitT=0;
+    if(gwGate('lens',lensHit,'⚡ 啟動感光鎖','光沒有打中門上的感光鎖……')){hitT+=dt;if(hitT>.9&&!stageB){sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('感光鎖？沒用的，還有密碼鎖。',3.5),400);setTimeout(openCam,1600);stageB=true}}else hitT=0;
   }
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}
   if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);

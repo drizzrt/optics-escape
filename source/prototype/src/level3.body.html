@@ -564,7 +564,7 @@ function updClaw(dt){
   }
 }
 function onMiss(){
-  misses++;owlSay(OWL_MISS[Math.min(misses-1,OWL_MISS.length-1)],3);
+  misses++;if(misses>=2&&window.__gwFail)window.__gwFail();   // 12-30 生命值：gw 模式第 2 次起夾空＝試錯一次（第 1 次夾空是本關刻意的教學時刻，不扣）owlSay(OWL_MISS[Math.min(misses-1,OWL_MISS.length-1)],3);
   if(misses===1)say('欸？明明對準了！',3);
   else if(misses===2)say('看到的位置……是真的位置嗎？',4);
   else if(misses===4)say('用雷射筆看看光進水後怎麼走？',4);

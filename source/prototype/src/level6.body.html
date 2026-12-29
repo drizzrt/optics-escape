@@ -635,6 +635,7 @@ $('btnSolve').onclick=()=>{
   else if(state==='play'&&phase==='C')locks.forEach((l,k)=>emit[k].a=emitSolution(k));
 };
 
+const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -649,10 +650,10 @@ function loop(now){
   rays=traceAll(PR,PR.a);
   if(state==='play'&&phase==='A'){
     const prev=lockHit;lockHit=locksHitBy(rays,locks);lockHit.forEach((h,k)=>{if(h&&!prev[k])sfx.ding(k)});
-    if(lockHit.every(Boolean)&&drag===null){hitT+=dt;if(hitT>.9){phase='B';sel=null;sfx.hit();unlockFx=1;say('三個鎖都亮了！',3);setTimeout(()=>owlSay('……三道鎖都開了？還沒完。',3),300);setTimeout(openCode,1500)}}else hitT=0;
+    if(gwGate('A',lockHit.every(Boolean)&&drag===null,'⚡ 啟動三道鎖','還有鎖沒被對的色光照到……')){hitT+=dt;if(hitT>.9){phase='B';sel=null;sfx.hit();unlockFx=1;say('三個鎖都亮了！',3);setTimeout(()=>owlSay('……三道鎖都開了？還沒完。',3),300);setTimeout(openCode,1500)}}else hitT=0;
   }
   if(state==='play'&&phase==='C'){
-    if(coreMix.every(Boolean)&&drag===null){hitT+=dt;if(hitT>1){phase='done';sel=null;sfx.hit();say('變成白光了！！',3);setTimeout(()=>owlSay('白光……？不、這不可能……',3),300);setTimeout(showQuiz,1700)}}else hitT=0;
+    if(gwGate('C',coreMix.every(Boolean)&&drag===null,'⚪ 測試：合成白光','核心還不是白光……三道光都要對準。')){hitT+=dt;if(hitT>1){phase='done';sel=null;sfx.hit();say('變成白光了！！',3);setTimeout(()=>owlSay('白光……？不、這不可能……',3),300);setTimeout(showQuiz,1700)}}else hitT=0;
   }
   if(rainbowDim>0&&rainbowDim<1)rainbowDim=Math.min(1,rainbowDim+dt*.8);
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}

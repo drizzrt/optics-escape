@@ -441,6 +441,7 @@ $('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(
 $('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
 $('btnSolve').onclick=()=>{if(state!=='play'||solved)return;const r=findSolution('L','R');if(r){fire.x=r.fx;fire.lv=r.fl;cold.x=r.cx;cold.lv=r.cl;trace()}};
 
+const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -458,7 +459,7 @@ function loop(now){
     const bent=Math.abs(beam[beam.length-1][1]-EMIT.y)>25,blocked=!beamHit&&bent&&!drag;
     if(blocked&&!prevBlocked&&touched&&wallBumps<OWL_WALL.length&&Math.random()<.5){owlSay(OWL_WALL[wallBumps],2.6);wallBumps++}
     prevBlocked=blocked;
-    if(beamHit&&!drag){hitT+=dt;if(hitT>.9){solved=true;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!beamHit)hitT=0;
+    if(gwGate('lens',beamHit&&!drag,'⚡ 啟動感光鎖','光還是撞牆，沒打中感光鎖……')){hitT+=dt;if(hitT>.9){solved=true;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!beamHit)hitT=0;
   }
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}
   if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);

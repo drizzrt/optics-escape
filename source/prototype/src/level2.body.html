@@ -375,6 +375,7 @@ $('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(
 $('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
 $('btnSolve').onclick=()=>{if(state==='play')mirrors.forEach(m=>m.a=m.sol)};
 
+const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -390,7 +391,7 @@ function loop(now){
   if(state==='play'&&!solved){
     if(laserOff<=0&&(endKind==='alarm'||endKind==='eye')&&prevEnd!==endKind)triggerAlarm();
     prevEnd=laserOff>0?prevEnd:endKind;
-    if(lensHit&&laserOff<=0&&!drag){hitT+=dt;if(hitT>.9){solved=true;sel=null;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!lensHit)hitT=0;
+    if(gwGate('lens',lensHit&&laserOff<=0&&!drag,'⚡ 啟動感光鎖','光沒有打中感光鎖……再轉轉鏡子。')){hitT+=dt;if(hitT>.9){solved=true;sel=null;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!lensHit)hitT=0;
   }
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}
   if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);

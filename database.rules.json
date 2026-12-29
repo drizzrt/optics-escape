@@ -183,6 +183,9 @@
           "ts": {
             ".validate": "newData.isNumber()"
           },
+          "deathMode": {
+            ".validate": "newData.isString() && newData.val().matches(/^(wait|full)$/)"
+          },
           "$other": {
             ".validate": false
           }
@@ -233,6 +236,12 @@
             },
             "totalTime": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+            },
+            "hp": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+            },
+            "pot": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
             },
             "$other": {
               ".validate": false
@@ -328,6 +337,9 @@
                 "time": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
                 },
+                "deaths": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+                },
                 "$other": {
                   ".validate": false
                 }
@@ -367,6 +379,15 @@
                 }
               }
             },
+            "hp": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+            },
+            "pot": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+            },
+            "hpAt": {
+              ".validate": "newData.isNumber()"
+            },
             "$other": {
               ".validate": false
             }
@@ -381,7 +402,7 @@
               ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000000"
             },
             "cmd": {
-              ".validate": "newData.isString() && newData.val().matches(/^(hint|addTime|skip)$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^(hint|addTime|skip|heal)$/)"
             },
             "lv": {
               ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,24}$/)"

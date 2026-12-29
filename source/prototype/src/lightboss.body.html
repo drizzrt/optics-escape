@@ -88,6 +88,7 @@ const $=id=>document.getElementById(id);
 const D2R=Math.PI/180;
 const HP0=new URLSearchParams(location.hash.slice(1)),QS=new URLSearchParams(location.search);
 const GW=HP0.get('gw')==='1';
+const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
 let DEVP=false;try{DEVP=window.parent!==window&&new URLSearchParams(parent.location.search).get('dev')==='1'}catch(e){}
 const DEBUG=!GW||HP0.get('debug')==='1'||QS.get('debug')==='1'||QS.get('dev')==='1'||DEVP;
 if(!DEBUG)$('tools').style.display='none';
@@ -517,7 +518,7 @@ function drawP1(t){
   if(state==='play'||state==='hitfx'||state==='quiz'){const r=p1Trace();
     beam(r.path,'rgba(235,210,255,.95)',4.5);
     if(state==='play'&&prot)drawProtractor(r);
-    if(r.end==='target'&&state==='play'){hitT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(LENS[0].x,LENS[0].y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,hitT/.6)*Math.PI*2);ctx.stroke();ctx.restore()}
+    if(state==='play'&&gwGate('p1',r.end==='target','⚡ 測試：打中燈罩','紫光還沒反射進燈罩的透鏡……','br')){hitT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(LENS[0].x,LENS[0].y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,hitT/.6)*Math.PI*2);ctx.stroke();ctx.restore()}
     else if(state==='play')hitT=0;
     if(r.end==='back'&&state==='play'&&!backSaid){backSaid=true;say('打到鏡子的黃銅背面，光被擋住了！',3)}
     if(r.end==='crystal'&&state==='play'&&!crySaid){crySaid=true;popSay('keep','吸光紫晶會吃掉光。想繞過去？別想了，問我答案就好。',4)}
@@ -643,7 +644,7 @@ function drawP3(t){
   ctx.save();ctx.globalCompositeOperation='lighter';const col=`rgba(${mix.map(v=>Math.round(v/mx*255)).join(',')},`;
   const g=ctx.createRadialGradient(T.x,T.y,1,T.x,T.y,40+3*Math.sin(t*3));g.addColorStop(0,col+'.95)');g.addColorStop(1,col+'0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(T.x,T.y,44,0,7);ctx.fill();ctx.restore();
   if(state==='play')label(p3Label(),T.x-60,T.y-30,white?'#ffffff':'#ffe08a',undefined,13);
-  if(state==='play'){if(white){whiteT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(T.x,T.y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,whiteT/.8)*Math.PI*2);ctx.stroke();ctx.restore()}else whiteT=0}
+  if(state==='play'){if(gwGate('p3',white,'⚪ 測試：淨化白光','照到透鏡的還不是白光……','br')){whiteT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(T.x,T.y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,whiteT/.8)*Math.PI*2);ctx.stroke();ctx.restore()}else whiteT=0}
   if(state==='play'&&!stands.some(s=>s.chip!=null)){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.strokeStyle=`rgba(255,215,120,${.35+.45*p})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);roundRect(SHELF.x0+6,SHELF.y,186,30,6);ctx.stroke();ctx.restore()}
 }
 function drawResetWarn(){if(state!=='play'||!resetWarned)return;const s=Math.max(0,Math.ceil(RESET_EVERY-resetT));label(`⚠ 守燈人要「重置」了：${s}`,W/2,64,'#ffd0d0','rgba(90,10,30,.9)',16)}

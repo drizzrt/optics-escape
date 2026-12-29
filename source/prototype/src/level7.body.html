@@ -677,6 +677,7 @@ $('btnSolve').onclick=()=>{
   else if(phase===3&&L.sol){L.sol.forEach((s,i)=>{const m=mirrors[i];m.x=s.x;m.y=s.y;m.a=s.a;m.room=true})}
 };
 
+const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -692,10 +693,10 @@ function loop(now){
   rays=traceBeams7(curScene());
   if(state==='play'){
     const holding=drag&&drag.moved;
-    if(phase===1){const prev=lit1;lit1=lock1Lit(rays,L);lit1.forEach((h,k)=>{if(h&&!prev[k])sfx.ding(k)});if(lit1.every(Boolean)&&!holding){hitT+=dt;if(hitT>.9)solvedLock(0)}else hitT=0}
+    if(phase===1){const prev=lit1;lit1=lock1Lit(rays,L);lit1.forEach((h,k)=>{if(h&&!prev[k])sfx.ding(k)});if(gwGate('lock1',lit1.every(Boolean)&&!holding,'⚡ 測試縮光鎖','三個感應器還沒全亮……')){hitT+=dt;if(hitT>.9)solvedLock(0)}else hitT=0}
     else if(phase===3&&laserOff<=0){const st=lock3State(rays);
       if(st.eye&&!prevEye)triggerAlarm();prevEye=st.eye;
-      if(st.exit&&!st.eye&&!holding){hitT+=dt;if(hitT>.9)solvedLock(2)}else hitT=0}
+      if(gwGate('lock3',st.exit&&!st.eye&&!holding,'⚡ 測試主鎖','光還沒繞到主鎖……')){hitT+=dt;if(hitT>.9)solvedLock(2)}else hitT=0}
   }
   if(eqT>0){eqT-=dt;if(eqT<=0)hideEqCard()}
   if(hzT>0){hzT+=dt;for(const q of hzParts){q.vy+=900*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.r+=q.vr*dt;if(q.y>FLOOR_VIS){q.y=FLOOR_VIS;q.vy*=-.3;q.vx*=.6;q.vr*=.5}q.life-=dt*.6}}

@@ -82,6 +82,14 @@ header h1 small{display:block;font-size:12px;letter-spacing:.05em;color:var(--di
 .st .ab button.sk{border-color:#8a5fbf;color:#e6d2ff}
 .st .flash{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#1c1626e6;color:#f2e6ff;font-weight:800;font-size:13px;opacity:0;pointer-events:none;transition:opacity .3s}
 .st .flash.on{opacity:1}
+/* 生命值（12-30）：格子標題列右邊「❤血量」（綠 ≥60、黃 ≥30、紅 <30）＋回血劑數 */
+.st .hpl{display:flex;align-items:center;gap:2px;flex:none;font-size:12.5px;font-weight:800}
+.st .hpl b{font-variant-numeric:tabular-nums;color:#8dff9a}.st .hpl b.mid{color:#ffd36a}.st .hpl b.low{color:#ff6b5e}
+.st .hpl .pot{font-size:10.5px;color:#cfc3a8}.st .hpl .pot:empty{display:none}
+.st .hd .nm{min-width:2.4em}
+.st.dead{border-color:#d8261c;box-shadow:0 0 10px #ff2b1f66}
+.st .ab button.hl{border-color:#b2453a;color:#ffc9c0}
+.btn.heal{border-color:#b2453a;color:#ffd0c8}
 aside{width:236px;flex:none;background:#1a160fdd;border:1.5px solid #5d4d36;border-radius:12px;padding:10px;overflow:auto}
 aside h2{margin:0 0 2px;font-size:17px;color:#f3dca0}
 .lb{list-style:none;margin:6px 0 0;padding:0}
@@ -145,6 +153,8 @@ table.res td.l{text-align:left}
     <span>在線 <b id="cntOn">0</b>／已登入 <b id="cntAll">0</b>（上限 60）</span>
     <label><input type="checkbox" id="chkThumb"> 傳送學生小畫面（預設關，省流量）</label>
     <label>一頁 <select id="perPage"><option>12</option><option>20</option><option>24</option><option>30</option><option selected>35</option><option>40</option><option>48</option><option>60</option><option value="custom">自訂…</option></select> 格</label>
+    <label title="學生生命值歸零後：等待在地圖上慢慢回血（每分鐘 +5，滿 50 才能進關），或立刻回滿">死亡後 <select id="deathMode"><option value="wait">等待回血</option><option value="full">瞬間回滿</option></select></label>
+    <button class="btn sm heal" id="btnHealAll" title="全班生命值立即回滿（不影響背包）">❤ 全班回滿血</button>
     <span class="help" style="margin:0">點格子放大</span>
     <span style="margin-left:auto"><i class="dot" id="connDot"></i> <span id="connTxt">連線中</span></span>
   </div>
@@ -164,7 +174,7 @@ table.res td.l{text-align:left}
 
 <div class="ov" id="zoom"><div class="card wide" style="width:min(1000px,96vw)">
   <div class="zh"><h2 id="zName"></h2><span class="zi" id="zInfo"></span>
-    <div class="zb"><button class="btn sm" id="zHint">📜 送提示</button><button class="btn sm" id="zTime">⏱ +60 秒</button><button class="btn sm" id="zSkip">⏭ 跳關</button>
+    <div class="zb"><button class="btn sm" id="zHint">📜 送提示</button><button class="btn sm" id="zTime">⏱ +60 秒</button><button class="btn sm" id="zSkip">⏭ 跳關</button><button class="btn sm heal" id="zHeal">❤ 回滿血</button>
       <button class="btn sm" id="zPrev">◀</button><button class="btn sm" id="zNext">▶</button><button class="btn sm red" id="zDel">移除座號</button><button class="btn sm pri" id="zClose">關閉</button></div></div>
   <div id="zImg"><div class="ph" id="zPh">正在向學生要清晰畫面…</div></div>
   <div class="help" style="margin-top:6px">放大時這位學生約每 1.5 秒傳一張畫面（不論小畫面開關）；關閉後停止。</div>
@@ -187,7 +197,7 @@ const PICK = REG.filter(r => r.open).map(r => ({ r, items: LV.filter(l => l.regi
   .concat(r.boss && r.boss.url ? [{ id: r.boss.id, title: '魔王', full: r.boss.title, boss: 1 }] : []) })).filter(g => g.items.length);
 const INFO = {}; PICK.forEach(g => g.items.forEach(it => INFO[it.id] = { ...it, region: g.r }));
 const ALL_IDS = PICK.flatMap(g => g.items.map(i => i.id));
-const STATE = { load: '載入中', login: '準備中', story: '開場劇情', dialog: '劇情', play: '解謎中', cam: '輸入密碼', code: '輸入密碼', quiz: '觀念題', hitfx: '解謎中', door: '開門', finale: '過關', ending: '過關劇情', win: '過關', zap: '格式化！', lock: '格式化！', map: '在地圖', ended: '已結算' };
+const STATE = { load: '載入中', login: '準備中', story: '開場劇情', dialog: '劇情', play: '解謎中', cam: '輸入密碼', code: '輸入密碼', quiz: '觀念題', hitfx: '解謎中', door: '開門', finale: '過關', ending: '過關劇情', win: '過關', zap: '格式化！', lock: '格式化！', map: '在地圖', ended: '已結算', dead: '生命值耗盡' };
 
 let db = null, code = '', hash = '', control = {}, players = {}, prog = {}, cmds = {}, thumbs = {}, unThumbs = null;
 if (N.DEMO) { $('demoBadge').innerHTML = $('demoBadge2').innerHTML = '<span class="demo">離線示範模式</span>'; $('authHelp').textContent = '離線示範模式：不連網路，資料只存在這台電腦。學生端請在同一個瀏覽器另開分頁：../gw/?demo=1&room=代碼'; }
@@ -267,6 +277,7 @@ function renderControl() {
   $('btnPause').disabled = !(s === 'running' || s === 'paused'); $('btnPause').textContent = s === 'paused' ? '▶ 繼續' : '⏸ 全班暫停'; $('btnPause').classList.toggle('pri', s === 'paused');
   $('btnEnd').disabled = !(s === 'running' || s === 'paused');
   $('btnClear').disabled = s === 'running' || s === 'paused';
+  $('deathMode').value = control.deathMode === 'full' ? 'full' : 'wait';
   $('chkThumb').checked = !!control.thumbs; document.body.classList.toggle('thumbs', !!control.thumbs);
   if (control.thumbs && !unThumbs) unThumbs = db.on(P('thumbs'), t => { thumbs = t || {}; renderThumbs(); });
   if (!control.thumbs && unThumbs) { unThumbs(); unThumbs = null; thumbs = {}; renderThumbs(); }
@@ -295,8 +306,8 @@ function rows() {
     const p = players[s], g = prog[s] || {}, cl = { ...(g.cleared || {}), ...(g.bossBeaten || {}) }, at = g.attempts || {}, as = g.assists || {};
     const self = Object.values(cl).filter(x => !x.assisted).length, assisted = Object.values(cl).filter(x => x.assisted).length;
     const totalTime = Object.values(at).reduce((t, a) => t + (a.time || 0), 0), wrongs = Object.values(at).reduce((t, a) => t + (a.wrongs || 0), 0);
-    const hints = Object.values(at).reduce((t, a) => t + (a.hints || 0), 0), outs = Object.values(at).reduce((t, a) => t + (a.timeouts || 0), 0);
-    return { seat: s, name: p.name, p, g, cl, at, as, self, assisted, totalTime, wrongs, hints, outs };
+    const hints = Object.values(at).reduce((t, a) => t + (a.hints || 0), 0), outs = Object.values(at).reduce((t, a) => t + (a.timeouts || 0), 0), deaths = Object.values(at).reduce((t, a) => t + (a.deaths || 0), 0);
+    return { seat: s, name: p.name, p, g, cl, at, as, self, assisted, totalTime, wrongs, hints, outs, deaths };
   });
 }
 const rank = rs => rs.slice().sort((a, b) => b.self - a.self || a.totalTime - b.totalTime || +a.seat - +b.seat);
@@ -305,9 +316,9 @@ const rank = rs => rs.slice().sort((a, b) => b.self - a.self || a.totalTime - b.
 const cards = {}; let perPage = +(localStorage.getItem('gw-perpage') || 35) || 35, page = 0;
 function card(s) {
   const c = document.createElement('div'); c.className = 'st'; c.dataset.seat = s;
-  c.innerHTML = `<div class="hd"><span class="seat"></span><span class="nm"></span><i class="dot"></i></div><div class="th"><div class="ph">等待畫面…</div></div>
+  c.innerHTML = `<div class="hd"><span class="seat"></span><span class="nm"></span><span class="hpl" title="生命值／回血劑"><b class="hpv">❤100</b></span><i class="dot"></i></div><div class="th"><div class="ph">等待畫面…</div></div>
     <div class="wh"></div><div class="ln"><span>錯 <b class="w">0</b></span><span>修 <b class="c">0</b></span><span class="as"></span><span class="tl"></span></div>
-    <div class="ab"><button data-a="hint" title="送提示：本關筆記立即可開">📜提示</button><button data-a="addTime" title="本關 +60 秒">⏱+60</button><button data-a="skip" class="sk" title="跳關（記為協助通過）">⏭跳關</button></div><div class="flash"></div>`;
+    <div class="ab"><button data-a="hint" title="送提示：本關筆記立即可開">📜提示</button><button data-a="addTime" title="本關 +60 秒">⏱+60</button><button data-a="skip" class="sk" title="跳關（記為協助通過）">⏭跳關</button><button data-a="heal" class="hl" title="生命值回滿">❤回滿</button></div><div class="flash"></div>`;
   c.onclick = e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); assist(s, b.dataset.a); return; } openZoom(s); };
   return c;
 }
@@ -331,7 +342,9 @@ function render() {
     const tl = liveLeft(p), te = c.querySelector('.tl'); te.textContent = inLevel(p) && tl >= 0 ? fmt(tl) : ''; te.classList.toggle('warn', tl >= 0 && tl <= 60 && inLevel(p));
     c.classList.toggle('warn', inLevel(p) && tl >= 0 && tl <= 60);
     const can = inLevel(p) && o && control.status === 'running';
-    c.querySelectorAll('.ab button').forEach(b => b.disabled = !can);
+    c.querySelectorAll('.ab button').forEach(b => b.disabled = b.dataset.a === 'heal' ? !(hpOf(s) < 100) : !can);
+    const hp = hpOf(s), hv = c.querySelector('.hpv'); hv.textContent = '❤' + hp; hv.className = 'hpv ' + (hp >= 60 ? '' : hp >= 30 ? 'mid' : 'low'); hv.parentNode.title = `生命值 ${hp}／100・回血劑 ${potOf(s)} 瓶`;
+    c.classList.toggle('dead', p.state === 'dead' || hp <= 0);
   });
   $('cntOn').textContent = on; $('cntAll').textContent = list.length;
   renderLB(); renderThumbs(); layout(); fillZoom();
@@ -368,15 +381,27 @@ function renderLB() {
 }
 setInterval(() => { if (code) render(); }, 1000);
 
+/* ---------- 生命值（12-30）：每格血量條、單人／全班回滿、死亡後設定 ---------- */
+function hpOf(s) { const p = players[s] || {}, g = prog[s] || {}; const v = p.hp ?? g.hp; return v == null ? 100 : Math.max(0, Math.min(100, Math.round(v))); }
+function potOf(s) { const p = players[s] || {}, g = prog[s] || {}; return (p.pot ?? g.pot) || 0; }
+$('deathMode').onchange = () => setC({ deathMode: $('deathMode').value });
+$('btnHealAll').onclick = async () => {
+  const list = seats(); if (!list.length) return;
+  if (!await ask('全班回滿血？', `${list.length} 位學生的生命值會立刻回到 100（背包不變）。離線的學生下次連上時生效。`)) return;
+  try { await N.sendCmds(db, code, hash, list.map(s => { const n = ((cmds[s] && cmds[s].n) || 0) + 1; cmds[s] = { n }; return { seat: s, n, cmd: 'heal', lv: 'hp' }; })); }
+  catch (e) { alert('送出失敗：' + e.message + '（若是 PERMISSION_DENIED：Firebase 規則要更新成 12-30 版）'); return; }
+  list.forEach(s => { const f = cards[s] && cards[s].querySelector('.flash'); if (f) { f.textContent = '❤ 已回滿血'; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1600); } });
+};
 /* ---------- 協助破關 ---------- */
 async function assist(s, a) {
-  const p = players[s]; if (!inLevel(p)) return;
+  const p = players[s]; if (a !== 'heal' && !inLevel(p)) return; if (!p) return;
   const it = INFO[p.where], nm = it ? (it.boss ? it.region.name + '魔王' : it.title) : p.where;
+  const lv = a === 'heal' ? 'hp' : p.where;
   if (a === 'skip' && !await ask('跳關？', `讓 ${s} 號 ${p.name} 直接通過「${nm}」，記為「老師協助通過」（地圖上會和自己破的分開顯示）。`)) return;
   const n = ((cmds[s] && cmds[s].n) || 0) + 1;
-  try { await N.sendCmd(db, code, hash, s, n, a, p.where); cmds[s] = { n }; } catch (e) { alert('送出失敗：' + e.message); return; }
+  try { await N.sendCmd(db, code, hash, s, n, a, lv); cmds[s] = { n }; } catch (e) { alert('送出失敗：' + e.message + (a === 'heal' ? '（若是 PERMISSION_DENIED：Firebase 規則要更新成 12-30 版）' : '')); return; }
   const f = cards[s] && cards[s].querySelector('.flash');
-  if (f) { f.textContent = { hint: '📜 已送提示', addTime: '⏱ 已加 60 秒', skip: '⏭ 已跳關' }[a]; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1600); }
+  if (f) { f.textContent = { hint: '📜 已送提示', addTime: '⏱ 已加 60 秒', skip: '⏭ 已跳關', heal: '❤ 已回滿血' }[a]; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1600); }
 }
 
 /* ---------- 放大 ---------- */
@@ -392,15 +417,15 @@ function fillZoom() {
   const p = players[zSeat]; if (!p) { closeZoom(); return; }
   const r = rows().find(x => x.seat === zSeat), tl = liveLeft(p);
   $('zName').textContent = `${zSeat} ${p.name}`;
-  $('zInfo').innerHTML = `${where(p)}${inLevel(p) && tl >= 0 ? `・剩 <b>${fmt(tl)}</b>` : ''}・答錯 <b>${r.wrongs}</b>・修復 <b>${r.self}</b>${r.assisted ? `・協助 <b>${r.assisted}</b>` : ''}${online(p) ? '' : '・<b>離線</b>'}`;
-  const can = inLevel(p) && online(p) && control.status === 'running';['zHint', 'zTime', 'zSkip'].forEach(i => $(i).disabled = !can);
+  $('zInfo').innerHTML = `${where(p)}${inLevel(p) && tl >= 0 ? `・剩 <b>${fmt(tl)}</b>` : ''}・❤ <b>${hpOf(zSeat)}</b>${potOf(zSeat) ? `・🧪 <b>${potOf(zSeat)}</b>` : ''}・答錯 <b>${r.wrongs}</b>・修復 <b>${r.self}</b>${r.assisted ? `・協助 <b>${r.assisted}</b>` : ''}${online(p) ? '' : '・<b>離線</b>'}`;
+  const can = inLevel(p) && online(p) && control.status === 'running';['zHint', 'zTime', 'zSkip'].forEach(i => $(i).disabled = !can); $('zHeal').disabled = !(hpOf(zSeat) < 100);
   const src = bigImg || thumbs[zSeat] || '', z = $('zImg');
   if (src && z.dataset.src !== src) { z.style.backgroundImage = `url("${src}")`; z.dataset.src = src; }
   $('zPh').style.display = src ? 'none' : ''; $('zPh').textContent = inLevel(p) ? '正在向學生要清晰畫面…' : '正在向學生要地圖畫面…';
 }
 const stepZ = d => { const l = seats(); if (!l.length) return; openZoom(l[(l.indexOf(zSeat) + d + l.length) % l.length]); };
 $('zPrev').onclick = () => stepZ(-1); $('zNext').onclick = () => stepZ(1); $('zClose').onclick = closeZoom;
-$('zHint').onclick = () => assist(zSeat, 'hint'); $('zTime').onclick = () => assist(zSeat, 'addTime'); $('zSkip').onclick = () => assist(zSeat, 'skip');
+$('zHint').onclick = () => assist(zSeat, 'hint'); $('zTime').onclick = () => assist(zSeat, 'addTime'); $('zSkip').onclick = () => assist(zSeat, 'skip'); $('zHeal').onclick = () => assist(zSeat, 'heal');
 $('zoom').addEventListener('click', e => { if (e.target.id === 'zoom') closeZoom(); });
 $('zDel').onclick = async () => { const s = zSeat, p = players[s]; if (p && await ask('移除座號？', `把 ${s} 號 ${p.name} 從房間移除（進度與紀錄會刪除，學生可重新登入）。`)) { closeZoom(); N.removeSeat(db, code, hash, s).catch(e => alert(e.message)); } };
 addEventListener('keydown', e => { if (!zSeat) return; if (e.key === 'Escape') closeZoom(); if (e.key === 'ArrowRight') stepZ(1); if (e.key === 'ArrowLeft') stepZ(-1); });
@@ -410,11 +435,11 @@ const sel = () => ALL_IDS.filter(id => String(control.levels || '').split(',').i
 function openResults() { fillResults(); show('results'); }
 function fillResults() {
   const ids = sel(), rs = rank(rows());
-  let h = '<tr><th>名次</th><th>座號</th><th>姓名</th><th>修復</th><th>協助</th><th>總用時</th><th>答錯</th><th>提示</th><th>格式化</th>';
+  let h = '<tr><th>名次</th><th>座號</th><th>姓名</th><th>修復</th><th>協助</th><th>總用時</th><th>答錯</th><th>提示</th><th>格式化</th><th>生命耗盡</th>';
   ids.forEach(id => { const it = INFO[id]; h += `<th>${esc(it.region.name)}${it.boss ? '魔王' : it.n}<br><small>用時／錯／退</small></th>`; });
   h += '</tr>';
   rs.forEach((r, i) => {
-    h += `<tr><td>${i + 1}</td><td>${esc(r.seat)}</td><td class="l">${esc(r.name)}</td><td>${r.self}</td><td>${r.assisted}</td><td>${fmt(r.totalTime)}</td><td>${r.wrongs}</td><td>${r.hints}</td><td>${r.outs}</td>`;
+    h += `<tr><td>${i + 1}</td><td>${esc(r.seat)}</td><td class="l">${esc(r.name)}</td><td>${r.self}</td><td>${r.assisted}</td><td>${fmt(r.totalTime)}</td><td>${r.wrongs}</td><td>${r.hints}</td><td>${r.outs}</td><td>${r.deaths}</td>`;
     ids.forEach(id => { const c = r.cl[id], a = r.at[id]; h += `<td>${c ? (c.assisted ? '協助' : fmt(c.elapsed)) : (a ? '未破' : '—')}${a ? `／${a.wrongs || 0}／${a.timeouts || 0}` : ''}</td>`; });
     h += '</tr>';
   });
@@ -423,12 +448,12 @@ function fillResults() {
 }
 function csvText() {
   const q = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const out = [['名次', '座號', '姓名', '區域', '失序點', '結果', '過關用時(秒)', '累計用時(秒)', '挑戰次數', '答錯', '看提示', '被退回(格式化)次數', '是否被協助', '老師送提示', '老師加時', '老師跳關']];
+  const out = [['名次', '座號', '姓名', '區域', '失序點', '結果', '過關用時(秒)', '累計用時(秒)', '挑戰次數', '答錯', '看提示', '被退回(格式化)次數', '生命耗盡次數', '是否被協助', '老師送提示', '老師加時', '老師跳關']];
   rank(rows()).forEach((r, i) => sel().forEach(id => {
     const it = INFO[id], c = r.cl[id], a = r.at[id] || {}, as = r.as[id] || {};
     if (!c && !r.at[id] && !r.as[id]) return;
     const helped = !!(as.hint || as.addTime || as.skip || (c && c.assisted));
-    out.push([i + 1, r.seat, r.name, it.region.name, it.boss ? it.full : it.title, c ? (c.assisted ? '老師協助通過' : '修復') : '未完成', c && !c.assisted && c.elapsed != null ? c.elapsed : '', a.time != null ? a.time : '', a.plays || 0, a.wrongs || 0, a.hints || 0, a.timeouts || 0, helped ? '是' : '否', as.hint || 0, as.addTime || 0, as.skip ? '是' : '否']);
+    out.push([i + 1, r.seat, r.name, it.region.name, it.boss ? it.full : it.title, c ? (c.assisted ? '老師協助通過' : '修復') : '未完成', c && !c.assisted && c.elapsed != null ? c.elapsed : '', a.time != null ? a.time : '', a.plays || 0, a.wrongs || 0, a.hints || 0, a.timeouts || 0, a.deaths || 0, helped ? '是' : '否', as.hint || 0, as.addTime || 0, as.skip ? '是' : '否']);
   }));
   return '\uFEFF' + out.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
