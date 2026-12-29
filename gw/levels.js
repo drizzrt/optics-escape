@@ -40,9 +40,9 @@ window.GW_REGIONS = [
     island:{ poly:[[830,345],[862,215],[905,150],[950,215],[1115,285],[1120,500],[960,510],[870,455]],
       label:[1045,232], boss:[1075,470], dots:[[860,395],[905,430],[960,445],[1020,430],[1065,395],[870,340]] } },
   { id:'matter', name:'物質域', law:'物質組成的法則', color:'#c58bff', open:true,
-    boss:{ id:'matter-boss', title:'區域魔王：熔爐訂單', url:null },
+    boss:{ id:'matter-boss', title:'區域魔王：元素熔爐', url:null },
     island:{ poly:[[60,410],[85,335],[150,290],[335,295],[390,430],[330,520],[200,615],[110,540]],
-      label:[215,268], boss:[250,560], dots:[[100,440],[160,480],[225,505],[300,470],[350,420]] } },
+      label:[215,268], boss:[250,560], dots:[[100,440],[135,470],[170,495],[210,510],[255,500],[300,470],[345,430]] } },
   { id:'motion', name:'運動域', law:'運動的法則', color:'#ffa24a', open:true,
     boss:{ id:'motion-boss', title:'區域魔王：發射塔', url:null },
     island:{ img:{color:'img/island_motion.webp',grey:'img/island_motion_grey.webp',x:1075,y:505,w:230,h:232},
@@ -102,9 +102,11 @@ window.GW_LEVELS = [
   { id:'elec7', region:'elec', order:7, title:'發電機燈塔', law:'電磁感應', fragment:'腳踏車的燈', url:'../elec/elec7.html', status:'ready', proto:'gw' },
 
   // ── 物質域（原子熔爐）
-  { id:'matter1', region:'matter', order:1, title:'元素鎖',   law:'原子序與質子', fragment:'第一顆原子', url:null, status:'planned', proto:'gw' },
-  { id:'matter2', region:'matter', order:2, title:'質量秤',   law:'質量數與中子', fragment:'秤上的原子核', url:null, status:'planned', proto:'gw' },
-  { id:'matter3', region:'matter', order:3, title:'電荷門',   law:'離子',         fragment:'失去的電子', url:null, status:'planned', proto:'gw' },
-  { id:'matter4', region:'matter', order:4, title:'同位素雙門', law:'同位素',     fragment:'雙生的碳',   url:null, status:'planned', proto:'gw' },
-  { id:'matter5', region:'matter', order:5, title:'電子軌道', law:'電子排布',     fragment:'繞行的電子', url:null, status:'planned', proto:'gw' }
+  { id:'matter1', region:'matter', order:1, title:'元素鎖',   law:'原子序與質子', fragment:'炭與鉛筆芯', url:'../matter/matter1.html', status:'ready', proto:'gw' },
+  { id:'matter2', region:'matter', order:2, title:'同位素秤', law:'質量數與同位素', fragment:'兩顆橘子', url:'../matter/matter2.html', status:'ready', proto:'gw' },
+  { id:'matter3', region:'matter', order:3, title:'電子軌道', law:'電子排布',     fragment:'第一排的位子', url:'../matter/matter3.html', status:'ready', proto:'gw' },
+  { id:'matter4', region:'matter', order:4, title:'電荷門',   law:'離子',         fragment:'金黃色的火', url:'../matter/matter4.html', status:'ready', proto:'gw' },
+  { id:'matter5', region:'matter', order:5, title:'離子拼圖', law:'化學式',       fragment:'胃藥盒上的字', url:'../matter/matter5.html', status:'ready', proto:'gw' },
+  { id:'matter6', region:'matter', order:6, title:'鹽水電路', law:'電解質',       fragment:'一杯鹹鹹的水', url:'../matter/matter6.html', status:'ready', proto:'gw' },
+  { id:'matter7', region:'matter', order:7, title:'配平天平', law:'化學反應與質量守恆', fragment:'罐子裡的蠟燭', url:'../matter/matter7.html', status:'ready', proto:'gw' },
 ];

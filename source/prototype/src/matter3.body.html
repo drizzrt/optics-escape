@@ -1,0 +1,604 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i class="cur"></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚗️ 格物之塔：物質域</h2>
+  <p>第 3 關試作：電子軌道。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入粒子艙</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 林博士的筆記・物質 第 3 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>電子由內往外一層一層排：</b>第 1 層最多 <b>2</b> 個，第 2 層最多 <b>8</b> 個，第 3 層最多 <b>8</b> 個（國中只學到原子序 20，第 3 層排滿 8 個後就排第 4 層）。<b>內層沒排滿，不會排外層。</b></p>
+  <p>中性原子：<b>電子數 ＝ 質子數 ＝ 原子序</b>。<b>價電子 ＝ 最外層的電子數</b>（例：鈉 2、8、1，價電子 1）。</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 格式化！</h2>
+  <p>夜鴞：「時間到。粒子艙清空，連你一起。」</p>
+  <p class="help">試作版直接在本關重來，粒子艙的元素和鐵門的價電子鎖都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 物質域第 3 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「物質筆記」<b>3 / 7</b>　＋　⚗️ 核心碎片 <b>3 / 7</b></p></div>
+  <p>下一層：<b>電荷門</b>（原子拿走或得到電子會怎樣？）。</p>
+  <button class="big" id="btnAgain">再玩一次第 3 關</button>
+</div></div>
+
+<style>#dlg.mem{left:2%;right:auto;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}#qhint b{color:#fff}</style>
+<script>
+/* ==================== 題庫（老師可在這裡加題） ====================
+   ELEM：原子序 1–20，[原子序 Z, 符號, 中文名, 質量數（最常見的同位素，只用來畫中子數＝質量數−原子序）]
+   BANK_A：段A 粒子艙要排的元素（原子序），每局隨機抽 1 個。選 11–20：至少用到第 3 層，才看得到「2 滿了、8 滿了」。
+   BANK_B：段B 價電子鎖的元素池（原子序），每局隨機抽 3 個（價電子互不相同、不和段A重複）；轉錯一次會整批換新。
+   BANK_Q：觀念題的元素池（原子序），每局抽 1 個出「電子排布 → 原子序與價電子」。
+     四個選項：（原子序 Z、價電子 v）✔／（v、v）把最外層當原子序／（Z、Z）把電子總數當價電子／（層數、v）把層數當原子序。
+     只收四個選項都不同的元素（v≠Z、層數≠v、層數≠Z；例如鈹 2、2 層數＝價電子就不收）；build 前用 node 驗證過（見 prototype/matter3-solvability.txt）。
+   排布規則（國中）：第 1 層最多 2、第 2 層最多 8、第 3 層最多 8，內層排滿才排外層；19、20 號的第 4 層放 1、2 個。 */
+const ELEM=[null,[1,'H','氫',1],[2,'He','氦',4],[3,'Li','鋰',7],[4,'Be','鈹',9],[5,'B','硼',11],[6,'C','碳',12],[7,'N','氮',14],[8,'O','氧',16],[9,'F','氟',19],[10,'Ne','氖',20],
+  [11,'Na','鈉',23],[12,'Mg','鎂',24],[13,'Al','鋁',27],[14,'Si','矽',28],[15,'P','磷',31],[16,'S','硫',32],[17,'Cl','氯',35],[18,'Ar','氬',40],[19,'K','鉀',39],[20,'Ca','鈣',40]];
+const BANK_A=[11,12,13,14,15,16,17,18,19,20];
+const BANK_B=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
+const BANK_Q=[5,6,7,8,9,10,12,14,15,16,17,18];
+/* ==================== /題庫 ==================== */
+const CAP=[2,8,8,8];                          // 每層上限（第 4 層國中不談上限：原子序 ≤20 最多只會放 2 個）
+function config(Z){const s=[0,0,0,0];let n=Z;for(let k=0;k<4&&n>0;k++){const c=Math.min(n,CAP[k]);s[k]=c;n-=c}return s}
+const shellsOf=Z=>config(Z).filter(x=>x>0);
+const valence=Z=>{const s=shellsOf(Z);return s[s.length-1]};
+
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 matter3_bg_front.png 1376×768 → 1024×571）
+   圓窗（粒子艙）內圈中心 ≈ (513,281)、半徑 ≈123；右邊鐵門 x 759–939、y 171–487；兩盞油燈 (372,138)、(684,138)。 ========== */
+const W=1024,H=571;
+const AT={x:513,y:281};                       // 原子核
+const R=[46,72,98,122];                       // 四層軌道半徑
+const RING_TOL=13;
+const JAR={x:712,bot:562,h:124};              // 電子瓶（站在圓窗和鐵門之間的地上）
+const DOOR={x:759,y:171,w:180,h:316};         // 鐵門（從背景切下來，過關時往上升）
+const PLATE={x:772,y:180,w:154,h:216};        // 鐵門上的價電子鎖
+const TUMX=[799,849,899];                     // 三個轉盤中心 x
+const TAG_Y=216,DIG_Y=286,UP_Y=253,DN_Y=319;  // 元素牌、數字窗、▲、▼ 的 y
+const LEVER={x:849,y:420};                    // 拉桿（往下拉開鎖）
+const PLAQUE={x:513,y:90,w:208,h:60};         // 圓窗上方的元素牌
+const INFO={x:14,y:56,w:232,h:166};
+const POSTER={x:970,y:262,w:44,h:58};
+const CHX=112,CHB=566,CHH=180;                // 學生（左下，站在熔爐前）
+const LANT=[{x:372,y:138,on:.7},{x:684,y:138,on:1.1}];
+const DOORC={x:DOOR.x+DOOR.w/2,y:330};
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 本局參數 ========== */
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function pickB(avoid){                        // 段B：三個元素，價電子互不相同（答案組合唯一可辨），避開 avoid 裡的原子序
+  for(let tries=0;tries<500;tries++){const s=[];const pool=BANK_B.filter(z=>!avoid.includes(z));
+    while(s.length<3){const z=pick(pool);if(!s.includes(z)&&!s.some(q=>valence(q)===valence(z)))s.push(z)}
+    return s}
+}
+let G=null;
+let stage='A',atomZ=11,shells=[[],[],[],[]],flyers=[],sparks=[],dragE=null,atomShake=0,capsShown=[0,0,0,0],bounces=0,stableT=-9,stableSaid=false;
+let dial=[0,0,0],dialDrag=null,leverT=-9,leverDrag=null,unlocked=0,wrongB=0,lockFlash=[-9,-9,-9],plateShake=0,plaqueT=-9,plaqueFrom=null,leverPulling=false;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0;
+function newLayout(){
+  const A=pick(BANK_A);G={A,B:pickB([A]),Q:pick(BANK_Q)};
+  stage='A';setAtom(A,false);flyers=[];sparks=[];dragE=null;capsShown=[0,0,0,0];bounces=0;stableT=-9;stableSaid=false;
+  dial=[0,0,0];dialDrag=null;leverT=-9;leverDrag=null;unlocked=0;wrongB=0;lockFlash=[-9,-9,-9];plateShake=0;crawl=0;leverPulling=false;
+}
+function setAtom(Z,flip=true){if(flip&&Z!==atomZ){plaqueFrom=atomZ;plaqueT=nowS}atomZ=Z;shells=[[],[],[],[]];flyers=flyers.filter(f=>f.phase==='back');stableT=-9;stableSaid=false}
+const count=()=>shells.reduce((s,a)=>s+a.length,0);
+const pending=()=>flyers.filter(f=>f.phase==='in').length;
+const isStable=()=>count()===atomZ;
+newLayout();
+
+/* ========== 規則判斷：電子放到第 k 層 ========== */
+function judge(k){
+  if(count()>=atomZ)return{ok:false,why:'neutral'};
+  if(shells[k].length>=CAP[k])return{ok:false,why:'full'};
+  for(let i=0;i<k;i++)if(shells[i].length<CAP[i])return{ok:false,why:'inner',i};
+  return{ok:true};
+}
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function brass(x,y,w,h,r=8){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#7a6234');g.addColorStop(.5,'#4f3f22');g.addColorStop(1,'#2e2514');ctx.fillStyle=g;roundRect(x,y,w,h,r);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke()}
+function eDot(x,y,r=6,a=1){                     // 電子：藍色光點
+  ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,y,0,x,y,r*2.6);g.addColorStop(0,`rgba(170,230,255,${a})`);g.addColorStop(.35,`rgba(70,160,255,${.75*a})`);g.addColorStop(1,'rgba(40,110,255,0)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*2.6,0,7);ctx.fill();ctx.fillStyle=`rgba(235,250,255,${a})`;ctx.beginPath();ctx.arc(x,y,r*.55,0,7);ctx.fill();ctx.restore();
+}
+const OMEGA=[1.5,1.0,.7,.5];                   // 繞軌角速度（內層快）
+const base=(k,t)=>t*OMEGA[k];
+let lastStepT=0;
+function stepOrbits(dt){                       // 新電子進來時，同一層的電子慢慢散開成等間隔
+  for(let k=0;k<4;k++){const a=shells[k],n=a.length;a.forEach((e,i)=>{if(!i)return;const tgt=a[0].off+Math.PI*2*i/n;let d=tgt-e.off;d=Math.atan2(Math.sin(d),Math.cos(d));e.off+=d*Math.min(1,dt*5)})}
+}
+function atomOff(){return atomShake>0?[(Math.random()-.5)*atomShake,(Math.random()-.5)*atomShake]:[0,0]}
+let NUC={};function nucleus(Z){                // 原子核：Z 顆紅（質子）＋N 顆灰（中子），葵花籽排法、混在一起
+  if(NUC[Z])return NUC[Z];const N=ELEM[Z][3]-Z,tot=Z+N,pr=tot<=2?6:Math.max(3.1,7.5/Math.sqrt(tot)+2.2),c=pr*.98;
+  const kinds=[];for(let i=0;i<tot;i++)kinds.push(i<Z?'p':'n');let s=Z*7+3;for(let i=tot-1;i>0;i--){s=(s*9301+49297)%233280;const j=Math.floor(s/233280*(i+1));[kinds[i],kinds[j]]=[kinds[j],kinds[i]]}
+  const pts=[];for(let i=0;i<tot;i++){const r=tot===1?0:c*Math.sqrt(i+.5),a=i*2.39996;pts.push({x:r*Math.cos(a),y:r*Math.sin(a),k:kinds[i]})}
+  pts.sort((a,b)=>Math.hypot(b.x,b.y)-Math.hypot(a.x,a.y));return NUC[Z]={pts,pr,rad:c*Math.sqrt(tot)+pr};
+}
+function drawAtom(t){
+  const [ox,oy]=atomOff(),cx=AT.x+ox,cy=AT.y+oy,st=isStable(),sg=st?Math.min(1,(nowS-stableT)/.6):0;
+  // 艙內微光
+  ctx.save();ctx.globalCompositeOperation='lighter';let g=ctx.createRadialGradient(cx,cy,10,cx,cy,128);g.addColorStop(0,`rgba(90,140,255,${.10+.12*sg})`);g.addColorStop(1,'rgba(40,80,200,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,128,0,7);ctx.fill();ctx.restore();
+  // 軌道
+  for(let k=0;k<4;k++){const full=shells[k].length>=CAP[k]||(st&&shells[k].length>0),hot=dragE&&ringAt(dragE.x,dragE.y)===k;
+    ctx.save();ctx.strokeStyle=hot?'rgba(140,255,190,.95)':full?`rgba(120,200,255,${.55+.25*Math.sin(t*3+k)})`:'rgba(150,180,220,.38)';ctx.lineWidth=hot?3:full?2.2:1.4;if(!full&&!hot)ctx.setLineDash([4,5]);
+    if(full){ctx.shadowColor='rgba(90,170,255,.9)';ctx.shadowBlur=8}
+    ctx.beginPath();ctx.arc(cx,cy,R[k],0,7);ctx.stroke();ctx.restore()}
+  // 每層的牌子（在軌道正下方；撞過一次或兩次彈回後顯示上限）
+  for(let k=0;k<4;k++){const y=cy+R[k],n=shells[k].length,cap=capsShown[k]&&k<3?`／${CAP[k]}`:'';
+    ctx.font=`bold 10px ${FONT}`;const tx=`第${k+1}層 ${n}${cap}`,tw=ctx.measureText(tx).width;ctx.fillStyle='rgba(8,14,22,.72)';roundRect(cx-tw/2-5,y-7,tw+10,14,5);ctx.fill();
+    ctx.fillStyle=n&&(n>=CAP[k]||st)?'#9fd6ff':'#a8b4c4';ctx.textAlign='center';ctx.fillText(tx,cx,y+4);ctx.textAlign='left'}
+  // 原子核
+  const nu=nucleus(atomZ),jit=atomShake>0?1.5:0;
+  ctx.save();ctx.globalCompositeOperation='lighter';g=ctx.createRadialGradient(cx,cy,2,cx,cy,nu.rad*2);g.addColorStop(0,'rgba(255,120,90,.35)');g.addColorStop(1,'rgba(255,90,60,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,nu.rad*2,0,7);ctx.fill();ctx.restore();
+  for(const p of nu.pts){const x=cx+p.x+(Math.random()-.5)*jit,y=cy+p.y+(Math.random()-.5)*jit;const gg=ctx.createRadialGradient(x-nu.pr*.35,y-nu.pr*.35,0,x,y,nu.pr);
+    if(p.k==='p'){gg.addColorStop(0,'#ffb3a0');gg.addColorStop(1,'#c2281c')}else{gg.addColorStop(0,'#e4e4e4');gg.addColorStop(1,'#6c6c6c')}
+    ctx.fillStyle=gg;ctx.beginPath();ctx.arc(x,y,nu.pr,0,7);ctx.fill();ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=.6;ctx.stroke()}
+  // 電子
+  for(let k=0;k<4;k++)shells[k].forEach(e=>{const a=base(k,t)+e.off;eDot(cx+R[k]*Math.cos(a),cy+R[k]*Math.sin(a),5.5)});
+  // 穩定時的光環
+  if(st&&sg<1){ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle=`rgba(160,230,255,${1-sg})`;ctx.lineWidth=6*(1-sg)+1;ctx.beginPath();ctx.arc(cx,cy,30+110*sg,0,7);ctx.stroke();ctx.restore()}
+}
+function ringAt(x,y){const d=Math.hypot(x-AT.x,y-AT.y);let best=null,bd=RING_TOL;for(let k=0;k<4;k++){const dd=Math.abs(d-R[k]);if(dd<bd){bd=dd;best=k}}return best}
+function drawReadout(){
+  if(!['play','quiz'].includes(state))return;
+  const s=shells.map(a=>a.length);let last=3;while(last>0&&!s[last])last--;const arr=s.slice(0,last+1).join('、');
+  const n=count(),st=isStable();
+  const txt=`電子排布 ${n?arr:'—'}　　電子 ${n} ／ 質子 ${atomZ}`+(st?'　✔ 中性、穩定':'');
+  label(txt,AT.x,466,st?'#9dffb5':'#cfe6ff','rgba(8,14,22,.88)',14);
+}
+function drawPlaque(t){                         // 圓窗上方的元素牌（換元素時翻轉）
+  const {x,y,w,h}=PLAQUE,k=Math.min(1,(nowS-plaqueT)/.5),flipping=k<1,sc=flipping?Math.abs(Math.cos(k*Math.PI)):1,Z=flipping&&k<.5&&plaqueFrom?plaqueFrom:atomZ,e=ELEM[Z];
+  ctx.save();ctx.translate(x,y);ctx.scale(1,Math.max(.04,sc));
+  brass(-w/2,-h/2,w,h,10);rivet(-w/2+8,-h/2+8);rivet(w/2-8,-h/2+8);rivet(-w/2+8,h/2-8);rivet(w/2-8,h/2-8);
+  ctx.fillStyle='rgba(15,12,8,.75)';roundRect(-w/2+16,-h/2+6,w-32,h-12,7);ctx.fill();
+  ctx.fillStyle='#ffd98a';ctx.font=`bold 15px ${FONT}`;ctx.textAlign='left';ctx.fillText(e[0],-w/2+24,-h/2+24);
+  ctx.textAlign='center';ctx.font=`bold 32px Georgia,serif`;ctx.fillStyle='#fff3d6';ctx.fillText(e[1],-14,9);
+  ctx.font=`bold 20px ${FONT}`;ctx.fillStyle='#f1e2bf';ctx.fillText(e[2],44,6);
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#bfae88';ctx.fillText(`原子序 ${e[0]}`,44,22);
+  ctx.restore();ctx.textAlign='left';
+  if(stage==='B'&&state==='play')label(atomZ===G.A?'粒子艙':'試排中',x-w/2-34,y+5,'#d9c9a0','rgba(10,16,17,.7)',11);
+}
+function drawJar(t){
+  const im=IMG.jar,h=JAR.h,w=h*im.width/im.height,x=JAR.x-w/2,y=JAR.bot-h,on=['play','quiz'].includes(state)&&(stage==='A'||stage==='B');
+  if(on&&stage==='A'&&count()===0&&!dragE){const p=.5+.5*Math.sin(t*4);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(JAR.x,y+h*.55,5,JAR.x,y+h*.55,70);g.addColorStop(0,`rgba(90,170,255,${.25+.2*p})`);g.addColorStop(1,'rgba(90,170,255,0)');ctx.fillStyle=g;ctx.fillRect(JAR.x-80,y-20,160,h+40);ctx.restore()}
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(JAR.x,JAR.bot,w*.5,6,0,0,7);ctx.fill();
+  ctx.drawImage(im,x,y,w,h);
+  // 瓶裡的電子（亂跳的藍光點）
+  for(let i=0;i<13;i++){const px=JAR.x+Math.sin(t*1.7+i*2.1)*w*.27,py=y+h*.52+Math.cos(t*1.3+i*1.37)*h*.2;eDot(px,py,3.6,.85)}
+  label('電子瓶',JAR.x,y-6,'#cfe6ff','rgba(8,14,22,.78)',11);
+}
+const jarHit=(x,y)=>{const h=JAR.h,w=h*IMG.jar.width/IMG.jar.height;return Math.abs(x-JAR.x)<w/2+10&&y>JAR.bot-h-14&&y<JAR.bot+6};
+const jarMouth=()=>[JAR.x,JAR.bot-JAR.h*.5];
+function drawFlyers(){for(const f of flyers){const k=Math.min(1,f.t/f.dur),e=f.phase==='in'?1-(1-k)*(1-k):k*(2-k),x=f.x0+(f.x1-f.x0)*e,y=f.y0+(f.y1-f.y0)*e-Math.sin(k*Math.PI)*f.arc;eDot(x,y,f.phase==='in'?6:5,f.phase==='back'?.8:1)}
+  if(dragE){eDot(dragE.x,dragE.y,7.5);const k=ringAt(dragE.x,dragE.y);if(k!=null)label(`放到第 ${k+1} 層`,dragE.x,dragE.y-22,'#9dffb5')}}
+function drawSparks(){const dt=1/60;sparks=sparks.filter(s=>(s.life-=dt)>0);ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const s of sparks){s.vy+=260*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;ctx.strokeStyle=`rgba(${s.c},${Math.min(1,s.life*2)})`;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-s.vx*.03,s.y-s.vy*.03);ctx.stroke()}ctx.restore()}
+function burst(x,y,n=16,c='255,210,120'){for(let i=0;i<n;i++){const a=Math.random()*7,v=60+Math.random()*180;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,life:.35+Math.random()*.4,c})}}
+
+/* 鐵門＋價電子鎖 */
+function doorLift(){return doorOpen*(DOOR.h+12)}
+function drawDoor(t){
+  const lift=doorLift(),src=colorSweep()>.15?IMG.bg:greyBg(),s=src.width/W;
+  // 門洞（門升起後露出的暖光通道）
+  if(lift>0){const g=ctx.createLinearGradient(0,DOOR.y,0,DOOR.y+DOOR.h);g.addColorStop(0,'#2a1a0c');g.addColorStop(1,'#120b05');ctx.fillStyle=g;ctx.fillRect(DOOR.x,DOOR.y,DOOR.w,DOOR.h);
+    ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y+40,5,DOORC.x,DOORC.y+40,200);r.addColorStop(0,`rgba(255,220,150,${.75*doorOpen})`);r.addColorStop(1,'rgba(255,190,110,0)');ctx.fillStyle=r;ctx.fillRect(DOOR.x,DOOR.y,DOOR.w,DOOR.h);ctx.restore()}
+  ctx.save();ctx.beginPath();ctx.rect(DOOR.x-4,DOOR.y,DOOR.w+8,DOOR.h+4);ctx.clip();
+  const sh=plateShake>0?(Math.random()-.5)*plateShake:0;ctx.translate(sh,-lift);
+  if(lift>0)ctx.drawImage(src,DOOR.x*s,DOOR.y*s,DOOR.w*s,DOOR.h*s,DOOR.x,DOOR.y,DOOR.w,DOOR.h);
+  drawLock(t);
+  ctx.restore();
+}
+function drawLock(t){
+  const {x,y,w,h}=PLATE,on=stage==='B'&&state==='play',done=unlocked>0;
+  if(on){const p=.5+.5*Math.sin(t*3.5);ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,w);g.addColorStop(0,`rgba(255,210,120,${.12+.1*p})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-50,y-50,w+100,h+100);ctx.restore()}
+  brass(x,y,w,h,10);for(const [rx,ry] of [[x+8,y+8],[x+w-8,y+8],[x+8,y+h-8],[x+w-8,y+h-8]])rivet(rx,ry);
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=on?'#ffe08a':'#a99f8a';ctx.textAlign='center';ctx.fillText(done?'價電子鎖・已解開':'價電子鎖',x+w/2,y+18);
+  for(let i=0;i<3;i++){const cx=TUMX[i],z=G.B[i],e=ELEM[z],fl=nowS-lockFlash[i]<.9,okc=done;
+    // 元素牌：點一下送進粒子艙試排
+    ctx.fillStyle=fl?'rgba(120,20,10,.9)':'rgba(15,12,8,.82)';roundRect(cx-22,TAG_Y-14,44,40,6);ctx.fill();ctx.strokeStyle=on&&atomZ===z?'#8fd0ff':'rgba(201,163,90,.7)';ctx.lineWidth=on&&atomZ===z?2:1;ctx.stroke();
+    if(stage==='A'){ctx.fillStyle='#6b5e48';ctx.font=`bold 18px ${FONT}`;ctx.fillText('?',cx,TAG_Y+12)}
+    else{ctx.fillStyle='#fff3d6';ctx.font='bold 17px Georgia,serif';ctx.fillText(e[1],cx,TAG_Y+7);ctx.font=`bold 10px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.fillText(`${e[2]} ${z}`,cx,TAG_Y+21)}
+    // ▲ 數字窗 ▼
+    const act=on&&!done;ctx.fillStyle=act?'#e2c487':'#6b5e48';ctx.font=`bold 15px ${FONT}`;ctx.fillText('▲',cx,UP_Y+6);ctx.fillText('▼',cx,DN_Y+6);
+    ctx.fillStyle=okc?'rgba(20,60,30,.95)':fl?'rgba(110,18,10,.95)':'#0b0a08';roundRect(cx-19,DIG_Y-22,38,44,6);ctx.fill();ctx.strokeStyle=okc?'#5dff8a':'#8f8a7e';ctx.lineWidth=1.5;ctx.stroke();
+    const dr=dialDrag&&dialDrag.i===i?dialDrag.frac:0;ctx.save();ctx.beginPath();ctx.rect(cx-18,DIG_Y-21,36,42);ctx.clip();
+    for(const dv of [-1,0,1]){const v=dial[i]+dv;if(v<0||v>8)continue;const yy=DIG_Y+9-dv*30+dr*30;ctx.fillStyle=dv===0?(okc?'#9dffb5':'#fff'):'rgba(255,255,255,.3)';ctx.font=`bold 26px Georgia,serif`;ctx.fillText(v===0?'–':String(v),cx,yy)}
+    ctx.restore();
+    if(wrongB>=2&&stage==='B'&&!done){const s=shellsOf(z);ctx.font=`bold 9px ${FONT}`;ctx.fillStyle='#ffd27a';ctx.fillText(s.length>1?s.slice(0,-1).join(',')+',?':'只有1層',cx,DN_Y+22)}}
+  ctx.font=`10px ${FONT}`;ctx.fillStyle=on?'#cdbb92':'#7e7564';ctx.fillText(stage==='A'?'粒子艙排好才會通電':'點元素牌可送進粒子艙試排',x+w/2,y+h-8);
+  // 拉桿
+  const k=leverPulling?Math.min(1,(nowS-leverT)/.25)*(nowS-leverT<.7?1:Math.max(0,1-(nowS-leverT-.7)/.3)):leverDrag?leverDrag.k:0,ly=LEVER.y-18+k*30;
+  ctx.fillStyle='#2b2620';roundRect(LEVER.x-34,LEVER.y-26,68,58,8);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle='#111';ctx.fillRect(LEVER.x-4,LEVER.y-20,8,44);
+  ctx.strokeStyle='#8f8a7e';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(LEVER.x,LEVER.y-20+k*20);ctx.lineTo(LEVER.x,ly);ctx.stroke();ctx.lineCap='butt';
+  ctx.fillStyle=on?'#d8442f':'#6a2a20';ctx.beginPath();ctx.arc(LEVER.x,ly,10,0,7);ctx.fill();ctx.strokeStyle='#2a0d08';ctx.lineWidth=1.5;ctx.stroke();
+  if(on&&!leverDrag&&!leverPulling){const p=.5+.5*Math.sin(t*5);ctx.fillStyle=`rgba(255,215,120,${.5+.4*p})`;ctx.font=`bold 12px ${FONT}`;ctx.fillText('⬇ 往下拉',LEVER.x,LEVER.y+48+p*2)}
+  ctx.textAlign='left';
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.82)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const e=ELEM[atomZ],N=e[3]-e[0];
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚛ 粒子艙數據',x+10,y+19);
+  const rows=stage==='A'||!['play','quiz'].includes(state)?[['任務','排成中性原子'],['元素',`${e[2]} ${e[1]}（原子序 ${e[0]}）`],['質子（紅）',`${e[0]} 個`],['中子（灰）',`${N} 個`],['電子（藍）','從電子瓶拖進軌道']]
+    :[['任務','打開鐵門的價電子鎖'],['鎖','三個元素各轉一個數字'],['價電子','＝ 最外層的電子數'],['試排中',`${e[2]} ${e[1]}（原子序 ${e[0]}）`],['電子（藍）','可再拖進軌道']];
+  rows.forEach((r,i)=>{ctx.font=`13px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText(r[0],x+10,y+42+i*21);ctx.fillStyle=i===2&&stage==='B'?'#9fd6ff':'#f1e6cf';ctx.font=`bold 13px ${FONT}`;ctx.fillText(r[1],x+84,y+42+i*21)});
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText(stage==='A'?'↑ 也可以直接點軌道，電子會自己飛過去':'↑ 拉錯：夜鴞會換一批元素',x+10,y+h-8);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1.2;for(const r of [6,11,16]){ctx.beginPath();ctx.arc(x+w/2,y+34,r,0,7);ctx.stroke()}
+  ctx.fillStyle='#c22';ctx.beginPath();ctx.arc(x+w/2,y+34,3,0,7);ctx.fill();ctx.fillStyle='#1a7fb0';for(const a2 of [0,3.1])ctx.fillRect(x+w/2+Math.cos(a2)*6-2,y+34+Math.sin(a2)*6-2,4,4);
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記3',x+7,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.3),w=img.width*hgt/img.height;
+  let cx=CHX+(DOORC.x-CHX)*crawl,y=CHB-crawl*60-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=Math.max(232,y-48);
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 工坊的顏色：遊戲中整間是灰暗的（灰階＋壓暗、油燈熄滅）。
+   過關：鐵門升起、光從門洞湧進 → 顏色從門口往外擴散 → 兩盞油燈依序點亮 → 黃銅管線發金光 → 光束裡飄灰塵；3.6 秒後記憶碎片。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),Rr=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,Rr-170),DOORC.x,DOORC.y,Rr);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,Rr-150),DOORC.x,DOORC.y,Rr);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=1.6+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,760);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*800,cy+Math.sin(a0-wdt)*800);ctx.lineTo(cx+Math.cos(a0+wdt)*800,cy+Math.sin(a0+wdt)*800);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:DOOR.x+10+Math.random()*(DOOR.w-20),y:DOOR.y+20+Math.random()*(DOOR.h-40),vx:-10-Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawDoor(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawPoster(t);drawPlaque(t);drawReadout();ctx.restore()}
+  drawAtom(t);drawJar(t);
+  drawChar(t);
+  drawFlyers();drawSparks();drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},tick:()=>tone(2200,.015,'square',.02),
+  pick:()=>tone(900,.08,'sine',.08,0,1400),
+  place:k=>{const f=[1320,1100,880,740][k];tone(f,.18,'sine',.12);tone(f*1.5,.25,'triangle',.05,.05)},
+  bounce:()=>{tone(150,.3,'sawtooth',.16,0,90);noise(.18,.35,3000);tone(1800,.08,'square',.05,0,400)},
+  stable:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.5,'triangle',.12,i*.08))},
+  dial:()=>tone(1500,.03,'square',.04),
+  lever:()=>{noise(.25,.4,500);tone(90,.25,'sine',.3,0,60)},
+  unlock:()=>{[0,.12,.24].forEach(w=>{noise(.06,.4,2500);tone(400,.08,'square',.08,w)});[659,880,1175].forEach((f,i)=>tone(f,.4,'triangle',.12,.35+i*.09))},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【物質域・粒子艙】熔爐的熱氣在玻璃瓶之間打轉。牆中央的圓窗裡，一顆原子核孤零零地發著紅光。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……夜鴞把粒子艙的電子全倒進了瓶子裡。原子少了電子，就不完整。'},
+  {who:'linS',signal:true,text:'電子要一圈一圈排回軌道上。每一層能坐的位子不一樣，而且內層……（訊號雜音）'},
+  {who:'owl',text:'隨便亂塞？原子會把電子彈回你臉上。呵呵呵。'},
+  {who:'me',text:'先從瓶子裡拿一顆電子，放到軌道上試試看。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】鐵門後的工坊一點一點恢復了顏色，藍色的光點一圈一圈亮起，像那晚戲台上的燈……'},
+  {who:'lin',text:'小時候廟口演布袋戲，我總想擠到最後一排，站在板凳上看熱鬧。'},
+  {who:'lin',text:'爸爸把我抱回第一排：「前面的位子還空著，就先坐前面。」——後來我才知道，電子也是這樣排的。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+function launch(k,fx,fy,fromJar){              // 電子飛向第 k 層（落點在軌道上，角度＝放手/點擊的位置）
+  if(pending()>=3)return;const a=Math.atan2(fy-AT.y,fx-AT.x),[jx,jy]=jarMouth();
+  const x0=fromJar?jx:fx,y0=fromJar?jy:fy,x1=AT.x+R[k]*Math.cos(a),y1=AT.y+R[k]*Math.sin(a);
+  flyers.push({phase:'in',k,a,x0,y0,x1,y1,t:0,dur:fromJar?.42:.16,arc:fromJar?60:0});
+}
+function arrive(f){
+  const j=judge(f.k);
+  if(j.ok){shells[f.k].push({off:f.a-base(f.k,nowS)});sfx.place(f.k);burst(f.x1,f.y1,6,'120,190,255');
+    if(isStable())onStable();return}
+  // 彈回：原子抖動、冒火花、電子沿弧線飛回電子瓶
+  bounces++;atomShake=9;shake=Math.max(shake,4);sfx.bounce();burst(f.x1,f.y1,18,'255,200,110');charMood='panic';setTimeout(()=>{if(state==='play'&&charMood==='panic'&&timeLeft>60)charMood='idle'},900);
+  const [jx,jy]=jarMouth();flyers.push({phase:'back',k:f.k,a:f.a,x0:f.x1,y0:f.y1,x1:jx,y1:jy,t:0,dur:.6,arc:90});
+  if(j.why==='full'){capsShown[f.k]=1;say(`第 ${f.k+1} 層已經 ${CAP[f.k]} 個，坐滿了！`,3)}
+  else if(j.why==='inner'){say(`第 ${j.i+1} 層還沒排滿，電子不會跑到外層！`,3.4)}
+  else say(`電子已經 ${atomZ} 個＝質子 ${atomZ} 個，原子是中性的。`,3.4);
+  if(bounces===2){capsShown=[1,1,1,0];setTimeout(()=>say('軌道牌子上出現了每層的上限……',3.5),1500)}
+  if(stage==='A'&&bounces%3===1&&Math.random()<.7)owlSay(['彈回來了吧？呵呵。','位子不是想坐哪就坐哪。','內層空著，外層就別想。'][Math.min(2,Math.floor(bounces/3))],2.6);
+}
+function onStable(){
+  stableT=nowS;sfx.stable();const s=shellsOf(atomZ).join('、');
+  if(stage==='A'){charMood='cheer';say(`穩定了！${ELEM[atomZ][2]}：${s}`,3.5);post('progress',{step:1,total:2,label:'電子排布完成'});
+    setTimeout(()=>{if(state!=='play')return;stage='B';charMood='idle';owlSay('排電子很會嘛。那「價電子」呢？鐵門的鎖可沒那麼好騙。',4);
+      setTimeout(()=>{if(state==='play'&&stage==='B')say('鐵門上的鎖亮了……三個元素，各轉一個數字。',4.5)},1800)},2300)}
+  else{say(`${ELEM[atomZ][2]}：${s}，最外層 ${valence(atomZ)} 個！`,3.5)}
+}
+function tumblerAt(x,y){for(let i=0;i<3;i++){if(Math.abs(x-TUMX[i])<24){
+  if(y>TAG_Y-16&&y<TAG_Y+28)return{i,part:'tag'};if(y>UP_Y-14&&y<UP_Y+12)return{i,part:'up'};if(y>DIG_Y-24&&y<DIG_Y+24)return{i,part:'dig'};if(y>DN_Y-12&&y<DN_Y+14)return{i,part:'dn'}}}return null}
+const leverHit=(x,y)=>Math.abs(x-LEVER.x)<38&&y>LEVER.y-30&&y<LEVER.y+34;
+function setDial(i,v){v=Math.max(0,Math.min(8,v));if(v!==dial[i]){dial[i]=v;sfx.dial()}}
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動器材（鎖、拉桿、電子瓶、軌道），筆記最後：器材疊在筆記上也點得到
+  if(state==='play'&&crawl<=0){
+    if(stage==='B'&&!unlocked){
+      const tm=tumblerAt(x,y);
+      if(tm){if(tm.part==='tag'){if(atomZ!==G.B[tm.i]){setAtom(G.B[tm.i]);sfx.click();say(`把${ELEM[G.B[tm.i]][2]}送進粒子艙，排排看最外層有幾個。`,3.4)}return}
+        if(tm.part==='up'){setDial(tm.i,dial[tm.i]+1);return}if(tm.part==='dn'){setDial(tm.i,dial[tm.i]-1);return}
+        dialDrag={i:tm.i,y0:y,v0:dial[tm.i],moved:false,frac:0};cv.setPointerCapture(e.pointerId);return}
+      if(leverHit(x,y)&&!leverPulling){leverDrag={y0:y,k:0};cv.setPointerCapture(e.pointerId);return}
+    }else if(stage==='A'&&(tumblerAt(x,y)||leverHit(x,y))){say('鎖還沒通電……先把粒子艙的原子排好。',3);return}
+    if((stage==='A'||(stage==='B'&&!unlocked))&&jarHit(x,y)){dragE={x,y};cv.setPointerCapture(e.pointerId);sfx.pick();return}
+    if(stage==='A'||(stage==='B'&&!unlocked)){const k=ringAt(x,y);if(k!=null){launch(k,x,y,true);return}
+      if(Math.hypot(x-AT.x,y-AT.y)<R[0]-10){say(`原子核：質子 ${atomZ} 個（紅）＋中子 ${ELEM[atomZ][3]-atomZ} 個（灰）。`,3);return}}
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(dragE){dragE.x=x;dragE.y=y;return}
+  if(dialDrag){const dv=(dialDrag.y0-y)/26;if(Math.abs(dialDrag.y0-y)>6)dialDrag.moved=true;const v=Math.round(dialDrag.v0+dv);setDial(dialDrag.i,v);dialDrag.frac=Math.max(-.5,Math.min(.5,(dialDrag.v0+dv)-dial[dialDrag.i]));return}
+  if(leverDrag){leverDrag.k=Math.max(0,Math.min(1,(y-leverDrag.y0)/40));if(leverDrag.k>=1){leverDrag=null;pullLever()}return}
+});
+function endDrag(){
+  if(dragE){const k=ringAt(dragE.x,dragE.y),[x,y]=[dragE.x,dragE.y];dragE=null;if(k!=null)launch(k,x,y,false);else{const [jx,jy]=jarMouth();flyers.push({phase:'back',k:0,a:0,x0:x,y0:y,x1:jx,y1:jy,t:0,dur:.35,arc:20})}return}
+  if(dialDrag){const d=dialDrag;dialDrag=null;if(!d.moved)setDial(d.i,dial[d.i]>=8?0:dial[d.i]+1);return}
+  if(leverDrag){const k=leverDrag.k;leverDrag=null;if(k<.15)pullLever()}   // 點一下拉桿也算拉
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+const OWL_B=['轉錯了！換一批，重來～','價電子不是電子總數喔。','數最外面那一圈就好……啊，我說溜嘴了。','你真的排過了嗎？'];
+function pullLever(){
+  if(leverPulling||unlocked||stage!=='B')return;
+  if(dial.some(v=>v===0)){say('還有轉盤沒轉，先把三個數字都設好。',3);return}
+  leverPulling=true;leverT=nowS;sfx.lever();
+  setTimeout(()=>{
+    const bad=[0,1,2].filter(i=>dial[i]!==valence(G.B[i]));
+    if(!bad.length){unlocked=nowS;sfx.unlock();if(atomZ!==G.A){setAtom(G.A);const s=config(G.A);s.forEach((n,k)=>{for(let i=0;i<n;i++)shells[k].push({off:Math.PI*2*i/n})});stableT=nowS}charMood='cheer';say('喀、喀、喀——三個都對了！',3);post('progress',{step:2,total:2,label:'價電子鎖解開'});
+      setTimeout(()=>owlSay('……門後還有一道驗證。答對才放你走。',3.2),900);setTimeout(()=>{leverPulling=false;if(state==='play')showQuiz()},2300);return}
+    bad.forEach(i=>lockFlash[i]=nowS);plateShake=8;shake=Math.max(shake,6);sfx.wrong();burst(PLATE.x+PLATE.w/2,DIG_Y,22,'255,170,90');charMood='panic';wrongB++;
+    say(`${bad.length} 個轉盤不對！夜鴞把元素換掉了……`,3.4);owlSay(OWL_B[Math.min(wrongB-1,3)],2.8);
+    setTimeout(()=>{leverPulling=false;if(state!=='play')return;const keep=[G.A];G.B=pickB(keep.concat(G.B));dial=[0,0,0];if(timeLeft>60)charMood='idle';
+      if(wrongB===2)say('鎖上的元素牌下面浮出了內層的電子數……',4)},1100);
+  },350);
+}
+function stepAnim(dt){
+  for(const f of flyers){f.t+=dt;if(f.t>=f.dur&&!f.done){f.done=1;if(f.phase==='in')arrive(f)}}
+  flyers=flyers.filter(f=>!f.done);
+  stepOrbits(dt);atomShake*=.88;if(atomShake<.3)atomShake=0;plateShake*=.88;if(plateShake<.3)plateShake=0;
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function miniAtom(c,cx,cy,sh,scale,dark){       // 共用：小原子圖（筆記、觀念題）
+  const rr=[18,32,46,60].map(r=>r*scale);c.save();
+  c.fillStyle='#c22';c.beginPath();c.arc(cx,cy,8*scale,0,7);c.fill();
+  sh.forEach((n,k)=>{c.strokeStyle=dark?'rgba(150,190,240,.7)':'#555';c.lineWidth=1.2;c.beginPath();c.arc(cx,cy,rr[k],0,7);c.stroke();
+    for(let i=0;i<n;i++){const a=-Math.PI/2+Math.PI*2*i/n;c.fillStyle=dark?'#7fc6ff':'#1a6fd0';c.beginPath();c.arc(cx+rr[k]*Math.cos(a),cy+rr[k]*Math.sin(a),3.6*scale,0,7);c.fill()}});
+  c.restore();
+}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  c.textAlign='center';c.fillStyle='#3a2a18';c.font='bold 17px sans-serif';c.fillText('由內往外：2 → 8 → 8，內層滿了才排外層',w/2,24);
+  const ex=[[11,'鈉 Na'],[17,'氯 Cl'],[20,'鈣 Ca']];
+  ex.forEach(([z,nm],i)=>{const cx=110+i*190,cy=108,s=shellsOf(z);miniAtom(c,cx,cy,s,.95,false);
+    c.fillStyle='#3a2a18';c.font='bold 15px sans-serif';c.fillText(`${nm}（${z}）`,cx,cy+80);c.font='14px sans-serif';c.fillText(`${s.join('、')}　價電子 ${s[s.length-1]}`,cx,cy+99)});
+  c.textAlign='left';
+}
+
+/* ========== 觀念題：電子排布 → 原子序、價電子（元素從 BANK_Q 抽） ========== */
+function makeQ(Z){const s=shellsOf(Z),v=s[s.length-1],L=s.length;
+  return{Z,s,text:`某個中性原子的電子排布是「${s.join('、')}」。下列敘述何者正確？`,
+    opts:[[`原子序 ${Z}，價電子 ${v} 個`,true],[`原子序 ${v}，價電子 ${v} 個`,false],[`原子序 ${Z}，價電子 ${Z} 個`,false],[`原子序 ${L}，價電子 ${v} 個`,false]],
+    hint:`中性原子的電子數＝質子數＝原子序：${s.join('＋')}＝<b>${Z}</b>。價電子只數<b>最外層</b>：${v} 個。（層數 ${L} 不是原子序）`}}
+let Q=null,qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  miniAtom(c,w/2,h/2,Q.s,1.45,true);c.fillStyle='#ffd27a';c.font='bold 22px sans-serif';c.textAlign='center';c.fillText('？',w/2,h/2+8);
+  c.font='bold 15px sans-serif';c.fillStyle='#cfe6ff';c.fillText(Q.s.join('、'),w/2+150,h/2+5);c.textAlign='left';
+}
+function showQuiz(){
+  Q=makeQ(G.Q);state='quiz';qWrong=0;$('qhint').style.display='none';$('qhint').innerHTML='📜 '+Q.hint;$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],i);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,i){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(i===1?'最外層的數字當原子序？太天真了。':i===2?'全部電子都算價電子？那還分什麼層。':'層數又不是原子序，呵呵。',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';dragE=null;dialDrag=null;leverDrag=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('從電子瓶拖一顆電子到軌道上',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'matter3',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play')return;
+  if(stage==='A'){const s=config(atomZ);shells=[[],[],[],[]];flyers=[];s.forEach((n,k)=>{for(let i=0;i<n;i++)shells[k].push({off:Math.PI*2*i/n})});onStable()}
+  else if(stage==='B'&&!unlocked&&!leverPulling){dial=G.B.map(valence);pullLever()}};
+// 給自動測試用（不影響遊戲）
+window.__m3={get G(){return G},get stage(){return stage},get state(){return state},get atomZ(){return atomZ},shells:()=>shells.map(a=>a.length),get bounces(){return bounces},get dial(){return dial},get unlocked(){return unlocked},get wrongB(){return wrongB},
+  ringPt:(k,a=-Math.PI/2)=>[AT.x+R[k]*Math.cos(a),AT.y+R[k]*Math.sin(a)],jarPt:()=>[JAR.x,JAR.bot-JAR.h*.45],tagPt:i=>[TUMX[i],TAG_Y+4],upPt:i=>[TUMX[i],UP_Y],dnPt:i=>[TUMX[i],DN_Y],leverPt:()=>[LEVER.x,LEVER.y-14],
+  config,valence,shellsOf,makeQ,ELEM,BANK_A,BANK_B,BANK_Q,pickB,get flying(){return flyers.length}};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='1';$('hintPill').classList.add('ready');if(state==='play')say('鐵門旁有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('格式化程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  stepAnim(dt);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>

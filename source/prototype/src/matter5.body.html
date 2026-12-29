@@ -1,0 +1,703 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i></i><i class="cur"></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一題</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚗️ 格物之塔：物質域</h2>
+  <p>第 5 關試作：離子拼圖。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入熔爐工坊</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 物質筆記・第 5 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>陽離子＝失去電子（凹槽）；陰離子＝得到電子（凸齒）。凹凸的數目＝電荷數。</b></p>
+  <p>凹槽全部被凸齒填平＝<b>正電總數＝負電總數</b>（電中性），化學式就成立。下標要用<b>最簡整數比</b>；多原子離子（OH⁻、NO₃⁻、SO₄²⁻、CO₃²⁻、NH₄⁺…）是一整塊，用到 2 個以上要<b>加括號</b>，例如 Ca(OH)₂。</p>
+  <p class="help">命名：先唸陰離子、再唸陽離子。Cl⁻→「氯化」、O²⁻→「氧化」、OH⁻→「氫氧化」、SO₄²⁻→「硫酸」；Fe²⁺ 叫「亞鐵」、Fe³⁺ 叫「鐵」。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。熔爐不會為你點燃。」</p>
+  <p class="help">正式版會退回上一層。試作版直接在本關重來，訂單會重新抽題。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 物質域第 5 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「物質筆記」<b>5 / 7</b>　＋　⚙️ 核心碎片 <b>5 / 7</b></p></div>
+  <p id="wDone" style="font-size:16px"></p>
+  <p>下一層：<b>鹽水電路</b>（電解質）。夜鴞把電極水槽的電線都剪斷了。</p>
+  <button class="big" id="btnAgain">再玩一次第 5 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}
+.opt sub,.opt sup,#qtext sub,#qtext sup,#wDone sub{font-size:.68em;line-height:0}</style>
+<script>
+/* =====================================================================
+   題庫（老師可以直接在這裡加題）
+   ---------------------------------------------------------------------
+   IONS：離子盤上的離子。f＝化學式寫法（數字一律當下標）、q＝電荷、nm＝當陽離子時的名字、
+         pre＝當陰離子時化合物名稱的前半（「氯化」＋鈉）、poly＝多原子離子（整塊、2 個以上加括號）。
+   BANK：三段訂單，每筆 [陽離子, 陰離子, 正確化學式]。第三欄是給程式核對用：
+         程式會用電荷自己算出最簡整數比，跟你寫的不一樣就在主控台警告，那一題不會出。
+         段 A＝1:1、段 B＝要用到多塊、段 C＝魔王級。
+   CONFUSE：出題時離子盤上會放的「容易搞混」的干擾離子。
+   OWL_SWAP：夜鴞錯式「離子選錯」時會偷換成誰。
+   ===================================================================== */
+const IONS={
+  Na:{f:'Na',q:1,nm:'鈉'},  K:{f:'K',q:1,nm:'鉀'},  Ag:{f:'Ag',q:1,nm:'銀'},  H:{f:'H',q:1,nm:'氫'},  NH4:{f:'NH4',q:1,nm:'銨',poly:1,ion:'銨根離子'},
+  Mg:{f:'Mg',q:2,nm:'鎂'},  Ca:{f:'Ca',q:2,nm:'鈣'},  Cu:{f:'Cu',q:2,nm:'銅'},  Zn:{f:'Zn',q:2,nm:'鋅'},  Fe2:{f:'Fe',q:2,nm:'亞鐵'},
+  Fe3:{f:'Fe',q:3,nm:'鐵'}, Al:{f:'Al',q:3,nm:'鋁'},
+  Cl:{f:'Cl',q:-1,pre:'氯化',ion:'氯離子'},  OH:{f:'OH',q:-1,pre:'氫氧化',poly:1,ion:'氫氧根'},  NO3:{f:'NO3',q:-1,pre:'硝酸',poly:1,ion:'硝酸根'},  HCO3:{f:'HCO3',q:-1,pre:'碳酸氫',poly:1,ion:'碳酸氫根'},
+  O:{f:'O',q:-2,pre:'氧化',ion:'氧離子'},  S:{f:'S',q:-2,pre:'硫化',ion:'硫離子'},  SO4:{f:'SO4',q:-2,pre:'硫酸',poly:1,ion:'硫酸根'},  CO3:{f:'CO3',q:-2,pre:'碳酸',poly:1,ion:'碳酸根'},
+};
+const H_NAMES={Cl:'氯化氫',SO4:'硫酸',NO3:'硝酸',CO3:'碳酸',S:'硫化氫',O:'水'};   // 氫離子當陽離子時的習慣名稱
+const BANK={
+  A:[['Na','Cl','NaCl'],['K','Cl','KCl'],['Mg','O','MgO'],['Ca','O','CaO'],['Zn','S','ZnS'],['Cu','O','CuO'],['Ag','NO3','AgNO3'],['NH4','Cl','NH4Cl'],['Cu','SO4','CuSO4'],['Ca','CO3','CaCO3']],
+  B:[['Mg','Cl','MgCl2'],['Ca','Cl','CaCl2'],['Zn','Cl','ZnCl2'],['Na','O','Na2O'],['K','S','K2S'],['Na','CO3','Na2CO3'],['Na','HCO3','NaHCO3'],['H','SO4','H2SO4'],['Fe3','Cl','FeCl3'],['Cu','NO3','Cu(NO3)2']],
+  C:[['Al','O','Al2O3'],['Fe3','O','Fe2O3'],['Ca','OH','Ca(OH)2'],['Al','OH','Al(OH)3'],['NH4','SO4','(NH4)2SO4'],['Al','SO4','Al2(SO4)3'],['Ca','NO3','Ca(NO3)2'],['Fe3','SO4','Fe2(SO4)3']],
+};
+const SEG_N={A:2,B:2,C:2};        // 每段出幾題；答錯的題型會在後面多出一題（全關最多多 EXTRA_MAX 題）
+const EXTRA_MAX=2;
+const CONFUSE={Fe2:['Fe3','Cu'],Fe3:['Fe2','Al'],Al:['Fe3','Mg'],Mg:['Ca','Al'],Ca:['Mg','Cu'],Cu:['Zn','Fe2'],Zn:['Cu','Mg'],Na:['K','Mg'],K:['Na','Ca'],Ag:['Na','Cu'],NH4:['Na','K'],H:['NH4','Na'],
+  Cl:['NO3','O'],O:['OH','S'],OH:['O','Cl'],S:['SO4','O'],SO4:['S','CO3'],CO3:['HCO3','SO4'],HCO3:['CO3','OH'],NO3:['Cl','SO4']};
+const OWL_SWAP={Fe2:['Fe3'],Fe3:['Fe2'],OH:['O'],O:['OH'],HCO3:['CO3'],CO3:['HCO3'],SO4:['S'],S:['SO4'],Na:['K'],K:['Na']};
+const CAP=9;                      // 熔鑄台每一欄最多 9 格（9 個電荷）
+/* ===================== /題庫 ===================== */
+
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 化學（全部由電荷算，不背交叉法） ========== */
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const isCat=k=>IONS[k].q>0;
+function ratioOf(c,a){const qc=IONS[c].q,qa=-IONS[a].q,l=qc*qa/gcd(qc,qa);return [l/qc,l/qa]}     // 最簡整數比
+function partStr(k,n){const I=IONS[k];return n===1?I.f:(I.poly?'('+I.f+')'+n:I.f+n)}
+const fStr=(c,n,a,m)=>partStr(c,n)+partStr(a,m);
+function cName(c,a){if(c==='H')return H_NAMES[a]||null;return IONS[a].pre+IONS[c].nm}
+const ionName=k=>IONS[k].ion||(IONS[k].nm+'離子');
+const chargeTxt=q=>(Math.abs(q)>1?Math.abs(q):'')+(q>0?'+':'−');
+const chemHTML=(s,q)=>s.replace(/(\d+)/g,'<sub>$1</sub>')+(q?'<sup>'+chargeTxt(q)+'</sup>':'');
+const SUBD='₀₁₂₃₄₅₆₇₈₉';
+const chemTxt=s=>s.replace(/\d/g,d=>SUBD[d]);      // 對話框用（純文字）
+// 題庫自我檢查：寫錯的題目不出
+const POOL={};
+for(const s in BANK)POOL[s]=BANK[s].filter(([c,a,f])=>{
+  if(!IONS[c]||!IONS[a]||!isCat(c)||isCat(a)){console.warn('題庫錯誤（離子不存在或陰陽顛倒）',c,a,f);return false}
+  const [n,m]=ratioOf(c,a),g=fStr(c,n,a,m);if(g!==f){console.warn('題庫化學式不符：',f,'應為',g);return false}
+  if(!cName(c,a)){console.warn('沒有名稱：',f);return false}return true});
+function owlErrors(c,a){                       // 夜鴞的錯式：下標寫反、一比一偷懶、沒約分、離子換錯
+  const [n,m]=ratioOf(c,a),L=[],ok=f=>f!==fStr(c,n,a,m);
+  const fits=(cc,nn,aa,mm)=>nn*IONS[cc].q<=CAP&&mm*-IONS[aa].q<=CAP&&nn+mm<=8;
+  const add=(cc,nn,aa,mm,why)=>{const f=fStr(cc,nn,aa,mm);if(fits(cc,nn,aa,mm)&&ok(f)&&!L.some(e=>e.f===f))L.push({c:cc,n:nn,a:aa,m:mm,why,f})};   // 同一個寫法只留一種（先放「離子換錯」）
+  (OWL_SWAP[c]||[]).forEach(x=>{if(cName(x,a)){const [p,r]=ratioOf(x,a);add(x,p,a,r,'ion')}});
+  (OWL_SWAP[a]||[]).forEach(x=>{if(cName(c,x)){const [p,r]=ratioOf(c,x);add(c,p,x,r,'ion')}});
+  if(n!==m)add(c,m,a,n,'swap');
+  if(n!==1||m!==1)add(c,1,a,1,'one');else{add(c,1,a,2,'sub');add(c,2,a,1,'sub')}
+  if(n*m<=2)add(c,2*n,a,2*m,'double');
+  return L;
+}
+
+/* ========== 場景座標（背景 matter5_bg_front.png 1376×768 → 1024×571；正面平視：左書架、左上週期表銅板、右熔爐） ========== */
+const W=1024,H=571;
+const U=32,ND=14;                              // 一格（1 個電荷）高 32；凹槽／凸齒深 14
+const CX=360,PW=136,SX=CX+PW,AX=SX;            // 陽離子欄 x、塊寬、接縫 x
+const BY0=162;                                 // 兩欄從這裡往下疊
+const BOARD={x:330,y:126,w:330,h:346};         // 熔鑄台
+const TRAY={x:16,y:126,w:290,h:282};
+const OUT={x:676,y:166,w:226,h:142};           // 熔爐讀數（化學式）
+const PLATE={x:300,y:44,w:424,h:78};           // 訂單銅牌
+const CLR={x:446,y:480,w:100,h:30};            // 清空按鈕
+const FURN={x:930,y:410};                      // 熔爐爐口（背景）
+const CHX=790,CHB=566,CHH=186;
+const POSTER={x:908,y:262,w:44,h:58};
+const LANT=[{x:88,y:112,on:.7},{x:985,y:112,on:1.15}];
+const DOORC={x:SX,y:300};                      // 過關時顏色從熔鑄台往外擴散
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+
+/* ========== 狀態 ========== */
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null;
+let Q=null;                                    // 目前訂單 {seg,type,c,a,n,m,f,name,miss,owl,tray:[]}
+let board={c:[],a:[]};                         // 熔鑄台上的塊 {k,ax,ay}（ax/ay＝動畫中的位置）
+let drag=null,busy=0,evalAt=0,status={kind:'empty'},judge=null,parts=[],flyers=[],furnF=0,boardShake=0,redFlash=0;
+let seg='A',segDone={A:0,B:0,C:0},quota={},extras=0,pending=[],typeMiss={name:0,formula:0,owl:0},typeRot=[],used={},history=[],totalMiss=0;
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function newRun(){
+  seg='A';segDone={A:0,B:0,C:0};quota=Object.assign({},SEG_N);extras=0;pending=[];typeMiss={name:0,formula:0,owl:0};used={};history=[];totalMiss=0;
+  typeRot=shuffle(['name','formula','owl']);rotI=0;board={c:[],a:[]};Q=null;parts=[];flyers=[];judge=null;busy=0;status={kind:'empty'};
+}
+const totalQ=()=>quota.A+quota.B+quota.C;
+const doneQ=()=>segDone.A+segDone.B+segDone.C;
+let rotI=0;
+function pickType(){                           // 三種題型輪流出；某題型拼錯過 → 隔一題再多出一題同題型（間隔複習）
+  const k=doneQ(),i=pending.findIndex(p=>p.due<=k);
+  if(i>=0)return pending.splice(i,1)[0].type;
+  return typeRot[rotI++%3];
+}
+function makeTray(c,a,extra){                 // 離子盤：正解＋容易搞混的＋隨機，陽、陰各 3 塊
+  const cats=[c],ans=[a];
+  const push=(arr,k)=>{if(k&&IONS[k]&&!arr.includes(k)&&arr.length<3)arr.push(k)};
+  (extra||[]).forEach(k=>push(isCat(k)?cats:ans,k));
+  (CONFUSE[c]||[]).forEach(k=>push(cats,k));(CONFUSE[a]||[]).forEach(k=>push(ans,k));
+  const allC=Object.keys(IONS).filter(k=>isCat(k)&&k!=='H'),allA=Object.keys(IONS).filter(k=>!isCat(k));
+  while(cats.length<3)push(cats,rnd(allC));
+  while(ans.length<3){const k=rnd(allA);if(c==='H'&&!H_NAMES[k])continue;push(ans,k)}
+  return shuffle(cats).concat(shuffle(ans));
+}
+function nextQuestion(){
+  if(segDone[seg]>=quota[seg]){const nx={A:'B',B:'C',C:null}[seg];
+    if(!nx){allDone();return}
+    seg=nx;
+    if(seg==='B')owlSay('一比一太簡單了。接下來的訂單，要用好幾塊才拼得平。',3.6);
+    if(seg==='C')owlSay('最後一段：多原子離子、三價離子。看你還撐不撐得住。',3.6);
+  }
+  let pool=POOL[seg].filter(e=>!used[e[2]]);if(!pool.length)pool=POOL[seg];
+  const [c,a,f]=rnd(pool);used[f]=1;const [n,m]=ratioOf(c,a);
+  let type=pickType(),owl=null;
+  if(type==='owl'){const L=owlErrors(c,a);if(L.length)owl=rnd(L);else type='name'}
+  Q={seg,type,c,a,n,m,f,name:cName(c,a),miss:0,owl,t0:nowS};
+  Q.tray=makeTray(c,a,owl?[owl.c,owl.a]:null);
+  board={c:[],a:[]};status={kind:'empty'};judge=null;
+  if(owl){for(let i=0;i<owl.n;i++)board.c.push({k:owl.c,ax:CX,ay:-80-i*30});for(let i=0;i<owl.m;i++)board.a.push({k:owl.a,ax:AX,ay:-80-i*30});
+    sfx.owl();setTimeout(()=>{if(Q&&Q.owl===owl)owlSay(rnd(OWL_TAUNT_SET),3.2)},400);evalAt=nowS+.9;Q.preload=true}
+  plateT=nowS;
+  post('progress',{step:doneQ(),total:totalQ()+1,label:'訂單 '+(doneQ()+1)+'：'+f});
+  if(doneQ()===0)setTimeout(()=>{if(state==='play'&&Q&&!board.c.length&&!board.a.length)say(Q.type==='owl'?'夜鴞寫錯了……要把熔鑄台上的塊改對。':'把左邊離子盤的離子拖到熔鑄台上！',4)},700);
+}
+const OWL_TAUNT_SET=['我寫的化學式，一定是對的。呵呵。','照我的訂單做就好。','這麼完美的化學式，你挑得出錯嗎？'];
+
+/* ========== 熔鑄台 ========== */
+const units=k=>Math.abs(IONS[k].q);
+const colUnits=s=>board[s].reduce((t,p)=>t+units(p.k),0);
+function slotY(s,i){let y=BY0;for(let j=0;j<i;j++)y+=units(board[s][j].k)*U;return y}
+function addPiece(k,fx,fy){
+  const s=isCat(k)?'c':'a';
+  if(colUnits(s)+units(k)>CAP){sfx.thud();boardShake=.4;say('放不下了！這一欄已經滿了。',2.4);return false}
+  board[s].push({k,ax:fx!=null?fx-PW/2:(s==='c'?CX:AX),ay:fy!=null?fy-units(k)*U/2:BY0-60});
+  sfx.click();changed();return true;
+}
+function changed(){status={kind:'pending'};evalAt=nowS+.45;if(Q)Q.preload=false}
+function clearBoard(){if(!board.c.length&&!board.a.length)return;board.c.concat(board.a).forEach((p,i)=>poof(p.ax+PW/2,p.ay+units(p.k)*U/2,8));board={c:[],a:[]};sfx.poof();changed()}
+function evalBoard(){
+  evalAt=0;const cu=colUnits('c'),au=colUnits('a');
+  if(!cu&&!au){status={kind:'empty'};return}
+  if(cu!==au||!cu||!au){status={kind:'unbal',cu,au};return}
+  const cs=[...new Set(board.c.map(p=>p.k))],as=[...new Set(board.a.map(p=>p.k))];
+  if(cs.length>1||as.length>1){status={kind:'mix'};sfx.snap();return}
+  const c=cs[0],a=as[0],n=board.c.length,m=board.a.length,g=gcd(n,m);
+  if(g>1){status={kind:'nsimp',raw:fStr(c,n,a,m),f:fStr(c,n/g,a,m/g)};sfx.snap();if(!Q.preload)say('填平了，可是下標還能約分……',3);return}
+  const f=fStr(c,n,a,m),nm=cName(c,a)||'（不是常見化合物）';
+  status={kind:'neutral',f,nm,c,a,t0:nowS};sfx.snap();
+  if(Q.preload){status.owlShown=true;return}      // 夜鴞放上來的那一盤：先秀出它其實是什麼，不算答案
+  if(c===Q.c&&a===Q.a)startJudge(true);else startJudge(false,f,nm);
+}
+function startJudge(ok,f,nm){
+  busy=1;judge={ok,t:0};
+  if(ok){sfx.neutral();setTimeout(()=>sfx.forge(),700)}
+  else{
+    setTimeout(()=>{sfx.wrong();boardShake=.5;redFlash=1;for(let i=0;i<26;i++)spark(SX,BY0+Math.random()*colUnits('c')*U)},650);
+    Q.miss++;totalMiss++;
+    if(Q.miss===1){typeMiss[Q.type]++;if(extras<EXTRA_MAX){extras++;quota[Q.seg]++;pending.push({type:Q.type,due:doneQ()+2})}}
+    setTimeout(()=>{owlSay(rnd(['哈！那是'+nm+'，不是'+Q.name+'。','電中性了，可惜拼錯東西。','訂單看清楚了嗎？']),3);
+      say(Q.miss>=2?'看凹凸的數目……電荷要剛好抵消。':'這是'+nm+'……不是訂單要的。',3)},900);
+  }
+}
+function stepJudge(dt){
+  if(!judge)return;judge.t+=dt;const j=judge;
+  if(j.ok){
+    if(j.t>.9&&!j.fly){j.fly=1;board.c.concat(board.a).forEach(p=>flyers.push({x:p.ax+PW/2,y:p.ay+units(p.k)*U/2,k:p.k,t:-Math.random()*.2}));}
+    if(j.t>1.5&&!j.burst){j.burst=1;furnF=1;sfx.whoosh();for(let i=0;i<30;i++)spark(FURN.x,FURN.y,true);
+      history.push({f:Q.f,name:Q.name,type:Q.type,miss:Q.miss});segDone[Q.seg]++;charMood='cheer';
+      say(rnd(['填平了！熔爐收下了！','電中性！完成一張訂單！','成功！'+Q.name+'！']),2.4);setTimeout(()=>{if(timeLeft>60&&state==='play')charMood='idle'},2200)}
+    if(j.t>2.4){judge=null;busy=0;board={c:[],a:[]};flyers=[];if(state==='play')nextQuestion()}
+  }else{
+    if(j.t>1.6){judge=null;busy=0;status.kind='wrongShown'}
+  }
+}
+function allDone(){
+  Q=null;busy=1;charMood='cheer';say('熔爐全滿了！',3);sfx.hit();
+  setTimeout(()=>owlSay('……門鎖上還有最後一道驗證。答錯一題扣二十秒。',3.2),900);
+  setTimeout(()=>{if(state==='play')showQuiz()},2300);
+}
+
+/* ========== 粒子 ========== */
+function spark(x,y,fire){const a=Math.random()*Math.PI*2,v=80+Math.random()*(fire?260:200);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(fire?160:40),life:.5+Math.random()*.5,age:0,c:fire?(Math.random()<.5?'#ffcf6a':'#ff7a3a'):(Math.random()<.5?'#ff6a4a':'#ffd27a')})}
+function poof(x,y,n=14){for(let i=0;i<n;i++){const a=Math.random()*7,v=30+Math.random()*90;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.5+Math.random()*.4,age:0,c:'rgba(200,200,190,.8)',r:3+Math.random()*4,smoke:1})}}
+function stepParts(dt){parts=parts.filter(p=>(p.age+=dt)<p.life);parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;if(!p.smoke)p.vy+=500*dt;else{p.vx*=.95;p.vy*=.95}})}
+function drawParts(){ctx.save();parts.forEach(p=>{const a=1-p.age/p.life;if(p.smoke){ctx.globalAlpha=a*.6;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r*(1+p.age*2),0,7);ctx.fill()}
+  else{ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a;ctx.fillStyle=p.c;ctx.fillRect(p.x-1.5,p.y-1.5,3,3);ctx.globalCompositeOperation='source-over'}});ctx.restore()}
+
+/* ========== 繪圖工具 ========== */
+function roundRect(x,y,w,h,r,c=ctx){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+/* 化學式：數字畫成下標，q＝電荷（畫成右上標） */
+function chemW(c,s,size,q){let w=0;c.font=`bold ${size}px ${FONT}`;const sub=`bold ${Math.round(size*.62)}px ${FONT}`;
+  for(const ch of s){c.font=/\d/.test(ch)?sub:`bold ${size}px ${FONT}`;w+=c.measureText(ch).width+(/\d/.test(ch)?1:0)}
+  if(q){c.font=sub;w+=c.measureText(chargeTxt(q)).width+2}return w}
+function drawChem(c,s,x,y,size,col='#fff4dc',align='center',q=0){
+  const w=chemW(c,s,size,q);let px=align==='center'?x-w/2:align==='right'?x-w:x;c.fillStyle=col;c.textAlign='left';
+  for(const ch of s){const d=/\d/.test(ch);c.font=d?`bold ${Math.round(size*.62)}px ${FONT}`:`bold ${size}px ${FONT}`;c.fillText(ch,px,d?y+size*.22:y);px+=c.measureText(ch).width+(d?1:0)}
+  if(q){c.font=`bold ${Math.round(size*.62)}px ${FONT}`;c.fillStyle=q>0?'#ffb3a0':'#9fd4ff';c.fillText(chargeTxt(q),px+1,y-size*.42)}
+  return w;
+}
+/* 離子塊：陽離子右緣有凹槽（失去的電子留下的洞），陰離子左緣有凸齒（多得的電子，藍光點）。凹凸數＝電荷數。多原子離子＝整塊方框。 */
+function piecePath(c,x,y,w,k,u,nd){
+  const n=units(k),h=n*u,cat=isCat(k),nh=u*.56,ni=u*.1;c.beginPath();
+  if(cat){c.moveTo(x+6,y);c.lineTo(x+w,y);
+    for(let i=0;i<n;i++){const cy=y+u*i+u/2;c.lineTo(x+w,cy-nh/2);c.lineTo(x+w-nd,cy-nh/2+ni);c.lineTo(x+w-nd,cy+nh/2-ni);c.lineTo(x+w,cy+nh/2)}
+    c.lineTo(x+w,y+h);c.lineTo(x+6,y+h);c.quadraticCurveTo(x,y+h,x,y+h-6);c.lineTo(x,y+6);c.quadraticCurveTo(x,y,x+6,y)}
+  else{c.moveTo(x,y);c.lineTo(x+w-6,y);c.quadraticCurveTo(x+w,y,x+w,y+6);c.lineTo(x+w,y+h-6);c.quadraticCurveTo(x+w,y+h,x+w-6,y+h);c.lineTo(x,y+h);
+    for(let i=n-1;i>=0;i--){const cy=y+u*i+u/2;c.lineTo(x,cy+nh/2);c.lineTo(x-nd,cy+nh/2-ni);c.lineTo(x-nd,cy-nh/2+ni);c.lineTo(x,cy-nh/2)}
+    c.closePath()}
+}
+function drawPiece(c,k,x,y,o={}){
+  const u=o.u||U,nd=o.nd||ND,w=o.w||PW,I=IONS[k],n=units(k),h=n*u,cat=isCat(k);
+  c.save();if(o.alpha!=null)c.globalAlpha=o.alpha;
+  if(o.shadow!==false){c.fillStyle='rgba(0,0,0,.35)';piecePath(c,x+3,y+4,w,k,u,nd);c.fill()}
+  const g=c.createLinearGradient(x,y,x+w,y+h);
+  if(cat){g.addColorStop(0,'#c8684a');g.addColorStop(1,'#7a2e20')}else{g.addColorStop(0,'#4d82ad');g.addColorStop(1,'#22405e')}
+  piecePath(c,x,y,w,k,u,nd);c.fillStyle=g;c.fill();c.lineWidth=1.6;c.strokeStyle=cat?'#3b130b':'#0d1f2e';c.stroke();
+  if(o.glow){c.save();c.shadowColor=o.glow;c.shadowBlur=14;c.strokeStyle=o.glow;c.lineWidth=2.4;piecePath(c,x,y,w,k,u,nd);c.stroke();c.restore()}
+  if(I.poly){const ix=cat?x+5:x+5,iw=w-10-(cat?nd:0);c.strokeStyle='#e2bd6e';c.lineWidth=2;c.strokeRect(ix,y+4,iw,h-8);c.lineWidth=1;c.strokeStyle='rgba(226,189,110,.5)';c.strokeRect(ix+3,y+7,iw-6,h-14);
+    c.fillStyle='#e2bd6e';for(const [px,py] of [[ix,y+4],[ix+iw,y+4],[ix,y+h-4],[ix+iw,y+h-4]]){c.beginPath();c.arc(px,py,2.2,0,7);c.fill()}}
+  // 凹槽裡的空位（電子被拿走）／凸齒上的電子
+  for(let i=0;i<n;i++){const cy=y+u*i+u/2;
+    if(cat){c.setLineDash([2,2]);c.strokeStyle='rgba(255,220,200,.55)';c.lineWidth=1;c.beginPath();c.arc(x+w-nd/2,cy,u*.12,0,7);c.stroke();c.setLineDash([])}
+    else{const ex=x-nd/2-1;c.save();c.globalCompositeOperation='lighter';const gg=c.createRadialGradient(ex,cy,0,ex,cy,u*.3);gg.addColorStop(0,'rgba(170,220,255,.95)');gg.addColorStop(1,'rgba(60,140,255,0)');c.fillStyle=gg;c.fillRect(ex-u*.3,cy-u*.3,u*.6,u*.6);c.restore();
+      c.fillStyle='#bfe6ff';c.beginPath();c.arc(ex,cy,u*.1,0,7);c.fill()}}
+  // 文字
+  const cxm=x+(w-(cat?nd:0))/2+(cat?0:3),size=o.size||(u>=28?18:14);
+  if(o.noText){c.restore();return}
+  if(o.showName&&h>=2*u-1){drawChem(c,I.f,cxm,y+h/2-1,size+2,'#fff4dc','center',I.q);c.font=`bold 11px ${FONT}`;c.fillStyle='rgba(255,240,215,.85)';c.textAlign='center';c.fillText(ionName(k),cxm,y+h/2+16)}
+  else if(o.showName){const nw=(c.font=`bold 10px ${FONT}`,c.measureText(ionName(k)).width),cw=chemW(c,I.f,size,I.q),tot=cw+6+nw,sx=cxm-tot/2;
+    drawChem(c,I.f,sx,y+h/2+size*.36,size,'#fff4dc','left',I.q);c.font=`bold 10px ${FONT}`;c.fillStyle='rgba(255,240,215,.8)';c.textAlign='left';c.fillText(ionName(k),sx+cw+6,y+h/2+4)}
+  else drawChem(c,I.f,cxm,y+h/2+size*.36,size,'#fff4dc','center',I.q);
+  c.restore();
+}
+const showNames=()=>Q&&(Q.type!=='name'||Q.miss>=1);
+const showNums=()=>Q&&(Q.miss>=2||hintsOpened>0);
+
+/* ========== 場景 ========== */
+function brassPanel(x,y,w,h,a=.9){ctx.save();ctx.fillStyle=`rgba(16,22,22,${a})`;roundRect(x,y,w,h,12);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=2.5;ctx.stroke();
+  ctx.strokeStyle='rgba(226,189,110,.25)';ctx.lineWidth=1;roundRect(x+5,y+5,w-10,h-10,9);ctx.stroke();
+  ctx.fillStyle='#c9a35a';for(const [px,py] of [[x+10,y+10],[x+w-10,y+10],[x+10,y+h-10],[x+w-10,y+h-10]]){ctx.beginPath();ctx.arc(px,py,2.6,0,7);ctx.fill()}ctx.restore()}
+let plateT=0;
+function drawPlate(t){
+  if(!Q&&state!=='play')return;brassPanel(PLATE.x,PLATE.y,PLATE.w,PLATE.h,.92);
+  const cx=PLATE.x+PLATE.w/2;ctx.textAlign='center';
+  if(!Q){ctx.font=`bold 18px ${FONT}`;ctx.fillStyle='#ffe08a';ctx.fillText(state==='play'?'熔爐已滿 ✔':'',cx,PLATE.y+44);drawProgress(t);return}
+  const k=Math.min(1,(nowS-plateT)/.35);ctx.save();ctx.globalAlpha=k;
+  const lab={name:'訂單：照中文名拼出化學式',formula:'訂單：照化學式挑出離子拼起來',owl:'夜鴞的錯式：把熔鑄台改對'}[Q.type],seg={A:'第一段 1:1',B:'第二段 多塊',C:'第三段 魔王級'}[Q.seg];
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=Q.type==='owl'?'#c9a8ff':'#d9c9a0';ctx.textAlign='left';ctx.fillText(lab,PLATE.x+16,PLATE.y+22);
+  ctx.textAlign='right';ctx.fillStyle='#a99f8a';ctx.fillText(seg,PLATE.x+PLATE.w-16,PLATE.y+22);
+  const y=PLATE.y+52;
+  if(Q.type==='name'){ctx.font=`bold 28px ${FONT}`;ctx.fillStyle='#ffe08a';ctx.textAlign='center';ctx.fillText(Q.name,cx,y)}
+  else if(Q.type==='formula')drawChem(ctx,Q.f,cx,y,30,'#ffe08a');
+  else{ctx.font=`bold 22px ${FONT}`;const t1=Q.name+'＝',w1=ctx.measureText(t1).width,f=fStr(Q.owl.c,Q.owl.n,Q.owl.a,Q.owl.m),w2=chemW(ctx,f,26),x0=cx-(w1+w2)/2;
+    ctx.textAlign='left';ctx.fillStyle='#ffe08a';ctx.font=`bold 22px ${FONT}`;ctx.fillText(t1,x0,y);drawChem(ctx,f,x0+w1,y,26,'#d6b8ff','left');
+    ctx.strokeStyle='rgba(255,90,70,.9)';ctx.lineWidth=2.5;const wob=Math.sin(t*3)*2;ctx.beginPath();ctx.moveTo(x0+w1-4,y+6+wob);ctx.quadraticCurveTo(x0+w1+w2/2,y+12,x0+w1+w2+6,y+5-wob);ctx.stroke();
+    ctx.font=`bold 11px ${FONT}`;ctx.fillStyle='#ff9a8a';ctx.textAlign='right';ctx.fillText('✗ 有錯',PLATE.x+PLATE.w-16,y)}
+  ctx.restore();drawProgress(t);
+}
+function drawProgress(t){                     // 訂單燒瓶：拼對的亮起來
+  const n=totalQ(),d=doneQ(),x0=PLATE.x+PLATE.w-24-(n-1)*16,y=PLATE.y+PLATE.h-14;
+  for(let i=0;i<n;i++){const x=x0+i*16,on=i<d,cur=i===d&&Q;
+    ctx.fillStyle=on?'#ffcf6a':cur?'rgba(255,215,120,'+(.35+.3*Math.sin(t*5))+')':'rgba(60,70,70,.9)';ctx.strokeStyle='#b88f45';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.moveTo(x-2,y-7);ctx.lineTo(x+2,y-7);ctx.lineTo(x+2,y-3);ctx.lineTo(x+6,y+5);ctx.lineTo(x-6,y+5);ctx.lineTo(x-2,y-3);ctx.closePath();ctx.fill();ctx.stroke();
+    if(on){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,200,100,.25)';ctx.beginPath();ctx.arc(x,y,9,0,7);ctx.fill();ctx.restore()}}
+}
+function trayTile(i){const k=Q.tray[i],col=isCat(k)?0:1,row=Q.tray.filter((q,j)=>j<i&&isCat(q)===isCat(k)).length;
+  return {k,x:TRAY.x+18+col*138,y:TRAY.y+46+row*76,w:118,h:64}}
+function drawTray(t){
+  brassPanel(TRAY.x,TRAY.y,TRAY.w,TRAY.h,.86);
+  ctx.font=`bold 15px ${FONT}`;ctx.fillStyle='#ffe08a';ctx.textAlign='center';ctx.fillText('離子盤',TRAY.x+TRAY.w/2,TRAY.y+26);
+  ctx.font=`bold 11px ${FONT}`;ctx.fillStyle='#e8a08a';ctx.fillText('陽離子',TRAY.x+77,TRAY.y+40);ctx.fillStyle='#9fc8ee';ctx.fillText('陰離子',TRAY.x+215,TRAY.y+40);
+  if(!Q)return;
+  for(let i=0;i<Q.tray.length;i++){const b=trayTile(i),n=units(b.k),u=Math.min(18,48/n),cat=isCat(b.k);
+    ctx.fillStyle='rgba(0,0,0,.3)';roundRect(b.x,b.y,b.w,b.h,8);ctx.fill();ctx.strokeStyle='rgba(184,143,69,.5)';ctx.lineWidth=1;ctx.stroke();
+    drawPiece(ctx,b.k,b.x+(cat?6:20),b.y+(b.h-n*u)/2,{u,nd:8,w:34,shadow:false,noText:true});   // 迷你形狀：看凹凸數
+    drawChem(ctx,IONS[b.k].f,b.x+82,b.y+(showNames()?31:39),19,'#fff4dc','center',IONS[b.k].q);
+    if(showNames()){ctx.font=`bold 10px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.textAlign='center';ctx.fillText(ionName(b.k),b.x+82,b.y+50)}}
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='rgba(217,201,160,.7)';ctx.textAlign='center';ctx.fillText('拖到熔鑄台；拖出台外＝拿掉',TRAY.x+TRAY.w/2,TRAY.y+TRAY.h-12);
+}
+function drawBoard(t){
+  const bs=boardShake>0?Math.sin(t*70)*5*boardShake:0;
+  ctx.save();ctx.translate(bs,0);
+  brassPanel(BOARD.x,BOARD.y,BOARD.w,BOARD.h,.88);
+  ctx.font=`bold 13px ${FONT}`;ctx.textAlign='center';ctx.fillStyle='#e8a08a';ctx.fillText('陽離子 ⊕（凹槽）',CX+PW/2-6,BOARD.y+24);ctx.fillStyle='#9fc8ee';ctx.fillText('陰離子 ⊖（凸齒）',AX+PW/2+4,BOARD.y+24);
+  // 底格：每格一個電荷
+  ctx.strokeStyle='rgba(184,143,69,.18)';ctx.lineWidth=1;for(let i=0;i<=CAP;i++){ctx.beginPath();ctx.moveTo(CX-6,BY0+i*U);ctx.lineTo(AX+PW+6,BY0+i*U);ctx.stroke()}
+  ctx.strokeStyle='rgba(226,189,110,.35)';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(SX,BY0-6);ctx.lineTo(SX,BY0+CAP*U+4);ctx.stroke();ctx.setLineDash([]);
+  const neutral=status.kind==='neutral'||status.kind==='nsimp'||(judge&&judge.ok);
+  if(neutral){ctx.save();ctx.globalCompositeOperation='lighter';const hh=colUnits('c')*U,gg=ctx.createLinearGradient(SX-30,0,SX+30,0);gg.addColorStop(0,'rgba(255,210,120,0)');gg.addColorStop(.5,`rgba(255,220,140,${.4+.25*Math.sin(t*6)})`);gg.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=gg;ctx.fillRect(SX-30,BY0,60,hh);ctx.restore()}
+  // 塊
+  const cu=colUnits('c'),au=colUnits('a'),fly=judge&&judge.fly;
+  if(!fly){
+    for(const s of ['c','a'])board[s].forEach((p,i)=>{const ty=slotY(s,i),tx=s==='c'?CX:AX;
+      let wob=0;if(!neutral&&cu&&au&&cu!==au){const r0=(ty-BY0)/U,r1=r0+units(p.k);const mis=s==='c'?r1>au:r1>cu;if(mis)wob=Math.sin(t*30+i)*1.3}   // 沒卡到的塊在抖
+      const glow=judge&&!judge.ok&&judge.t>.6?'#ff5a45':neutral?'#ffd27a':null;
+      drawPiece(ctx,p.k,p.ax+wob,p.ay,{showName:showNames(),glow})});
+    // 沒填到的凹槽（橘光）／沒卡到的凸齒（紅光）
+    const pulse=.5+.5*Math.sin(t*6);
+    if(!neutral)for(let r=0;r<Math.max(cu,au);r++){const cy=BY0+r*U+U/2;
+      if(r<cu&&r>=au&&board.c.length&&allSettled('c')){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(SX-ND/2,cy,0,SX-ND/2,cy,16);g.addColorStop(0,`rgba(255,170,60,${.55+.35*pulse})`);g.addColorStop(1,'rgba(255,150,40,0)');ctx.fillStyle=g;ctx.fillRect(SX-ND/2-16,cy-16,32,32);ctx.restore()}
+      if(r<au&&r>=cu&&board.a.length&&allSettled('a')){ctx.save();ctx.strokeStyle=`rgba(255,80,60,${.5+.4*pulse})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(SX-ND/2,cy,11,0,7);ctx.stroke();ctx.restore()}}
+  }
+  // 電荷計數（答錯兩次或看過筆記後才出現）
+  if(Q&&showNums()&&(cu||au)){ctx.font=`bold 14px ${FONT}`;ctx.textAlign='center';ctx.fillStyle='#ffb3a0';ctx.fillText(`正電 +${cu}`,CX+PW/2-6,BOARD.y+BOARD.h-12);ctx.fillStyle=cu===au?'#9dffb5':'#ffe08a';ctx.fillText(cu===au?'＝':'≠',SX,BOARD.y+BOARD.h-12);ctx.fillStyle='#9fd4ff';ctx.fillText(`負電 −${au}`,AX+PW/2+4,BOARD.y+BOARD.h-12)}
+  if(!board.c.length&&!board.a.length&&Q&&!fly){ctx.font=`bold 14px ${FONT}`;ctx.fillStyle='rgba(217,201,160,.55)';ctx.textAlign='center';ctx.fillText('把離子拖到這裡',SX,BY0+130);ctx.font=`12px ${FONT}`;ctx.fillText('凹槽全部被凸齒填平＝電中性',SX,BY0+152)}
+  if(redFlash>0){ctx.fillStyle=`rgba(255,40,30,${.25*redFlash})`;roundRect(BOARD.x,BOARD.y,BOARD.w,BOARD.h,12);ctx.fill()}
+  ctx.restore();
+  // 清空按鈕
+  if(Q&&!busy&&(board.c.length||board.a.length)){ctx.fillStyle='rgba(40,24,18,.9)';roundRect(CLR.x,CLR.y,CLR.w,CLR.h,10);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke();ctx.font=`bold 14px ${FONT}`;ctx.fillStyle='#f1e6cf';ctx.textAlign='center';ctx.fillText('↺ 清空',CLR.x+CLR.w/2,CLR.y+20)}
+}
+const allSettled=s=>board[s].every((p,i)=>Math.abs(p.ay-slotY(s,i))<2&&Math.abs(p.ax-(s==='c'?CX:AX))<2);
+function drawOut(t){
+  brassPanel(OUT.x,OUT.y,OUT.w,OUT.h,.88);const cx=OUT.x+OUT.w/2;
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.textAlign='center';ctx.fillText('熔爐讀數',cx,OUT.y+22);
+  const S=status;let l1='',l1c='#d9c9a0';
+  if(!Q){if(state==='play'){ctx.font=`bold 16px ${FONT}`;ctx.fillStyle='#9dffb5';ctx.fillText('全部完成',cx,OUT.y+80)}return}
+  if(judge&&judge.ok||S.kind==='neutral'||S.kind==='wrongShown'){
+    const k=Math.min(1,(nowS-(S.t0||nowS))/.5),f=S.f||Q.f,nm=S.nm||Q.name,okk=(judge&&judge.ok)||(S.c===Q.c&&S.a===Q.a);
+    ctx.save();ctx.globalAlpha=k;drawChem(ctx,f,cx,OUT.y+76,34,okk?'#ffe08a':(S.owlShown?'#d6b8ff':'#ff9a8a'));
+    ctx.font=`bold 15px ${FONT}`;ctx.fillStyle=okk?'#ffe08a':'#ffb3a0';ctx.textAlign='center';ctx.fillText(nm,cx,OUT.y+104);ctx.restore();
+    l1=okk?'✔ 電中性・最簡整數比':S.owlShown?'這其實是'+nm+'，不是'+Q.name:'✗ 拼成別的東西了';l1c=okk?'#9dffb5':S.owlShown?'#c9a8ff':'#ff9a8a';
+  }else if(S.kind==='nsimp'){drawChem(ctx,S.raw,cx,OUT.y+76,30,'#ffd27a');ctx.strokeStyle='rgba(255,120,90,.9)';ctx.lineWidth=2;const w=chemW(ctx,S.raw,30);ctx.beginPath();ctx.moveTo(cx-w/2-4,OUT.y+68);ctx.lineTo(cx+w/2+4,OUT.y+60);ctx.stroke();
+    l1='電中性 ✔，但不是最簡整數比';l1c='#ffd27a';ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd27a';ctx.textAlign='center';ctx.fillText('下標要約到最簡',cx,OUT.y+104)}
+  else if(S.kind==='mix'){l1='一種化合物：一種陽離子＋一種陰離子';l1c='#ffd27a';ctx.font=`bold 24px ${FONT}`;ctx.fillStyle='#ffd27a';ctx.textAlign='center';ctx.fillText('？',cx,OUT.y+82)}
+  else if(S.kind==='unbal'){const cu=S.cu,au=S.au;ctx.font=`bold 16px ${FONT}`;ctx.textAlign='center';
+    if(!cu||!au){ctx.fillStyle='#ffd27a';ctx.fillText(!cu?'還沒有陽離子':'還沒有陰離子',cx,OUT.y+80)}
+    else{ctx.fillStyle=cu>au?'#ffb070':'#ff8a7a';ctx.fillText(cu>au?'還有凹槽是空的':'有凸齒沒地方卡',cx,OUT.y+72);
+      if(showNums()){ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.fillText(`差 ${Math.abs(cu-au)} 格`,cx,OUT.y+96)}}
+    l1='還不是電中性';l1c='#ffb070'}
+  else{ctx.font=`bold 14px ${FONT}`;ctx.fillStyle='rgba(217,201,160,.6)';ctx.textAlign='center';ctx.fillText(S.kind==='pending'?'讀取中…':'等待離子',cx,OUT.y+80)}
+  if(l1){ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=l1c;ctx.textAlign='center';ctx.fillText(l1,cx,OUT.y+OUT.h-14)}
+}
+function drawFlyers(dt){flyers.forEach(f=>{f.t+=dt;if(f.t<0)return;const k=Math.min(1,f.t/.6),e=k*k,x=f.x+(FURN.x-f.x)*e,y=f.y+(FURN.y-f.y)*e-Math.sin(k*Math.PI)*90;
+  if(k<1){ctx.save();ctx.translate(x,y);ctx.scale(1-k*.75,1-k*.75);drawPiece(ctx,f.k,-PW/2,-units(f.k)*U/2,{glow:'#ffd27a',shadow:false});ctx.restore()}})}
+function drawFurnace(t){if(furnF<=0&&!['door','ending','win'].includes(state))return;const a=Math.max(furnF,['door','ending','win'].includes(state)?.6:0);
+  ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(FURN.x,FURN.y,4,FURN.x,FURN.y,120);g.addColorStop(0,`rgba(255,200,90,${.8*a})`);g.addColorStop(1,'rgba(255,120,40,0)');ctx.fillStyle=g;ctx.fillRect(FURN.x-130,FURN.y-130,260,260);ctx.restore()}
+function drawDrag(t){if(!drag)return;const u=units(drag.k);drawPiece(ctx,drag.k,drag.x-PW/2,drag.y-u*U/2,{showName:showNames(),glow:inBoard(drag.x,drag.y)?'#9dffb5':null,alpha:.95})}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#b5523a';ctx.fillRect(x+6,y+20,14,18);ctx.fillStyle='#3f6f96';ctx.fillRect(x+22,y+20,14,18);
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記5',x+7,y+13);ctx.fillText('+ = −',x+8,y+52);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH,w=img.width*hgt/img.height;
+  let cx=CHX,y=CHB-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer')y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-48;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.textAlign='left';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 工坊的顏色：遊戲中整間是灰暗的。過關：光從熔鑄台湧出 → 顏色一圈圈擴散回來 → 兩盞油燈依序點亮 → 黃銅管線發金光 → 熔爐燒旺。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,14,0,0,7);ctx.fill()});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.5:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  const g=ctx.createRadialGradient(cx,cy,5,cx,cy,280);g.addColorStop(0,`rgba(255,235,180,${.5*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-280,cy-280,560,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:cx-120+Math.random()*240,y:cy-140+Math.random()*280,vx:(Math.random()-.5)*40,vy:-10-Math.random()*20,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function drawFusedEnd(t){                      // 過關後熔鑄台中央留下一顆發光的結晶（剛才的最後一道化學式）
+  const T=endT();if(T<0)return;const a=T>=99?1:Math.min(1,T/1.2);ctx.save();ctx.globalAlpha=a;ctx.globalCompositeOperation='lighter';
+  const g=ctx.createRadialGradient(DOORC.x,DOORC.y,2,DOORC.x,DOORC.y,60);g.addColorStop(0,'rgba(255,250,220,.9)');g.addColorStop(.4,'rgba(255,210,120,.5)');g.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(DOORC.x,DOORC.y,60,0,7);ctx.fill();ctx.restore()}
+function render(t,dt){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawFurnace(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0&&state!=='login'&&state!=='story'){ctx.save();ctx.globalAlpha=uiA;drawTray(t);drawBoard(t);drawOut(t);drawPlate(t);ctx.restore()}
+  drawRays(t);drawFusedEnd(t);drawPoster(t);
+  drawFlyers(dt);drawParts();drawChar(t);drawDrag(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+const sfx={
+  click:()=>{tone(620,.05,'square',.05);tone(980,.06,'triangle',.06,.03)},
+  snap:()=>{tone(1200,.04,'square',.08);noise(.06,.3,2600);tone(400,.12,'triangle',.12,.03)},
+  neutral:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.3,'triangle',.13,i*.07))},
+  forge:()=>{noise(.5,.25,700);tone(180,.5,'sawtooth',.06,0,90)},
+  whoosh:()=>{noise(.9,.4,500);tone(90,.7,'sine',.3,0,50);[784,988,1175].forEach((f,i)=>tone(f,.4,'triangle',.1,.25+i*.08))},
+  poof:()=>{noise(.25,.25,3000)},
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05);noise(.3,.3,5000)},
+  thud:()=>{noise(.4,.4,200);tone(70,.3,'sine',.4,0,40)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【物質域・熔爐工坊】熔爐只剩一點餘火。熔鑄台上，凹凹凸凸的離子塊散了一地。'},
+  {who:'lin',signal:true,text:'{name}，那是離子拼圖。陽離子失去電子，邊上留下凹槽；陰離子多了電子，長出凸齒。'},
+  {who:'linS',signal:true,text:'凹槽全部被凸齒填平，正負電剛好抵消，化學式就成立了。熔爐要吃滿訂單才會重新點燃——（訊號雜音）'},
+  {who:'owl',text:'訂單我寫好了。照著拼就行……當然，我寫的不一定是對的。呵呵呵。'},
+  {who:'me',text:'先看訂單，再從離子盤把離子拖上熔鑄台。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】熔爐轟地燒旺，工坊一圈一圈恢復了顏色，火光裡浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候我胃痛，爸爸從抽屜拿出胃藥，指著盒子上的小字：「氫氧化鋁，Al(OH)₃。」'},
+  {who:'lin',text:'他說：「鋁拿出三份正電，一個氫氧根只收一份，所以要三個，才剛好扯平。」那天我第一次覺得，字母也會手牽手。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+const inBoard=(x,y)=>x>BOARD.x-20&&x<BOARD.x+BOARD.w+20&&y>BOARD.y-10&&y<BOARD.y+BOARD.h+10;
+function pieceAt(x,y){for(const s of ['c','a'])for(let i=board[s].length-1;i>=0;i--){const p=board[s][i],h=units(p.k)*U;if(x>p.ax-ND&&x<p.ax+PW&&y>p.ay&&y<p.ay+h)return [s,i]}return null}
+function tileAt(x,y){if(!Q)return null;for(let i=0;i<Q.tray.length;i++){const b=trayTile(i);if(x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h)return b.k}return null}
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動物件（離子塊、離子盤、清空），筆記海報最後
+  if(state==='play'&&Q&&!busy){
+    const k=tileAt(x,y);if(k){drag={k,x,y,sx:x,sy:y,from:'tray'};cv.setPointerCapture(e.pointerId);sfx.click();return}
+    const hit=pieceAt(x,y);if(hit){const [s,i]=hit,p=board[s].splice(i,1)[0];drag={k:p.k,x,y,sx:x,sy:y,from:'board'};cv.setPointerCapture(e.pointerId);sfx.click();changed();return}
+    if(x>CLR.x&&x<CLR.x+CLR.w&&y>CLR.y&&y<CLR.y+CLR.h&&(board.c.length||board.a.length)){clearBoard();return}
+  }
+  if(hintReady&&x>POSTER.x-6&&x<POSTER.x+POSTER.w+6&&y>POSTER.y-6&&y<POSTER.y+POSTER.h+6&&['play'].includes(state)){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=pos(e);drag.x=x;drag.y=y});
+function endDrag(){
+  if(!drag)return;const d=drag;drag=null;const tap=Math.hypot(d.x-d.sx,d.y-d.sy)<8;
+  if(state!=='play'||!Q||busy)return;
+  if(d.from==='tray'){if(tap)addPiece(d.k);else if(inBoard(d.x,d.y))addPiece(d.k,d.x,d.y);else sfx.poof()}
+  else{if(inBoard(d.x,d.y)&&!tap){addPiece(d.k,d.x,d.y)}else{poof(d.x,d.y);sfx.poof()}}   // 從台上拖出去（或點一下）＝拿掉
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function stepBoard(dt){
+  for(const s of ['c','a'])board[s].forEach((p,i)=>{const tx=s==='c'?CX:AX,ty=slotY(s,i),k=1-Math.pow(.0005,dt);
+    const was=Math.abs(p.ay-ty)>2||Math.abs(p.ax-tx)>2;p.ax+=(tx-p.ax)*k;p.ay+=(ty-p.ay)*k;
+    if(was&&Math.abs(p.ay-ty)<=2&&Math.abs(p.ax-tx)<=2){p.ax=tx;p.ay=ty;tone(1500,.03,'square',.04)}});
+  if(evalAt&&nowS>=evalAt&&allSettled('c')&&allSettled('a')&&!busy)evalBoard();
+  boardShake=Math.max(0,boardShake-dt*1.4);redFlash=Math.max(0,redFlash-dt*1.2);furnF=Math.max(0,furnF-dt*.6);
+}
+
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  const u=26;
+  // 左：Mg²⁺ ＋ 2 個 Cl⁻ → MgCl₂
+  drawPiece(c,'Mg',40,40,{u,nd:11,w:96,showName:true,size:16});drawPiece(c,'Cl',136,40,{u,nd:11,w:96,size:16});drawPiece(c,'Cl',136,40+u,{u,nd:11,w:96,size:16});
+  c.font=`bold 15px ${FONT}`;c.fillStyle='#3a2a18';c.textAlign='center';c.fillText('+2 ＝ −1 −1',136,124);drawChem(c,'MgCl2',136,160,28,'#7a2e20');
+  // 右：Al³⁺ ×2 ＋ O²⁻ ×3 → Al₂O₃
+  const x0=340;drawPiece(c,'Al',x0,24,{u:22,nd:10,w:90,size:15});drawPiece(c,'Al',x0,24+66,{u:22,nd:10,w:90,size:15});
+  for(let i=0;i<3;i++)drawPiece(c,'O',x0+90,24+i*44,{u:22,nd:10,w:90,size:15});
+  c.font=`bold 14px ${FONT}`;c.fillStyle='#3a2a18';c.textAlign='center';c.fillText('+3+3 ＝ −2−2−2',x0+90,176);drawChem(c,'Al2O3',x0+90,210,26,'#7a2e20');
+  c.font=`bold 13px ${FONT}`;c.textAlign='left';c.fillStyle='#7a2e20';c.fillText('凹槽 ＝ 失去的電子',20,206);c.fillStyle='#22405e';c.fillText('凸齒 ＝ 多得的電子',20,224);
+}
+
+/* ========== 觀念題（隨機抽一題） ========== */
+const QUIZ=[
+  {text:'鎂離子是 Mg²⁺、氯離子是 Cl⁻。為什麼氯化鎂的化學式是 MgCl₂，要兩個 Cl⁻？',art:['Mg','Cl','Cl'],
+    opts:[['Mg²⁺ 帶 2 個正電荷，要 2 個 Cl⁻ 的負電荷才會電中性',true],['氯是氣體，氯原子一定兩個兩個成對',false],['鎂比氯重，要兩個氯才能平衡質量',false],['Cl⁻ 帶 2 個負電荷，所以要寫 2',false]],
+    hint:'化合物整體不帶電：陽離子的正電總數＝陰離子的負電總數。+2 要幾個 −1 才抵消？'},
+  {text:'氫氧化鈣的化學式寫成 Ca(OH)₂。這個括號和右下角的 2 是什麼意思？',art:['Ca','OH','OH'],
+    opts:[['OH⁻ 是一整塊多原子離子，括號外的 2 表示有 2 個 OH⁻',true],['只有 H 有 2 個，O 只有 1 個',false],['Ca 有 2 個',false],['括號裡的原子不帶電，可以省略',false]],
+    hint:'多原子離子是一整塊，不能拆開。用到 2 塊以上時，整塊加括號，下標寫在括號外面。'},
+  {text:'某金屬離子 M³⁺ 和氧離子 O²⁻ 結合成化合物，化學式應該是？',art:['Al','O'],
+    opts:[['M₂O₃',true],['M₃O₂',false],['MO',false],['M₂O₆',false]],
+    hint:'正電總數＝負電總數：2 個 M³⁺ 是 +6，要幾個 O²⁻（每個 −2）？M₃O₂ 是 +9 和 −4。'},
+];
+let qWrong=0,QZ=null;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);
+  if(QZ===QUIZ[2]){const u=28,o={u,nd:12,w:120,size:18};
+    const drawM=(x,y)=>{drawPiece(c,'Al',x,y,o);const g=c.createLinearGradient(x,y,x+90,y+3*u);g.addColorStop(0,'#c0624a');g.addColorStop(1,'#8a3424');c.fillStyle=g;c.fillRect(x+14,y+u-2,80,u+4);drawChem(c,'M',x+54,y+1.5*u+7,22,'#fff4dc','center',3)};
+    drawM(150,16);drawM(150,16+3*u);c.font=`bold 30px ${FONT}`;c.fillStyle='#ffd27a';c.textAlign='center';c.fillText('？',340,110);
+    c.font=`bold 16px ${FONT}`;c.fillText('要幾個 O²⁻ 才填得平？',460,110);return}
+  const u=40,o={u,nd:16,w:140,size:22},[a,b,b2]=QZ.art,hh=(b2?2:units(b))*u,y0=(200-hh)/2;
+  drawPiece(c,a,150,y0,o);drawPiece(c,b,290,y0,o);if(b2)drawPiece(c,b2,290,y0+u,o);
+  c.font=`bold 18px ${FONT}`;c.fillStyle='#ffd27a';c.textAlign='left';c.fillText('→ 填平＝電中性',450,106);
+}
+function showQuiz(){
+  state='quiz';qWrong=0;QZ=rnd(QUIZ);$('qhint').style.display='none';$('qhint').textContent='📜 '+QZ.hint;$('qtext').textContent=QZ.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.innerHTML='ABCD'[k]+'. '+QZ.opts[i][0].replace(/([A-Za-z])(\d)/g,'$1<sub>$2</sub>');b.dataset.ok=QZ.opts[i][1]?'1':'0';b.onclick=()=>answer(b,QZ.opts[i][1],QZ.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('熔爐點燃了！！',3);sfx.door();post('progress',{step:totalQ()+1,total:totalQ()+1,label:'觀念題'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:QUIZ.indexOf(QZ)+1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(txt==='M₃O₂'?'M₃O₂？+9 對 −4，熔爐會炸的。':txt.includes('成對')?'Cl₂ 是氯氣，不是氯離子。':'錯了。拼了半天，還是沒懂？',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';drag=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];newRun();
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';nextQuestion();
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'matter5',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+function solveNow(){if(state!=='play'||!Q||busy)return;board={c:[],a:[]};for(let i=0;i<Q.n;i++)board.c.push({k:Q.c,ax:CX,ay:BY0-40});for(let i=0;i<Q.m;i++)board.a.push({k:Q.a,ax:AX,ay:BY0-40});changed()}
+$('btnSolve').onclick=solveNow;
+// 給自動測試用（不影響遊戲）
+window.__m5={get Q(){return Q},get state(){return state},get board(){return board},get busy(){return busy},get status(){return status},get history(){return history},
+  tilePt:k=>{const i=Q.tray.indexOf(k);if(i<0)return null;const b=trayTile(i);return [b.x+b.w/2,b.y+b.h/2]},
+  piecePt:(s,i)=>{const p=board[s][i];return [p.ax+PW/2-10,p.ay+units(p.k)*U/2]},boardPt:()=>[SX,BY0+150],clearPt:()=>[CLR.x+CLR.w/2,CLR.y+CLR.h/2],
+  POOL,owlErrors,ratioOf,debugQ:(type,sg)=>{if(sg)seg=sg;pending=[{type,due:0}];segDone[seg]=Math.min(segDone[seg],quota[seg]-1);nextQuestion()},showQuiz,fStr,cName,IONS,CONFUSE,makeTray,CAP,solveNow,get quota(){return quota},totalQ,doneQ};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='5';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state==='play'){stepBoard(dt);stepJudge(dt)}
+  stepParts(dt);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;
+      $('wDone').innerHTML='拼出：'+history.map(h=>chemHTML(h.f)).join('、');$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t,dt);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>

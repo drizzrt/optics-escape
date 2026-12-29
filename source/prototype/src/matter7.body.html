@@ -1,0 +1,653 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="cur"></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚗️ 格物之塔：物質域</h2>
+  <p>第 7 關試作：配平天平。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入熔爐工坊</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 物質筆記・第 7 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>配平化學反應式：</b>只能改化學式<b>前面的係數</b>，不能改<b>右下角的下標</b>。改了下標就變成別的物質（H₂O 是水，H₂O₂ 是雙氧水）。</p>
+  <p>箭頭兩邊<b>每一種原子的數目都要相等</b>；係數取<b>最簡整數比</b>，係數 1 省略不寫。</p>
+  <p class="help">原子只是重新排列組合，不會憑空出現或消失，所以反應前後總質量相等（質量守恆定律）。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint">📜 質量守恆：反應前後原子的種類和數目都不變，所以「反應物總質量 ＝ 生成物總質量」。4 g ＋ 32 g ＝ ？</div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 格式化！</h2>
+  <p>夜鴞：「時間到。天平歪了，就讓它永遠歪著吧。」</p>
+  <p class="help">你被打散成像素碎片。試作版直接在本關重來，兩條反應式都會重新抽。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 物質域第 7 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「物質筆記」<b>7 / 7</b>　＋　⚗️ 核心碎片 <b>7 / 7</b></p></div>
+  <p>下一層：<b>元素熔爐</b>（物質域魔王）。夜鴞的訂單輸送帶已經開始轉了。</p>
+  <button class="big" id="btnAgain">再玩一次第 7 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}
+/* 夜鴞小彈窗改到左上（門上方的空牆），不要蓋住右邊的反應式銅板 */#owlPop{right:auto;left:1.6%;top:10%;transform:translateX(-30px)}#owlPop.show{transform:none}#owlPop div{order:1;max-width:13em}</style>
+<script>
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+/*__CHEM__*/
+
+/* ========== 題庫檢查（題庫在檔案最上方的 BANK；不合格的題目跳過）========== */
+const POOL=[];
+BANK.forEach((b,i)=>{const r=checkEntry(b);if(!r.ok){console.warn('[matter7 題庫] 第 '+(i+1)+' 題跳過：'+r.err,b);return}
+  if(b.owl&&!r.owl)console.warn('[matter7 題庫] 第 '+(i+1)+' 題的夜鴞版不能用：'+r.owlErr,b);r.no=i+1;POOL.push(r)});
+
+/* ========== 場景座標（背景 matter7_bg_front.jpg 1376×768 → 1024×571；正面平視的熔爐工坊石牆）==========
+   左：拱頂鐵門（x 143–365、y 149–487，上緣半圓圓心 (254,260) 半徑 111），門中央圓形銅鎖盤 (252,320)。
+   中右：空牆 → 反應式銅板（上）、黃銅天平（中）、原子計數板（下）。 */
+const W=1024,H=571;
+const DOOR={x:143,y:149,w:222,h:338,cx:254,cy:260,r:111};
+const LAMPS=[{x:222,y:292},{x:284,y:292}];      // 門上鎖盤的兩顆指示燈：第一道、第二道鎖
+const PLATE={x:384,y:60,w:628,h:106};           // 反應式銅板
+const PIV={x:700,y:224},BEAM=205,HANG=88,PANW=190,BASEY=414,MS=1.65;   // MS＝盤上分子的放大倍率
+const TALLY={x:384,y:426,w:532};
+const POSTER={x:86,y:196,w:44,h:58};             // 筆記貼在門左邊的石柱上
+const CHX=972,CHB=566,CHH=180;
+const LANT=[{x:463,y:188,on:.7},{x:988,y:188,on:1.15}];
+const HINT_AT=120,CMAX=6;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 遊戲規則 ==========
+   段A：抽一條反應式（題庫任一題），只能調係數（1–6）。天平：兩邊總質量＝Σ 係數×式量（原子量：國中課本值）。
+     每種原子左右數目都相等 → 天平水平；再檢查係數最簡整數比（gcd＝1）才算開鎖。（係數全部同乘 2 也平衡，但鎖卡住。）
+     起始係數：全部 1；若全部 1 就已經平衡（C＋O₂ 這類），改成全部 2（平衡但不是最簡 → 要學生約分）。
+   段B：抽另一條「有夜鴞版」的反應式。夜鴞偷改了一個化學式的下標，配出一條「平衡」的式子：天平水平，但門的物質鑑定燈報警。
+     學生對照文字反應式，點出被改的化學式（翻牌）→ 還原下標、係數歸 1 → 自己用係數配平。
+   題目驗證（tools/matter7_verify.js）：每題 1–6 之內只有一組最簡解；夜鴞版只改一個化學式的下標且平衡。 */
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+let RA=null,RB=null,R=null;                    // 段A、段B 題目；R＝目前銅板上的題目
+let locks={},fsNow=[],co=[],mols=[],stage='A',wrongB=0,ang=0,angV=0,evalAt=0,jam=null,lampT=[0,0],fly=null,flips={},stamp=null,ribbon=null,restore=null,okFx=null,lockSaid=0,jamSaid=false,wordPulse=false,alarmB=false;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0;
+function newLayout(){
+  const withOwl=POOL.filter(r=>r.owl),src=withOwl.length?withOwl:POOL;
+  RB=src[Math.floor(Math.random()*src.length)];
+  const restA=POOL.filter(r=>r!==RB);RA=restA.length?restA[Math.floor(Math.random()*restA.length)]:RB;
+  stage='A';wrongB=0;jam=null;locks={};lampT=[0,0];fly=null;flips={};stamp=null;ribbon=null;restore=null;okFx=null;jamSaid=false;wordPulse=false;alarmB=false;crawl=0;
+  loadEq(RA,RA.fs,startCo(RA));
+}
+function startCo(r){const one=r.fs.map(()=>1);return isBal(r.fs,r.nl,one)?r.fs.map(()=>2):one}
+function loadEq(r,fs,c){R=r;fsNow=fs.slice();co=c.slice();mols=co.map(n=>Array.from({length:n},()=>-9));ang=tiltTarget();angV=0;evalAt=0;jam=null}
+
+/* ========== 計算 ========== */
+const fmtM=m=>(Math.round(m*10)/10).toString();
+const sub=f=>f.replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);
+const eqText=(fs,c,nl)=>fs.map((f,i)=>(c[i]>1?c[i]:'')+sub(f)).reduce((s,x,i)=>i===0?x:s+(i===nl?' → ':' ＋ ')+x,'');
+function sideMass(){let L=0,Rm=0;fsNow.forEach((f,i)=>{const m=co[i]*massF(f);if(i<R.nl)L+=m;else Rm+=m});return [Math.round(L*10)/10,Math.round(Rm*10)/10]}
+const balancedNow=()=>isBal(fsNow,R.nl,co);
+function tiltTarget(){const [L,Rm]=sideMass();if(balancedNow()||Math.abs(L-Rm)<1e-6)return 0;return Math.max(-.2,Math.min(.2,(Rm-L)/(L+Rm)*.9))}   // 正＝右邊下沉
+function setCo(i,v){
+  v=Math.max(1,Math.min(CMAX,v));if(v===co[i])return false;
+  while(mols[i].length<v)mols[i].push(nowS);while(mols[i].length>v)mols[i].pop();
+  co[i]=v;evalAt=nowS+.6;jam=null;sfx.click();if(v>1)sfx.drop();return true;
+}
+
+newLayout();
+
+/* ========== 繪圖工具 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width;let bx=align==='center'?x-tw/2-7:x-7;bx=Math.max(4,Math.min(W-tw-18,bx));
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function brassGrad(x0,y0,x1,y1,lit=0){const g=ctx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,lit?'#8a6a2a':'#5a4216');g.addColorStop(.45,lit?'#ffe3a0':'#d1a85a');g.addColorStop(1,lit?'#7a5a20':'#4a3410');return g}
+function fWidth(f,s){ctx.font=`bold ${s}px ${FONT}`;let w=0;for(const t of fTokens(f)){if(/^\d+$/.test(t)){ctx.font=`bold ${Math.round(s*.62)}px ${FONT}`;w+=ctx.measureText(t).width+1;ctx.font=`bold ${s}px ${FONT}`}else w+=ctx.measureText(t).width}return w}
+function drawF(f,x,y,s,col,subCol){              // 化學式：下標縮小往下
+  ctx.textAlign='left';let xx=x;for(const t of fTokens(f)){
+    if(/^\d+$/.test(t)){ctx.font=`bold ${Math.round(s*.62)}px ${FONT}`;ctx.fillStyle=subCol||col;ctx.fillText(t,xx+.5,y+s*.24);xx+=ctx.measureText(t).width+1}
+    else{ctx.font=`bold ${s}px ${FONT}`;ctx.fillStyle=col;ctx.fillText(t,xx,y);xx+=ctx.measureText(t).width}}
+  return xx-x;
+}
+
+/* ========== 粒子（原子）與分子形狀 ========== */
+const METAL=new Set(['Na','Mg','Al','K','Ca','Fe','Cu','Zn','Ag']);
+const rOf=e=>e==='H'?4.3:METAL.has(e)?6.3:5.7;
+function atom(e,x,y,r,a=1){
+  const c=(ELEM[e]&&ELEM[e].c)||'#ccc';ctx.save();ctx.globalAlpha*=a;
+  const g=ctx.createRadialGradient(x-r*.35,y-r*.4,r*.15,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.28,c);g.addColorStop(1,shade(c,.45));
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle=e==='C'?'#a9a9a9':'rgba(0,0,0,.55)';ctx.lineWidth=.9;ctx.stroke();ctx.restore();
+}
+function shade(hex,k){const n=parseInt(hex.slice(1),16);return `rgb(${(n>>16&255)*k|0},${(n>>8&255)*k|0},${(n&255)*k|0})`}
+const SHC={};
+function molShape(f){
+  if(SHC[f])return SHC[f];const cnt=parseF(f),list=[];for(const e in cnt)for(let i=0;i<cnt[e];i++)list.push(e);
+  const n=list.length,ones=Object.keys(cnt).filter(e=>cnt[e]===1);let at=[];
+  const center=n>2?(ones.find(e=>e!=='H'&&!METAL.has(e))||ones.find(e=>e!=='H')):null;
+  if(n===1)at=[{e:list[0],x:0,y:0}];
+  else if(center){
+    const oth=list.slice();oth.splice(oth.indexOf(center),1);oth.sort((a,b)=>(METAL.has(b)?1:0)-(METAL.has(a)?1:0));
+    const k=oth.length,rc=rOf(center);at.push({e:center,x:0,y:0});
+    const angs=k===2&&oth.every(e=>e==='H')?[Math.PI/2+.95,Math.PI/2-.95]:k===2?[Math.PI,0]:oth.map((_,i)=>Math.PI+i*2*Math.PI/k);
+    oth.forEach((e,i)=>{const d=(rc+rOf(e))*.84;at.push({e,x:Math.cos(angs[i])*d,y:Math.sin(angs[i])*d})});
+  }else{                                       // 沒有單獨一顆的中心原子：排成鋸齒鏈（H 放兩端；其他元素交錯）
+    let seq=[];const keys=Object.keys(cnt);
+    if(keys.length===1)seq=list.slice();
+    else if(cnt.H){const mid=list.filter(e=>e!=='H'),hs=list.filter(e=>e==='H');seq=[hs.shift(),...mid];if(hs.length)seq.push(hs.shift());seq=seq.concat(hs)}
+    else{const rem={...cnt},ks=keys.sort((a,b)=>cnt[b]-cnt[a]);let t=0;while(seq.length<n){const k=ks[t%ks.length];if(rem[k]>0){seq.push(k);rem[k]--}t++}}
+    let x=0;seq.forEach((e,i)=>{if(i)x+=(rOf(e)+rOf(seq[i-1]))*.8;at.push({e,x,y:(i%2?-1:1)*rOf(e)*.42})});
+  }
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;at.forEach(a=>{const r=rOf(a.e);x0=Math.min(x0,a.x-r);x1=Math.max(x1,a.x+r);y0=Math.min(y0,a.y-r);y1=Math.max(y1,a.y+r)});
+  at.forEach(a=>{a.x-=(x0+x1)/2;a.y-=(y0+y1)/2;a.r=rOf(a.e)});
+  return SHC[f]={at,w:x1-x0,h:y1-y0};
+}
+function drawMol(f,x,y,a=1,s=1){const sh=molShape(f);sh.at.slice().sort((p,q)=>p.y-q.y).forEach(p=>atom(p.e,x+p.x*s,y+p.y*s,p.r*s,a))}
+
+/* ========== 天平 ========== */
+function ends(){const c=Math.cos(ang),s=Math.sin(ang);return [{x:PIV.x-BEAM*c,y:PIV.y-BEAM*s},{x:PIV.x+BEAM*c,y:PIV.y+BEAM*s}]}
+function drawStand(t){
+  const lit=okFx&&nowS-okFx<1.6;
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(PIV.x,BASEY+2,86,8,0,0,7);ctx.fill();
+  ctx.fillStyle=brassGrad(PIV.x-70,0,PIV.x+70,0,lit);ctx.beginPath();ctx.moveTo(PIV.x-74,BASEY);ctx.lineTo(PIV.x+74,BASEY);ctx.lineTo(PIV.x+54,BASEY-16);ctx.lineTo(PIV.x-54,BASEY-16);ctx.closePath();ctx.fill();ctx.strokeStyle='#2a1e0a';ctx.lineWidth=1.3;ctx.stroke();
+  ctx.fillStyle=brassGrad(PIV.x-12,0,PIV.x+12,0,lit);ctx.fillRect(PIV.x-11,PIV.y+8,22,BASEY-16-PIV.y-8);ctx.strokeRect(PIV.x-11,PIV.y+8,22,BASEY-16-PIV.y-8);
+  for(const yy of [PIV.y+130,BASEY-40]){ctx.fillStyle=brassGrad(PIV.x-18,0,PIV.x+18,0,lit);ctx.fillRect(PIV.x-17,yy,34,8);ctx.strokeRect(PIV.x-17,yy,34,8)}
+  // 刻度弧＋指針（指針跟著橫樑轉，垂直樑）
+  const sy=PIV.y+72;ctx.strokeStyle='#e8d4a0';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(PIV.x,PIV.y,72,Math.PI/2-.32,Math.PI/2+.32);ctx.stroke();
+  for(let k=-3;k<=3;k++){const a=Math.PI/2+k*.1;ctx.strokeStyle=k===0?'#7dff9a':'#e8d4a0';ctx.lineWidth=k===0?2.5:1.2;ctx.beginPath();ctx.moveTo(PIV.x+Math.cos(a)*66,PIV.y+Math.sin(a)*66);ctx.lineTo(PIV.x+Math.cos(a)*78,PIV.y+Math.sin(a)*78);ctx.stroke()}
+  const na=Math.PI/2-ang;ctx.strokeStyle=Math.abs(ang)<.004?'#7dff9a':'#ffb26a';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(PIV.x,PIV.y);ctx.lineTo(PIV.x+Math.cos(na)*76,PIV.y+Math.sin(na)*76);ctx.stroke();
+  void sy;
+}
+function drawBeam(t){
+  const lit=okFx&&nowS-okFx<1.6;
+  ctx.save();ctx.translate(PIV.x,PIV.y);ctx.rotate(ang);
+  ctx.fillStyle='rgba(0,0,0,.3)';roundRect(-BEAM-8,3,2*BEAM+16,11,5);ctx.fill();
+  ctx.fillStyle=brassGrad(0,-6,0,6,lit);roundRect(-BEAM-8,-5,2*BEAM+16,11,5);ctx.fill();ctx.strokeStyle='#2a1e0a';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.strokeStyle='rgba(60,40,10,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-BEAM+20,0);ctx.lineTo(BEAM-20,0);ctx.stroke();
+  for(const sx of [-1,1]){ctx.fillStyle=brassGrad(sx*BEAM-7,0,sx*BEAM+7,0,lit);ctx.beginPath();ctx.arc(sx*BEAM,0,7,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#2a1e0a';ctx.beginPath();ctx.arc(sx*BEAM,0,2.4,0,7);ctx.fill()}
+  ctx.restore();
+  // 中央齒輪支點
+  ctx.save();ctx.translate(PIV.x,PIV.y);ctx.rotate(ang*3+(jam?Math.sin(nowS*40)*.05:0));ctx.fillStyle=brassGrad(-15,-15,15,15,lit);
+  ctx.beginPath();for(let k=0;k<20;k++){const a=k*Math.PI/10,r=k%2?11:15;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();ctx.strokeStyle='#2a1e0a';ctx.stroke();
+  ctx.fillStyle='#2a1e0a';ctx.beginPath();ctx.arc(0,0,4,0,7);ctx.fill();ctx.restore();
+}
+function panPiles(side){                         // 這一側每個分子畫在哪（分子多時自動縮小，堆高不超過 MAXH）
+  const idx=fsNow.map((_,i)=>i).filter(i=>side?i>=R.nl:i<R.nl),e=ends()[side],rim=e.y+HANG,cw=PANW/idx.length,MAXH=96;
+  let sc=MS,out;
+  for(;;sc-=.08){out=[];let top=0;
+    idx.forEach((i,j)=>{const s0=molShape(fsNow[i]),sh={w:s0.w*sc,h:s0.h*sc},cx=e.x-PANW/2+cw*(j+.5),per=Math.max(1,Math.floor((cw-4)/(sh.w+2))),n=mols[i].length;
+      mols[i].forEach((t0,k)=>{const row=Math.floor(k/per),col=k%per,inRow=Math.min(per,n-row*per),y=rim-sh.h/2-1-row*(sh.h+1.5);top=Math.max(top,rim-y+sh.h/2);
+        out.push({i,f:fsNow[i],x:cx+(col-(inRow-1)/2)*(sh.w+2),y,t0})})});
+    if(top<=MAXH||sc<=.7)break}
+  return {out,rim,e,cw,idx,sc};
+}
+function drawPan(side,t){
+  const P=panPiles(side),{e,rim}=P,lx=e.x-PANW/2,rx=e.x+PANW/2;
+  ctx.strokeStyle='#b89a5a';ctx.lineWidth=1.6;ctx.setLineDash([3,2]);
+  for(const xx of [lx+6,e.x,rx-6]){ctx.beginPath();ctx.moveTo(e.x,e.y+6);ctx.lineTo(xx,rim);ctx.stroke()}ctx.setLineDash([]);
+  // 盤子：後緣、碗、前緣
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(e.x,rim+26,PANW*.42,6,0,0,7);ctx.fill();
+  ctx.fillStyle=brassGrad(lx,0,rx,0);ctx.beginPath();ctx.moveTo(lx-6,rim);ctx.quadraticCurveTo(e.x,rim+40,rx+6,rim);ctx.closePath();ctx.fill();ctx.strokeStyle='#2a1e0a';ctx.lineWidth=1.3;ctx.stroke();
+  ctx.fillStyle='#3a2a10';ctx.beginPath();ctx.ellipse(e.x,rim,PANW/2+6,4.5,0,0,7);ctx.fill();ctx.strokeStyle='#e8c77a';ctx.lineWidth=1.2;ctx.stroke();
+  // 分子堆（新放進來的分子從上方掉下來）
+  P.out.forEach(m=>{const k=Math.min(1,Math.max(0,(nowS-m.t0)/.32)),dy=(1-k)*(1-k)*70;drawMol(m.f,m.x,m.y-dy,k<1?.4+.6*k:1,P.sc)});
+  // 碗上標示每一欄是什麼
+  P.idx.forEach((i,j)=>{const cx=lx+P.cw*(j+.5),txt=(co[i]>1?co[i]:'')+sub(fsNow[i]);ctx.font=`bold 11px ${FONT}`;ctx.fillStyle='#2a1e0a';ctx.textAlign='center';ctx.fillText(txt,cx,rim+17);ctx.textAlign='left'});
+  const [mL,mR]=sideMass(),m=side?mR:mL,eq=Math.abs(mL-mR)<1e-6;
+  label(`${side?'生成物':'反應物'}總質量 ${fmtM(m)}`,e.x,rim+46,eq?'#9dffb5':'#ffd27a','rgba(10,16,17,.86)',13);
+}
+function drawBalance(t){
+  drawStand(t);drawPan(0,t);drawPan(1,t);drawBeam(t);
+  const [mL,mR]=sideMass();const s=Math.abs(mL-mR)<1e-6?'＝':mL>mR?'＞':'＜';
+  label(`${fmtM(mL)} ${s} ${fmtM(mR)}`,PIV.x,PIV.y+112,s==='＝'?'#9dffb5':'#ffb08a','rgba(10,16,17,.88)',14);
+  if(jam){const k=.6+.4*Math.sin(nowS*8);label(`平衡了，但係數 ${co.join('：')} 可以同除以 ${jam}，不是最簡整數比`,PIV.x,PIV.y-26,`rgba(255,220,120,${k})`,'rgba(30,20,6,.9)',13)}
+  if(okFx){const s2=nowS-okFx;if(s2<1.4){ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(PIV.x,PIV.y,4,PIV.x,PIV.y,260);g.addColorStop(0,`rgba(150,255,170,${.45*(1-s2/1.4)})`);g.addColorStop(1,'rgba(150,255,170,0)');ctx.fillStyle=g;ctx.fillRect(PIV.x-260,PIV.y-200,520,420);ctx.restore()}}
+}
+
+/* ========== 反應式銅板 ========== */
+function cardLayout(){
+  const n=fsNow.length,DW=32;let s=24,ws,tot;
+  for(;s>=15;s--){ws=fsNow.map(f=>fWidth(f,s));tot=ws.reduce((a,b)=>a+b,0)+n*(DW+6)+(n-1)*24+18;if(tot<=PLATE.w-24)break}
+  let x=PLATE.x+(PLATE.w-tot)/2;const cards=[],signs=[];
+  fsNow.forEach((f,i)=>{if(i){const sw=i===R.nl?42:24;signs.push({x:x+sw/2,t:i===R.nl?'→':'＋'});x+=sw}
+    cards.push({dx:x,fx:x+DW+6,fw:ws[i]});x+=DW+6+ws[i]});
+  return {s,DW,cards,signs,dy:PLATE.y+38,dh:60,by:PLATE.y+76};
+}
+function drawPlate(t){
+  const {x,y,w,h}=PLATE;
+  ctx.fillStyle=brassGrad(x,y,x,y+h);roundRect(x,y,w,h,12);ctx.fill();ctx.strokeStyle='#2a1e0a';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='rgba(14,20,20,.9)';roundRect(x+6,y+6,w-12,h-12,9);ctx.fill();
+  for(const [rx,ry] of [[x+10,y+10],[x+w-10,y+10],[x+10,y+h-10],[x+w-10,y+h-10]]){ctx.fillStyle='#d1a85a';ctx.beginPath();ctx.arc(rx,ry,2.4,0,7);ctx.fill()}
+  // 文字反應式
+  const wp=wordPulse&&stage==='Bcatch'?.5+.5*Math.sin(t*5):0;
+  ctx.font=`bold 13px ${FONT}`;const wt='文字式：'+R.words;const tw=ctx.measureText(wt).width;
+  if(wp){ctx.fillStyle=`rgba(255,215,120,${.18+.25*wp})`;roundRect(x+w/2-tw/2-8,y+12,tw+16,22,6);ctx.fill()}
+  ctx.fillStyle=wp?'#fff1c4':'#d9c9a0';ctx.textAlign='center';ctx.fillText(wt,x+w/2,y+28);ctx.textAlign='left';
+  const L=cardLayout();
+  L.signs.forEach(sg=>{ctx.font=`bold ${sg.t==='→'?26:22}px ${FONT}`;ctx.fillStyle='#e8d4a0';ctx.textAlign='center';ctx.fillText(sg.t,sg.x,L.by);ctx.textAlign='left'});
+  L.cards.forEach((c,i)=>{
+    // 係數滾輪
+    const dl=stage==='Bcatch'||!['play'].includes(state);
+    ctx.fillStyle=brassGrad(c.dx,0,c.dx+L.DW,0);roundRect(c.dx,L.dy,L.DW,L.dh,6);ctx.fill();ctx.strokeStyle='#2a1e0a';ctx.lineWidth=1.2;ctx.stroke();
+    ctx.fillStyle='#0b1112';roundRect(c.dx+3,L.dy+16,L.DW-6,L.dh-32,4);ctx.fill();
+    ctx.fillStyle=dl?'rgba(40,30,10,.5)':'#2a1e0a';ctx.font=`bold 11px ${FONT}`;ctx.textAlign='center';ctx.fillText('▲',c.dx+L.DW/2,L.dy+12);ctx.fillText('▼',c.dx+L.DW/2,L.dy+L.dh-4);
+    ctx.font=`bold 21px ${FONT}`;ctx.fillStyle=co[i]===1?'rgba(240,225,190,.38)':'#ffe08a';ctx.fillText(co[i],c.dx+L.DW/2,L.dy+L.dh/2+8);ctx.textAlign='left';
+    // 化學式牌（翻牌動畫）
+    const fl=flips[i],ft=fl?nowS-fl.t0:9;let sx=1,back=false;
+    if(fl&&ft<2.6){if(ft<.18)sx=1-ft/.18;else if(ft<2.3){back=true;sx=Math.min(1,(ft-.18)/.18)}else sx=Math.min(1,(ft-2.3)/.2)}
+    else if(fl&&!fl.keep)delete flips[i];
+    if(fl&&fl.keep&&ft>=.36){back=true;sx=1}
+    const cx=c.fx+c.fw/2,cy=L.by-L.s*.35;
+    ctx.save();ctx.translate(cx,cy);ctx.scale(Math.max(.02,sx),1);ctx.translate(-cx,-cy);
+    const lk=locks[i]!=null?nowS-locks[i]:9,jig=lk<.5?Math.sin(lk*60)*3:0;
+    if(back){const txt=fl.text;ctx.font=`bold 13px ${FONT}`;const bw=Math.max(c.fw+8,ctx.measureText(txt).width+14);
+      ctx.fillStyle=fl.ok?'rgba(60,20,16,.96)':'rgba(16,44,26,.96)';roundRect(cx-bw/2,L.dy+4,bw,L.dh-8,8);ctx.fill();ctx.strokeStyle=fl.ok?'#ff6b5a':'#7dff9a';ctx.lineWidth=1.5;ctx.stroke();
+      ctx.fillStyle=fl.ok?'#ffb8a8':'#bfffd0';ctx.textAlign='center';ctx.fillText(txt,cx,L.dy+L.dh/2+5);ctx.textAlign='left'}
+    else{
+      const rs=restore&&restore.idx===i?nowS-restore.t0:9;
+      if(rs<.9){const k=Math.min(1,rs/.9);ctx.globalAlpha=1-k;drawF(restore.from,c.fx,L.by,L.s,'#ff8a7a');ctx.globalAlpha=k;drawF(fsNow[i],c.fx,L.by,L.s,'#f6e7c4','#9dffb5');ctx.globalAlpha=1}
+      else drawF(fsNow[i],c.fx+jig,L.by,L.s,'#f6e7c4',rs<3?'#9dffb5':'#d8c89a');
+      if(lk<1.6){ctx.font=`15px ${FONT}`;ctx.fillText('🔒',c.fx+c.fw-6,L.by-L.s+2);ctx.strokeStyle='rgba(255,120,90,.8)';ctx.lineWidth=1.5;roundRect(c.fx-4,L.dy+6,c.fw+8,L.dh-12,6);ctx.stroke()}
+      if(stage==='Bcatch'&&state==='play'){const p=.5+.5*Math.sin(t*3+i);ctx.strokeStyle=`rgba(255,200,120,${.25+.3*p})`;ctx.setLineDash([4,3]);ctx.lineWidth=1.3;roundRect(c.fx-4,L.dy+6,c.fw+8,L.dh-12,6);ctx.stroke();ctx.setLineDash([])}}
+    ctx.restore();
+  });
+  if(stamp){const s=nowS-stamp.t0;if(s<2.8){const k=s<.15?2-s/.15:1;ctx.save();ctx.globalAlpha=s>2.3?1-(s-2.3)/.5:1;ctx.translate(x+w/2,y+h/2+4);ctx.rotate(-.06);ctx.scale(k,k);
+    ctx.font=`900 26px ${FONT}`;const tx='只能改係數，不能改下標！',tw2=ctx.measureText(tx).width;ctx.strokeStyle='#ff4b3e';ctx.lineWidth=4;roundRect(-tw2/2-14,-24,tw2+28,40,8);ctx.stroke();
+    ctx.fillStyle='rgba(60,8,4,.88)';ctx.fill();ctx.fillStyle='#ff6b5a';ctx.textAlign='center';ctx.fillText(tx,0,6);ctx.textAlign='left';ctx.restore()}}
+  if(ribbon&&nowS<ribbon.until)label(ribbon.text,x+w/2,y+h+24,ribbon.col||'#ffd0b0','rgba(40,12,8,.92)',14);
+}
+function cardHit(x,y){                           // 回傳 {kind:'drum'|'card', i, up}
+  const L=cardLayout();
+  for(let i=0;i<L.cards.length;i++){const c=L.cards[i];
+    if(x>c.dx-8&&x<c.dx+L.DW+4&&y>L.dy-8&&y<L.dy+L.dh+8)return {kind:'drum',i,up:y<L.dy+L.dh/2};
+    if(x>c.fx-6&&x<c.fx+c.fw+6&&y>L.dy-4&&y<L.dy+L.dh+4)return {kind:'card',i}}
+  return null;
+}
+
+/* ========== 原子計數板（彩色粒子堆） ========== */
+function drawTally(t){
+  const s=sideCount(fsNow,R.nl,co),els=Object.keys(s),rh=els.length>4?19:22,{x,y,w}=TALLY,h=30+els.length*rh;
+  ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  const MX=x+w/2;
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.textAlign='center';ctx.fillText('反應物的原子（一顆＝一個原子）',x+(MX-x)/2+20,y+17);ctx.fillText('生成物的原子',MX+(x+w-MX)/2-20,y+17);ctx.textAlign='left';
+  els.forEach((e,k)=>{const [a,b]=s[e],yy=y+32+k*rh,ok=a===b;
+    ctx.fillStyle=ok?'rgba(90,255,140,.07)':'rgba(255,90,70,.08)';ctx.fillRect(x+6,yy-9,w-12,rh-2);
+    atom(e,x+16,yy,6);ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#f1e6cf';ctx.fillText(e,x+26,yy+4);
+    const sp=Math.min(12.5,190/Math.max(a,b,1)),rr=Math.min(5.6,sp*.46);
+    for(let j=0;j<a;j++){const extra=j>=b,px=MX-30-j*sp;atom(e,px,yy,rr);if(extra){ctx.strokeStyle=`rgba(255,80,60,${.6+.4*Math.sin(t*7)})`;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(px,yy,rr+2,0,7);ctx.stroke()}}
+    for(let j=0;j<b;j++){const extra=j>=a,px=MX+30+j*sp;atom(e,px,yy,rr);if(extra){ctx.strokeStyle=`rgba(255,80,60,${.6+.4*Math.sin(t*7)})`;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(px,yy,rr+2,0,7);ctx.stroke()}}
+    ctx.font=`bold 12px ${FONT}`;ctx.textAlign='center';ctx.fillStyle=ok?'#9dffb5':'#ff8a7a';ctx.fillText(`${a} ${ok?'＝':'≠'} ${b}`,MX,yy+4);ctx.textAlign='left'});
+}
+
+/* ========== 門、鎖燈、筆記、角色 ========== */
+function drawLamps(t){
+  LAMPS.forEach((L,i)=>{const on=lampT[i]>0,alarm=i===1&&alarmB&&!on;
+    let col=on?'#5dff8a':alarm?(Math.sin(t*10)>0?'#ff3b2e':'#5a1410'):'#4a1a14';
+    if(i===0&&!on&&jam)col=Math.sin(t*9)>0?'#ffd24a':'#4a3a10';
+    ctx.save();if(on||alarm){ctx.shadowColor=col;ctx.shadowBlur=14}ctx.fillStyle='#1b140a';ctx.beginPath();ctx.arc(L.x,L.y,9,0,7);ctx.fill();ctx.fillStyle=col;ctx.beginPath();ctx.arc(L.x,L.y,6.5,0,7);ctx.fill();ctx.restore();
+    ctx.fillStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.arc(L.x-2,L.y-2.5,2,0,7);ctx.fill()});
+  if(state==='play'&&doorOpen<=0){label(stage==='A'?'第一道鎖：配平':'第二道鎖',DOOR.cx,DOOR.y+DOOR.h-14,'#d9c9a0','rgba(10,16,17,.72)',12);
+    if(alarmB&&lampT[1]<=0)label('⚠ 物質不符',DOOR.cx,LAMPS[1].y+40,Math.sin(t*8)>0?'#ff8a7a':'#ffd0b0','rgba(40,8,6,.9)',13)}
+  if(fly){const k=Math.min(1,(nowS-fly.t0)/.8),L=LAMPS[fly.i],x=PIV.x+(L.x-PIV.x)*k,y=PIV.y+(L.y-PIV.y)*k-Math.sin(k*Math.PI)*90;
+    ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(x,y,1,x,y,18);g.addColorStop(0,'rgba(220,255,220,1)');g.addColorStop(1,'rgba(90,255,140,0)');ctx.fillStyle=g;ctx.fillRect(x-18,y-18,36,36);ctx.restore();
+    if(k>=1){lampT[fly.i]=nowS;sfx.lock();shake=5;fly=null}}
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x+6,y+26);ctx.lineTo(x+w-6,y+26);ctx.moveTo(x+w/2,y+26);ctx.lineTo(x+w/2,y+46);ctx.stroke();
+  ctx.fillStyle='#c22';ctx.beginPath();ctx.arc(x+10,y+34,4,0,7);ctx.fill();ctx.fillStyle='#1a7fb0';ctx.beginPath();ctx.arc(x+w-10,y+34,4,0,7);ctx.fill();
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記7',x+7,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.35),w=img.width*hgt/img.height;
+  let cx=CHX-(CHX-DOOR.cx)*crawl,y=CHB-crawl*70-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=y-48;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 工坊的顏色：遊戲中灰階壓暗、油燈熄滅。過關：鐵門升起 → 光從門口湧進 → 顏色從門口一圈圈擴散回來 → 油燈依序點亮 → 黃銅發出金光 → 灰塵。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:DOOR.cx,y:330};
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R0=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R0-170),DOORC.x,DOORC.y,R0);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R0-150),DOORC.x,DOORC.y,R0);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function doorPath(){const {x,y,w,h,cx,cy,r}=DOOR;ctx.beginPath();ctx.moveTo(x,y+h);ctx.lineTo(x,cy);ctx.arc(cx,cy,r,Math.PI,0);ctx.lineTo(x+w,y+h);ctx.closePath()}
+function drawDoor(t){                          // 鐵門：過關時往上升，門後透出暖光
+  if(doorOpen<=0)return;const {x,y,w,h}=DOOR;
+  ctx.save();doorPath();ctx.clip();
+  const g=ctx.createRadialGradient(x+w/2,y+h*.8,10,x+w/2,y+h*.7,h*.9);g.addColorStop(0,'#fff0c0');g.addColorStop(.45,'#e8a850');g.addColorStop(1,'#5a3416');ctx.fillStyle=g;ctx.fillRect(x,y-4,w,h+8);
+  if(IMG.door)ctx.drawImage(IMG.door,x-2,y-4-doorOpen*(h+10),w+4,h+8);
+  ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(L.x,L.y+5,1,L.x,L.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(L.x-8,L.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0*1.9);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0*1.9);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy-20,5,cx,cy-20,260);g.addColorStop(0,`rgba(255,235,180,${.55*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-280,520,560);
+  if(DUST.length<70&&Math.random()<.8)DUST.push({x:DOOR.x+10+Math.random()*(DOOR.w-20),y:DOOR.y+20+Math.random()*(DOOR.h-40),vx:(Math.random()-.3)*50,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8});
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+let SPARK=[];
+function drawSparks(){const dt=1/60;SPARK=SPARK.filter(p=>(p.life-=dt)>0);ctx.save();ctx.globalCompositeOperation='lighter';
+  SPARK.forEach(p=>{p.vy+=260*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.fillStyle=`rgba(${p.c},${Math.min(1,p.life*2)})`;ctx.fillRect(p.x,p.y,2.5,2.5)});ctx.restore()}
+function sparkAt(x,y,n,c='180,255,190'){for(let i=0;i<n;i++){const a=Math.random()*7,v=60+Math.random()*180;SPARK.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-80,life:.6+Math.random()*.6,c})}}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawDoor(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawPoster(t);drawBalance(t);drawTally(t);drawPlate(t);ctx.restore()}
+  if(doorOpen<=0)drawLamps(t);
+  drawSparks();
+  if(crawl>0)drawChar(t);
+  if(crawl<=0)drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400,when=0){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start(ac.currentTime+when)}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  drop:()=>{tone(1200+Math.random()*300,.06,'triangle',.06);tone(1800,.08,'triangle',.04,.04)},
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  creak:()=>tone(160+Math.random()*60,.12,'sawtooth',.04,0,120),
+  jam:()=>{tone(90,.3,'sawtooth',.12);noise(.25,.2,500);tone(85,.3,'sawtooth',.1,.18)},
+  lock:()=>{tone(300,.06,'square',.12);noise(.08,.3,2000);tone(660,.2,'triangle',.14,.06)},
+  flip:()=>{noise(.12,.15,3000);tone(900,.06,'triangle',.06)},
+  alarm2:()=>{for(let i=0;i<3;i++)tone(760,.18,'square',.07,i*.24,520)},
+  stamp:()=>{noise(.25,.5,300);tone(70,.3,'sine',.4,0,40)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【物質域・熔爐工坊】熔爐只剩一點餘燼。出口的鐵門上有兩道鎖，全都連著工坊中央那座黃銅天平。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……那是物質域的「守恆天平」。反應式箭頭兩邊一樣重，鎖才會開。'},
+  {who:'linS',signal:true,text:'記住：原子不會憑空出現，也不會消失。化學式前面的數字可以調，可是右下角的小數字——（訊號雜音）'},
+  {who:'owl',text:'天平？我最拿手了。只要動一點點小手腳，什麼都能「平衡」。呵呵呵。'},
+  {who:'me',text:'先看看銅板上的反應式吧。'},
+];
+const ENDING=[                                  // 記憶碎片：2 句林博士＋旁白 1 句（不和其他六關重複：蠟燭密封罐）
+  {who:'sys',text:'【記憶碎片】天平的銅盤一點一點恢復了光澤，鐵門後浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候，爸爸在雜貨店那台老天平上，放了一個點著蠟燭、蓋子鎖得緊緊的玻璃罐。'},
+  {who:'lin',text:'蠟燭越燒越短，天平卻一動也不動。爸爸說：「東西不會不見，只是換了個樣子，跑進罐子裡的空氣了。」'},
+];
+
+/* ========== 判定 ========== */
+const OWL_J=['呵呵，平衡是平衡了，可是不夠「簡」喔。','約分會不會？','係數還能再約。'];
+const OWL_B=['那張沒動過喔～','再猜啊，呵呵。','對照文字式了嗎？','我改得很巧妙吧？'];
+function evaluate(){
+  if(state!=='play'||stage==='Bcatch'||stage==='Bc2'||stage==='done'||stage==='A2')return;
+  if(!balancedNow()){jam=null;return}
+  const g=gcdA(co);
+  if(g>1){if(jam!==g){jam=g;sfx.jam();shake=4;say(`天平平衡了，可是鎖卡住……係數全都能除以 ${g}！`,3.4);if(!jamSaid||Math.random()<.5){owlSay(OWL_J[Math.min(wrongB,2)],2.6);jamSaid=true}}return}
+  // 平衡＋最簡 → 開鎖
+  okFx=nowS;sfx.hit();charMood='cheer';sparkAt(PIV.x,PIV.y,40);
+  const L=sideMass()[0];
+  if(stage==='A'){stage='A2';fly={i:0,t0:nowS};say(`平衡了！兩邊都是 ${fmtM(L)}，第一道鎖開了！`,3.2);post('progress',{step:1,total:3,label:'第一道鎖（配平）'});
+    setTimeout(()=>{if(state==='play')startB()},2600)}
+  else if(stage==='B'){stage='done';fly={i:1,t0:nowS};say('自己配平了！第二道鎖也開了！',3);post('progress',{step:2,total:3,label:'第二道鎖（夜鴞改下標）'});
+    setTimeout(()=>owlSay('……門後還有一道驗證。答對才放你走。',3.2),1200);setTimeout(()=>{if(state==='play')showQuiz()},2800)}
+}
+function startB(){
+  loadEq(RB,RB.owl.fs,RB.owl.co);stage='Bcatch';alarmB=true;wordPulse=false;charMood='idle';ang=.12;angV=0;
+  owlSay('第二道鎖我替你配好了，不用謝。你看，天平平衡了～',4);sfx.alarm2();
+  setTimeout(()=>{if(stage==='Bcatch')say('天平平衡了……可是門上的鎖說「物質不符」？',3.8)},1600);
+  setTimeout(()=>{if(stage==='Bcatch')say('對照上面的文字式，哪個化學式怪怪的？點它！',4.5)},5600);
+}
+function catchCard(i){
+  if(flips[i]&&nowS-flips[i].t0<2.6)return;
+  if(i===RB.owl.idx){
+    sfx.flip();flips[i]={t0:nowS,text:'✕ '+sub(RB.owl.fs[i])+' 被改過！',ok:true,keep:true};stage='Bc2';alarmB=false;wordPulse=false;
+    setTimeout(()=>{stamp={t0:nowS};sfx.stamp();shake=8;ribbon={text:RB.owl.why,until:nowS+5.5};say('抓到了！夜鴞偷改了下標！',3);owlSay('……哼，被你發現了。那你自己配啊。',3.4)},450);
+    setTimeout(()=>{delete flips[i];restore={idx:i,from:RB.owl.fs[i],t0:nowS};fsNow=RB.fs.slice();const c=RB.fs.map(()=>1);co=c;mols=co.map(()=>[-9]);evalAt=nowS+.6;stage='B';sfx.hit();
+      say(`下標改回 ${sub(RB.fs[i])}，係數歸 1。現在只用係數配平！`,4)},2900);
+  }else{
+    wrongB++;sfx.flip();flips[i]={t0:nowS,text:'✔ '+R.names[i]+' '+sub(fsNow[i]),ok:false};owlSay(OWL_B[Math.min(wrongB-1,3)],2.6);
+    if(wrongB>=2&&!wordPulse){wordPulse=true;setTimeout(()=>say('一個一個對照：文字式說的物質，化學式寫對了嗎？',4.5),900)}
+  }
+}
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+let drum=null;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷器材（係數滾輪、化學式牌），筆記海報最後
+  if(state==='play'){
+    const h=cardHit(x,y);
+    if(h&&h.kind==='drum'){
+      if(stage==='Bcatch'){say('先找出夜鴞動了哪個化學式，點那張化學式牌。',3);return}
+      if(stage!=='A'&&stage!=='B')return;
+      drum={i:h.i,y0:y,c0:co[h.i],up:h.up,moved:false};cv.setPointerCapture(e.pointerId);return}
+    if(h&&h.kind==='card'){
+      if(stage==='Bcatch'){catchCard(h.i);return}
+      if(stage==='A'||stage==='B'){locks[h.i]=nowS;sfx.wrong();
+        lockSaid++;say(lockSaid<3?'🔒 下標鎖住了：改下標就變成別的物質！只能調前面的係數。':'只能調前面的係數（▲▼）喔。',3.6);return}
+    }
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drum)return;const [x,y]=pos(e),st=Math.round((drum.y0-y)/20);
+  if(Math.abs(drum.y0-y)>10)drum.moved=true;
+  if(drum.moved&&setCo(drum.i,drum.c0+st))sfx.creak();
+});
+function endDrag(){
+  if(!drum)return;const d=drum;drum=null;
+  if(!d.moved){if(!setCo(d.i,co[d.i]+(d.up?1:-1)))say(d.up?`係數最多 ${CMAX}。`:'係數最少是 1（1 省略不寫）。',2.4)}
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function cAtom(c,e,x,y,r){const col=ELEM[e].c,g=c.createRadialGradient(x-r*.35,y-r*.4,r*.15,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.3,col);g.addColorStop(1,shade(col,.45));c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.strokeStyle='rgba(0,0,0,.5)';c.lineWidth=1;c.stroke()}
+function cMol(c,f,x,y,s){const sh=molShape(f);sh.at.forEach(p=>cAtom(c,p.e,x+p.x*s,y+p.y*s,p.r*s))}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);c.textAlign='center';
+  c.fillStyle='#3a2a18';c.font='bold 22px sans-serif';c.fillText('2H₂  ＋  O₂  →  2H₂O',300,34);
+  c.font='bold 13px sans-serif';c.fillStyle='#8a3a1a';c.fillText('↑ 係數（可以調）',150,58);c.fillText('↑ 下標（不能改）',430,58);
+  cMol(c,'H2',90,105,2.2);cMol(c,'H2',90,145,2.2);cMol(c,'O2',230,125,2.2);cMol(c,'H2O',400,110,2.2);cMol(c,'H2O',480,140,2.2);
+  c.fillStyle='#3a2a18';c.font='bold 26px sans-serif';c.fillText('＋',160,135);c.fillText('→',315,135);
+  c.font='bold 15px sans-serif';c.fillStyle='#2a6a2a';c.fillText('H：4 ＝ 4　　O：2 ＝ 2　　質量：4＋32 ＝ 36',300,196);
+  c.fillStyle='#a22';c.font='bold 14px sans-serif';c.fillText('✕ 把 H₂O 改成 H₂O₂ 來「配平」＝ 變成雙氧水，不是水了！',300,220);c.textAlign='left';
+}
+
+/* ========== 觀念題（質量守恆） ========== */
+const Q={text:'氫氣燃燒：2H₂ ＋ O₂ → 2H₂O。在密閉容器中，4 g 氫氣和 32 g 氧氣恰好完全反應，生成的水是多少公克？',
+  opts:[['36 g',true],['28 g',false],['18 g',false],['72 g',false]]};
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);c.textAlign='center';
+  c.strokeStyle='#c9a35a';c.lineWidth=2;c.beginPath();c.moveTo(300,40);c.lineTo(300,150);c.moveTo(120,60);c.lineTo(480,60);c.stroke();
+  c.fillStyle='#6a5020';c.beginPath();c.moveTo(250,170);c.lineTo(350,170);c.lineTo(320,150);c.lineTo(280,150);c.fill();
+  for(const [x,lab] of [[120,'4 g H₂ ＋ 32 g O₂'],[480,'？ g H₂O']]){c.strokeStyle='#b89a5a';c.beginPath();c.moveTo(x,60);c.lineTo(x-60,120);c.moveTo(x,60);c.lineTo(x+60,120);c.stroke();
+    c.fillStyle='#8a6a2a';c.beginPath();c.ellipse(x,124,70,10,0,0,7);c.fill();c.fillStyle='#ffd27a';c.font='bold 16px sans-serif';c.fillText(lab,x,152)}
+  cMol(c,'H2',95,105,1.6);cMol(c,'H2',120,100,1.6);cMol(c,'O2',148,106,1.6);cMol(c,'H2O',462,104,1.6);cMol(c,'H2O',498,104,1.6);
+  c.fillStyle='#9dffb5';c.font='bold 15px sans-serif';c.fillText('密閉容器：反應前 ⇄ 反應後',300,26);c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;$('qhint').style.display='none';$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();post('progress',{step:3,total:3,label:'觀念題'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(txt==='28 g'?'用減的？氫和氧都變成水了，質量一點也沒少。':txt==='18 g'?'只算了一半吧？原子一個都不會不見。':'加了兩次？反應前總共就那麼多。',3.2);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';drum=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];SPARK=[];lockSaid=0;
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';evalAt=nowS+.8;
+  setTimeout(()=>say('點係數上下的 ▲▼（或上下拖），讓天平兩邊平衡',4.5),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'matter7',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+$('btnSolve').onclick=()=>{if(state!=='play')return;
+  if(stage==='A'||stage==='B'){R.sol.forEach((c,i)=>{co[i]=c;mols[i]=Array.from({length:c},()=>nowS)});evalAt=nowS+.5}
+  else if(stage==='Bcatch')catchCard(RB.owl.idx)};
+// 給自動測試用（不影響遊戲）
+window.__m7={get state(){return state},get stage(){return stage},get R(){return R},get RA(){return RA},get RB(){return RB},get co(){return co.slice()},get fs(){return fsNow.slice()},get ang(){return ang},get jam(){return jam},get wrongB(){return wrongB},
+  POOL,drumPt:(i,up)=>{const L=cardLayout(),c=L.cards[i];return [c.dx+L.DW/2,up?L.dy+12:L.dy+L.dh-10]},cardPt:i=>{const L=cardLayout(),c=L.cards[i];return [c.fx+c.fw/2,L.by-8]},balanced:()=>balancedNow(),mass:()=>sideMass(),newLayout};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='7';$('hintPill').classList.add('ready');if(state==='play')say('門邊的石柱上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state==='play'&&evalAt&&nowS>=evalAt){evalAt=0;evaluate()}
+  // 天平：彈簧阻尼轉到目標角度（重的一邊往下）
+  const tg=tiltTarget(),pa=ang;angV+=((tg-ang)*55-angV*8)*dt;ang+=angV*dt;if(Math.abs(ang-pa)>.004&&Math.random()<.25)sfx.creak();
+  if(okFx&&nowS-okFx>1.6&&charMood==='cheer'&&state==='play'&&timeLeft>60)charMood='idle';
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>
