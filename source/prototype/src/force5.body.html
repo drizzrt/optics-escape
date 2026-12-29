@@ -1,0 +1,726 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i></i><i class="cur"></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>🌊 格物境：力域</h2>
+  <p>第 5 關試作：深度噴泉。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入水壓艙</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 林博士的筆記・液體壓力</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>液體壓力＝深度 × 液體密度。</b>水的密度 1 g/cm³：每往下 1 cm，水壓多 1 gw/cm²（深 40 cm → 40 gw/cm²）。</p>
+  <p>越深壓力越大，所以<b>最下面的孔水柱最急</b>。同一深度，往上下左右各方向的壓力都一樣大。</p>
+  <p>液體壓力只看<b>深度</b>，和容器形狀、裝了多少水<b>無關</b>。連通管裡裝同一種液體，靜止時各管水面<b>一樣高</b>。</p>
+  <p class="help">水塔：水龍頭在水塔水面下方多深，水壓就是多少。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。這一層的水，就讓它永遠靜止吧。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，漏斗位置和水壓鎖的數值都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 力域第 5 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「力學筆記・液體壓力」<b>5 / 8</b>　＋　🧩 記憶碎片「頂樓的水塔」</p></div>
+  <p>下一層：<b>大氣壓之門</b>。夜鴞說，空氣也會「壓」人。</p>
+  <button class="big" id="btnAgain">再玩一次第 5 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}#owlPop{right:auto;left:40%;top:12%}</style>
+<script>
+/* =====================================================================
+   題庫與數值（老師可以在這裡改；改完重跑 python3 build_force5.py）
+   ---------------------------------------------------------------------
+   單位：長度 cm、液體壓力 gw/cm²。水的密度 1 g/cm³ → 深 h cm 的水壓 = h gw/cm²（只算水造成的壓力，不含大氣壓）。
+   鎖1「三孔噴泉」：水箱高 60 cm，側面三孔離箱底 5、25、45 cm；水箱放在架上（箱底離漏斗口 59 cm）。
+     進水閥會一直補水，水位維持在玩家設定的高度（整數 cm）。
+     水柱用托里切利定律（v＝√(2gh)，忽略摩擦）＋平拋計算落點；每局隨機抽一個「目標水位」H_A（A_LEVELS），
+     三個漏斗就放在這個水位下三道水柱的落點。三個漏斗同時接滿水 → 鎖1 開。
+   鎖2「頂樓的水塔」：比例模型。1F/2F/3F 水龍頭離地 10、50、90 cm；水塔深 30 cm、一直保持滿水，
+     架子高度 40–95 cm（每格 5 cm）→ 水塔水面 S＝架高＋30（70–125 cm）。
+     某處水壓＝（S − 該處高度）。3F 止水閥要 ≥ PMIN 才推得開；地面管線水壓 ≤ PMAX，超過會爆管。
+     每局抽 B_SETS 一組。水塔形狀（細管／寬桶／漏斗形）可換：水量差很多，水壓不變（與容器形狀無關）。
+   QBANK：觀念題（4 選 1，ok 只能有一個 true）。每局隨機抽 1 題。
+   ===================================================================== */
+const A_LEVELS=[48,49,50,51,52,53,54,55,56];
+const B_SETS=[{pmin:10,pmax:110},{pmin:10,pmax:105},{pmin:15,pmax:115},{pmin:15,pmax:110},{pmin:20,pmax:120},{pmin:20,pmax:115}];
+const QBANK=[
+  {text:'液體內部某一點的壓力大小，和下列哪一項有關？',
+   opts:[['該點的深度與液體的密度',true],['容器的形狀',false],['容器裡液體的總重量',false],['容器的底面積',false]],
+   hint:'剛剛換水塔形狀時，水量差了好幾倍，壓力錶動了嗎？那什麼改變時壓力錶才會動？',art:'depth'},
+  {text:'三個形狀不同的容器，裝同一種液體到同樣的高度，容器底部受到的液體壓力如何？',
+   opts:[['三個一樣大',true],['開口最寬的最大',false],['最細的最大',false],['裝最多液體的最大',false]],
+   hint:'液體壓力只看「深度」和「密度」。三個容器底部的深度一樣嗎？',art:'shapes'},
+  {text:'水的密度是 1 g/cm³，水面下 30 cm 處，水造成的壓力是多少？',
+   opts:[['30 gw/cm²',true],['3 gw/cm²',false],['300 gw/cm²',false],['0.3 gw/cm²',false]],
+   hint:'液體壓力＝深度 × 密度＝30 cm × 1 g/cm³。',art:'depth'},
+  {text:'水箱側面上、中、下三個孔一起打開，哪一個孔的水壓最大、水柱最急？',
+   opts:[['最下面的孔',true],['最上面的孔',false],['中間的孔',false],['三個一樣',false]],
+   hint:'哪一個孔離水面最深？壓力錶讀數哪一個最大？',art:'depth'},
+  {text:'連通管裡裝了同一種液體，靜止之後，各管的液面高度會怎樣？',
+   opts:[['在同一水平面上',true],['最粗的管子液面最高',false],['最細的管子液面最高',false],['傾斜的管子液面比較低',false]],
+   hint:'想想水塔和水位計：水塔水面在哪裡，水位計的水面就停在哪裡。',art:'shapes'},
+  {text:'為什麼大樓的水塔要放在頂樓？',
+   opts:[['水塔水面越高，各樓水龍頭在水面下就越深，水壓越大',true],['頂樓空氣比較少，水比較好流',false],['水塔放越高，裝的水越多',false],['頂樓曬得到太陽，水會膨脹往下推',false]],
+   hint:'剛剛把水塔升高，3F 的水壓錶怎麼變？',art:'tower'},
+  {text:'潛水員從水深 10 m 下潛到 20 m，他受到的「水的壓力」大約變成原來的幾倍？',
+   opts:[['2 倍',true],['一半',false],['不變',false],['4 倍',false]],
+   hint:'液體壓力和深度成正比。（這題只算水造成的壓力，不算大氣壓）',art:'depth'},
+  {text:'水壩的壩體為什麼要做成「下寬上窄」？',
+   opts:[['越深水壓越大，底部要承受更大的壓力',true],['上面的水比較重',false],['這樣水比較不會蒸發',false],['讓水壩看起來比較穩，其實和水壓無關',false]],
+   hint:'水壩底部在水面下比較深還是比較淺？',art:'depth'},
+  {text:'在同一個深度，清水和濃鹽水（密度比較大）造成的液體壓力相比？',
+   opts:[['鹽水比較大',true],['清水比較大',false],['一樣大，只看深度',false],['看容器形狀才知道',false]],
+   hint:'液體壓力＝深度 × 密度。深度一樣時，看誰的密度大。',art:'shapes'},
+];
+/* ===================== /題庫 ===================== */
+
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 force5_bg_front.png 1376×768 → 1024×571） ==========
+   左：橢圓形黃銅壓力艙門（出口）約 (84,116)–(311,433)，中心 (197,275)，門上舷窗 (195,217)。
+   兩盞壁燈 (408,135)、(900,130)。牆底 y≈460，甲板 y≈488。中右是空牆，放水箱／水塔模型。 */
+const W=1024,H=571;
+const DOOR={x0:84,y0:116,x1:311,y1:433,cx:197,cy:275};
+const HATCH={x:197,y:275,r:118};
+const FLOOR=488;
+const INFO={x:700,y:66,w:292,h:104};
+const POSTER={x:336,y:338,w:44,h:58};
+const CHX=88,CHB=566,CHH=190;
+const LANT=[{x:408,y:138,on:.7},{x:900,y:133,on:1.15}];
+const LOCKL=[{x:143,y:217},{x:249,y:217}];            // 門上兩道鎖的指示燈（舷窗兩側）
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+/* ---------- 鎖1：三孔噴泉 ---------- */
+const KA=3;                                           // 3 px／cm
+const TK={x0:430,x1:510,bot:290,depth:60};             // 水箱內緣；箱底 y＝290、箱頂 y＝110
+const HOLES=[5,25,45];                                 // 三孔離箱底的高度（cm）：③下、②中、①上
+const HOLE_NAME=['③','②','①'];
+const HOLE_X=TK.x1+4;                                  // 水柱出口（箱壁外側）
+const MOUTH=452;                                       // 漏斗口的 y
+const FHW=11;                                          // 漏斗口半寬（px）
+const holeY=i=>TK.bot-HOLES[i]*KA;
+const levelY=h=>TK.bot-h*KA;
+function jetRange(i,h,yEnd){                           // 水柱從孔 i 射出、落到 yEnd 時的水平距離（px）；沒水柱回傳 null
+  const d=h-HOLES[i];if(d<=0)return null;
+  const drop=(yEnd-holeY(i))/KA;return KA*2*Math.sqrt(d*drop);   // x＝v·t、drop＝½gt²、v²＝2gd → x＝2√(d·drop)
+}
+const A_BTN={up:{x:470,y:340,w:40,h:30},dn:{x:470,y:404,w:40,h:30}};
+
+/* ---------- 鎖2：頂樓的水塔 ---------- */
+const KB=2.4;                                          // 2.4 px／cm
+const G0=480;                                          // 地面管線（高度 0 cm）的 y
+const hy=h=>G0-h*KB;
+const FAU=[10,50,90];                                 // 1F/2F/3F 水龍頭高度（cm）
+const SLAB=[0,40,80,120];                              // 樓板高度（cm）
+const BLD={x0:640,x1:905};
+const RISER=662,SPOUT=702;
+const TW={x:470,depth:30,bmin:40,bmax:95,step:5};
+const SHAPES={slim:{name:'細管水塔',wt:40,wb:40},wide:{name:'大肚寬桶',wt:132,wb:132},funnel:{name:'上寬下窄',wt:140,wb:40}};
+const SHAPE_ORDER=['slim','wide','funnel'];
+const GAUGE0={x:566,y:G0};
+const TUBE={x:942,top:125};                            // 連通管水位計（高到 125 cm）
+const B_BTN={up:{x:566,y:330,w:40,h:30},dn:{x:566,y:384,w:40,h:30},shape:{x:440,y:530,w:118,h:30}};
+
+let L=null;                                           // 本局
+let stage='A',level=30,plugs=[1,1,1],funnels=[],lockA=0,lockB=0,trans=null,aGone=0,bIn=0,tower=null,matchT=0,burstSaid=false,shapeSaid=false,dragKind=null,drips=[],splash=[],sawJet=false;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0,Q=null;
+
+function layoutA(hA){return [0,1,2].map(i=>({x:HOLE_X+jetRange(i,hA,MOUTH),fill:0,hit:false,full:false,hole:i}))}
+function newLayout(){
+  const hA=pick(A_LEVELS),B=Object.assign({},pick(B_SETS));
+  B.smin=FAU[2]+B.pmin;                                 // 水面至少要這麼高
+  L={hA,B,q:QBANK[Math.floor(Math.random()*QBANK.length)]};
+  stage='A';level=30;plugs=[1,1,1];funnels=layoutA(hA);lockA=0;lockB=0;trans=null;aGone=0;bIn=0;matchT=0;burstSaid=false;shapeSaid=false;dragKind=null;drips=[];splash=[];sawJet=false;crawl=0;
+  tower={b:TW.bmin,shape:'slim',vy:0};
+}
+newLayout();
+
+/* ========== 物理（即時計算） ========== */
+function jetsA(){                                     // 每一孔目前的水柱：落點、是否進了哪個漏斗
+  return [0,1,2].map(i=>{
+    const d=level-HOLES[i];if(plugs[i]||d<=0)return {i,d:Math.max(0,d),on:false};
+    const xm=HOLE_X+jetRange(i,level,MOUTH);let fi=-1;
+    funnels.forEach((f,k)=>{if(Math.abs(xm-f.x)<=FHW)fi=k});
+    const xf=HOLE_X+jetRange(i,level,FLOOR);
+    return {i,d,on:true,xm,xf,fi,end:fi>=0?{x:xm,y:MOUTH}:{x:xf,y:FLOOR}};
+  });
+}
+function solvesA(h,open=[0,1,2]){                    // 給驗證用：水位 h、這些孔打開時，三個漏斗是否都接得到水
+  const xs=open.map(i=>{const d=h-HOLES[i];return d>0?HOLE_X+jetRange(i,h,MOUTH):null}).filter(v=>v!=null);
+  return funnels.every(f=>xs.some(x=>Math.abs(x-f.x)<=FHW));
+}
+function surfB(){return tower.b+TW.depth}            // 水塔水面高度（cm）
+function pAt(hcm){return Math.max(0,surfB()-hcm)}    // 該高度的水壓（gw/cm²）
+function okB(){return pAt(FAU[2])>=L.B.pmin&&pAt(0)<=L.B.pmax}
+function towerVolume(sh){                             // 塔內水量（公升）：把形狀當成圓桶，直徑＝畫面寬度
+  const s=SHAPES[sh];let v=0;const n=30;for(let k=0;k<n;k++){const z=(k+.5)/n,w=(s.wb+(s.wt-s.wb)*z)/KB;v+=Math.PI*(w/2)*(w/2)*(TW.depth/n)}return v/1000;
+}
+function stepA(dt){
+  if(stage!=='A'||state!=='play')return;
+  const J=jetsA();funnels.forEach(f=>f.hit=false);
+  J.forEach(j=>{if(j.on&&j.fi>=0)funnels[j.fi].hit=true});
+  funnels.forEach(f=>{const was=f.full;if(f.hit)f.fill=Math.min(1,f.fill+dt/2.2);else f.fill=Math.max(0,f.fill-dt*.35);f.full=f.fill>=1;if(f.full&&!was)sfx.ding()});
+  if(J.some(j=>j.on)&&!sawJet){sawJet=true;setTimeout(()=>{if(stage==='A'&&state==='play'){const J2=jetsA().filter(j=>j.on);if(J2.length>=2)say('越下面的孔，水柱射得越急、越遠！',3.5);else say('水柱噴出來了！再多拔幾個塞子看看。',3)}},1400)}
+  J.forEach(j=>{if(j.on){splash.push({x:j.end.x+rnd(-4,4),y:j.end.y,vx:rnd(-40,40),vy:rnd(-90,-30),t:0,inF:j.fi>=0})}});
+  if(funnels.every(f=>f.full))passA();
+}
+function stepB(dt){
+  if(stage!=='B'||state!=='play')return;
+  const burst=pAt(0)>L.B.pmax;
+  if(burst){shake=Math.max(shake,2);if(!burstSaid){burstSaid=true;sfx.burst();owlSay('爆管啦～水塔不是越高越好嗎？呵呵。',3.5);setTimeout(()=>{if(state==='play'&&stage==='B')say('管底壓力太大了，水塔要放低一點！',3)},1200)}}
+  else if(pAt(0)<L.B.pmax-15)burstSaid=false;
+  if(okB()&&!dragKind){matchT+=dt;if(matchT>1.2)passB()}else matchT=0;
+}
+function setLevel(h){const n=Math.max(0,Math.min(TK.depth-1,Math.round(h)));if(n!==level){level=n;sfx.tick()}}
+function setTower(b){const n=Math.max(TW.bmin,Math.min(TW.bmax,Math.round(b/TW.step)*TW.step));if(n!==tower.b){tower.b=n;sfx.tick()}}
+
+/* ========== 繪圖工具 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:align==='right'?x-tw-14:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function iron(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#6d6a63');g.addColorStop(.5,'#45423d');g.addColorStop(1,'#2a2825');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#14120f';ctx.lineWidth=1.2;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function brass(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#e0b86a');g.addColorStop(.5,'#a07a35');g.addColorStop(1,'#5e4318');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#2c1f0b';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function brassV(x,y,w,h){const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#5e4318');g.addColorStop(.45,'#e0b86a');g.addColorStop(1,'#6a4c1c');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#2c1f0b';ctx.lineWidth=1;ctx.strokeRect(x+.5,y+.5,w-1,h-1)}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function pipeH(x0,x1,y,w=8){brass(Math.min(x0,x1),y-w/2,Math.abs(x1-x0),w)}
+function pipeV(x,y0,y1,w=8){brassV(x-w/2,Math.min(y0,y1),w,Math.abs(y1-y0))}
+const WATER='rgba(90,170,220,.55)',WATER_TOP='rgba(200,235,255,.7)';
+function gauge(x,y,r,val,max,col){                     // 圓形壓力錶：指針依讀數轉
+  ctx.fillStyle='#2c1f0b';ctx.beginPath();ctx.arc(x,y,r+3,0,7);ctx.fill();
+  const g=ctx.createRadialGradient(x-r*.3,y-r*.3,1,x,y,r);g.addColorStop(0,'#f7efd8');g.addColorStop(1,'#cbbf9c');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.strokeStyle='#6b5a3a';ctx.lineWidth=1;for(let k=0;k<=8;k++){const a=Math.PI*.75+k/8*Math.PI*1.5;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*r*.72,y+Math.sin(a)*r*.72);ctx.lineTo(x+Math.cos(a)*r*.9,y+Math.sin(a)*r*.9);ctx.stroke()}
+  ctx.strokeStyle='rgba(200,40,30,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r*.8,Math.PI*.75+Math.PI*1.5*.85,Math.PI*2.25);ctx.stroke();
+  const a=Math.PI*.75+Math.min(1.04,val/max)*Math.PI*1.5;ctx.strokeStyle=col||'#1a1208';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*r*.78,y+Math.sin(a)*r*.78);ctx.stroke();
+  ctx.fillStyle='#3a2a12';ctx.beginPath();ctx.arc(x,y,2.4,0,7);ctx.fill();
+}
+function jetPath(x0,y0,d,xEnd,yEnd,k){                 // 水柱拋物線（畫面座標）：drop＝x²/(4d)
+  ctx.beginPath();ctx.moveTo(x0,y0);const n=26;
+  for(let s=1;s<=n;s++){const x=(xEnd-x0)*s/n,dx=x/k,y=y0+dx*dx/(4*d)*k;ctx.lineTo(x0+x,Math.min(yEnd,y))}
+}
+function drawJet(x0,y0,d,xEnd,yEnd,k,t,w=4.5){
+  ctx.save();ctx.lineCap='round';
+  jetPath(x0,y0,d,xEnd,yEnd,k);ctx.strokeStyle='rgba(120,190,235,.45)';ctx.lineWidth=w+3;ctx.stroke();
+  jetPath(x0,y0,d,xEnd,yEnd,k);ctx.strokeStyle='rgba(190,230,255,.9)';ctx.lineWidth=w*.55;ctx.stroke();
+  ctx.globalCompositeOperation='lighter';
+  const L=xEnd-x0,sp=60+Math.sqrt(d)*40;
+  for(let s=((t*sp)%22);s<L;s+=22){const dx=s/k,y=y0+dx*dx/(4*d)*k;if(y>yEnd)break;ctx.fillStyle='rgba(230,248,255,.9)';ctx.beginPath();ctx.arc(x0+s,y,1.8,0,7);ctx.fill()}
+  ctx.restore();
+}
+function btn(b,txt,on=true){ctx.save();ctx.globalAlpha*=on?1:.45;ctx.fillStyle='#2a1d0e';roundRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h,7);ctx.fill();
+  const g=ctx.createLinearGradient(0,b.y-b.h/2,0,b.y+b.h/2);g.addColorStop(0,'#e2bd6e');g.addColorStop(1,'#9a7230');ctx.fillStyle=g;roundRect(b.x-b.w/2+2,b.y-b.h/2+2,b.w-4,b.h-4,6);ctx.fill();
+  ctx.fillStyle='#1a1209';ctx.font=`bold 14px ${FONT}`;ctx.textAlign='center';ctx.fillText(txt,b.x,b.y+5);ctx.textAlign='left';ctx.restore()}
+const inBtn=(b,x,y,pad=6)=>Math.abs(x-b.x)<b.w/2+pad&&Math.abs(y-b.y)<b.h/2+pad;
+
+/* ---------- 鎖1 繪圖 ---------- */
+function drawA(t,al){
+  if(al<=0)return;ctx.save();ctx.globalAlpha*=al;
+  const {x0,x1,bot}=TK,top=levelY(TK.depth),J=jetsA(),anyOn=J.some(j=>j.on),ly=levelY(level);
+  // 進水管（天花板 → 水箱）＋進水閥
+  pipeV(452,30,top-6,8);ctx.fillStyle='#3a2a12';ctx.fillRect(448,top-8,8,6);
+  ctx.save();ctx.translate(452,78);ctx.rotate(t*(anyOn?3:0));ctx.strokeStyle='#b5823a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,10,0,7);ctx.stroke();for(let k=0;k<3;k++){ctx.rotate(Math.PI/3);ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(10,0);ctx.stroke()}ctx.restore();
+  if(anyOn){ctx.fillStyle='rgba(170,215,245,.75)';ctx.fillRect(450,top-2,4,ly-top+2)}
+  // 架子
+  brassV(x0+4,bot+4,9,FLOOR-bot-4);brassV(x1-13,bot+4,9,FLOOR-bot-4);brass(x0-6,bot,x1-x0+12,10);
+  ctx.strokeStyle='rgba(160,120,60,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x0+9,bot+20);ctx.lineTo(x1-9,FLOOR-14);ctx.moveTo(x1-9,bot+20);ctx.lineTo(x0+9,FLOOR-14);ctx.stroke();
+  // 進水閥控制盒
+  ctx.fillStyle='rgba(16,22,22,.92)';roundRect(446,318,48,112,8);ctx.fill();ctx.strokeStyle='#c9a35a';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle='#e9d6a6';ctx.font=`bold 10px ${FONT}`;ctx.textAlign='center';ctx.fillText('進水閥',470,369);ctx.fillText('水位',470,381);ctx.textAlign='left';
+  const on=state==='play'&&stage==='A';btn(A_BTN.up,'▲',on&&level<TK.depth-1);btn(A_BTN.dn,'▼',on&&level>0);
+  // 水
+  ctx.fillStyle=WATER;ctx.fillRect(x0,ly,x1-x0,bot-ly);ctx.fillStyle=WATER_TOP;ctx.fillRect(x0,ly-1,x1-x0,2.5);
+  if(anyOn){ctx.strokeStyle='rgba(220,245,255,.5)';ctx.lineWidth=1;for(let k=0;k<3;k++){const yy=ly+2+Math.sin(t*6+k)*1.2;ctx.beginPath();ctx.moveTo(x0+4+k*25,yy);ctx.lineTo(x0+16+k*25,yy);ctx.stroke()}}
+  // 刻度（每 5 cm 一格，每 10 cm 標數字）
+  ctx.font=`9px ${FONT}`;for(let c=0;c<=TK.depth;c+=5){const y=levelY(c);ctx.strokeStyle='rgba(240,230,200,.7)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x0+1,y);ctx.lineTo(x0+(c%10?5:9),y);ctx.stroke();if(c%10===0&&c>0){ctx.fillStyle='rgba(240,230,200,.85)';ctx.fillText(c,x0+11,y+3)}}
+  // 玻璃＋框
+  ctx.strokeStyle='rgba(210,235,240,.8)';ctx.lineWidth=2;ctx.strokeRect(x0,top,x1-x0,bot-top);ctx.fillStyle='rgba(200,230,240,.05)';ctx.fillRect(x0,top,x1-x0,bot-top);
+  brass(x0-5,top-6,x1-x0+10,7);ctx.fillStyle='rgba(255,255,255,.16)';ctx.fillRect(x0+5,top+6,3,bot-top-12);
+  // 水位標示
+  label(`水位 ${level} cm`,x0+40,top-14,'#bfe6ff','rgba(10,16,17,.85)',12);
+  // 三孔：壓力錶（左）、塞子（右）
+  [0,1,2].forEach(i=>{const y=holeY(i),d=Math.max(0,level-HOLES[i]),j=J[i];
+    pipeH(x0-24,x0,y,5);gauge(x0-30,y,12,d,60);
+    label(`${d} gw/cm²`,x0-46,y+5,d>0?'#ffe9b0':'#9a958a','rgba(10,16,17,.85)',12,'right');
+    // 孔
+    ctx.fillStyle='#14100a';ctx.beginPath();ctx.arc(x1+2,y,4,0,7);ctx.fill();brass(x1,y-7,6,14);
+    if(plugs[i]){ctx.fillStyle='#7a2f22';roundRect(x1+5,y-6,12,12,3);ctx.fill();ctx.strokeStyle='#2a0e08';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#a8473a';ctx.fillRect(x1+14,y-4,4,8);
+      if(on&&level>HOLES[i]){ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle=`rgba(255,220,120,${.35+.3*Math.sin(t*5+i)})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x1+11,y,12,0,7);ctx.stroke();ctx.restore()}}
+    else{ctx.strokeStyle='#5a5246';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1+6,y+7);ctx.quadraticCurveTo(x1+12,y+22,x1+9,y+30);ctx.stroke();ctx.fillStyle='#7a2f22';roundRect(x1+3,y+28,12,10,3);ctx.fill()}
+    ctx.fillStyle='#e9d6a6';ctx.font=`bold 11px ${FONT}`;ctx.fillText(HOLE_NAME[i],x1+20,y-8);
+  });
+  // 漏斗
+  funnels.forEach((f,k)=>{const x=f.x;
+    pipeV(x,MOUTH+30,FLOOR,6);
+    ctx.beginPath();ctx.moveTo(x-FHW-3,MOUTH);ctx.lineTo(x+FHW+3,MOUTH);ctx.lineTo(x+4,MOUTH+28);ctx.lineTo(x-4,MOUTH+28);ctx.closePath();
+    const g=ctx.createLinearGradient(x-FHW,0,x+FHW,0);g.addColorStop(0,'#6a4c1c');g.addColorStop(.5,'#d8b067');g.addColorStop(1,'#5e4318');ctx.fillStyle=g;ctx.fill();ctx.strokeStyle='#2c1f0b';ctx.lineWidth=1.2;ctx.stroke();
+    // 接水量：漏斗旁的小玻璃管
+    const bw=22,by=FLOOR+8;ctx.fillStyle='rgba(10,14,15,.85)';ctx.fillRect(x-bw/2-1,by-1,bw+2,6);ctx.fillStyle=f.full?'#7dffa8':'#8fd0ff';ctx.fillRect(x-bw/2,by,bw*f.fill,4);
+    ctx.save();if(f.full){ctx.shadowColor='#5dff8a';ctx.shadowBlur=10}ctx.fillStyle=f.full?'#5dff8a':f.hit?'#ffd860':'#4a2420';ctx.beginPath();ctx.arc(x,MOUTH+40,4.5,0,7);ctx.fill();ctx.restore();
+    if(f.hit&&!f.full){ctx.fillStyle='rgba(150,210,245,.7)';ctx.fillRect(x-3,MOUTH+2,6,24)}
+  });
+  // 水柱
+  J.forEach(j=>{if(!j.on)return;drawJet(HOLE_X,holeY(j.i),j.d,j.end.x,j.end.y,KA,t,3+Math.min(3,j.d/14))});
+  // 濺起的水花
+  ctx.fillStyle='rgba(190,230,255,.8)';splash.forEach(s=>{ctx.globalAlpha=al*Math.max(0,1-s.t/.4);ctx.fillRect(s.x,s.y,2,2)});ctx.globalAlpha=al;
+  // 地上的水漬（沒接到的水柱）
+  J.forEach(j=>{if(j.on&&j.fi<0){ctx.fillStyle='rgba(110,180,220,.35)';ctx.beginPath();ctx.ellipse(j.end.x,FLOOR+2,16,4,0,0,7);ctx.fill()}});
+  ctx.restore();
+}
+/* ---------- 鎖2 繪圖 ---------- */
+function towerPoly(sh,b){const s=SHAPES[sh],yb=hy(b),yt=hy(b+TW.depth);return [[TW.x-s.wt/2,yt],[TW.x+s.wt/2,yt],[TW.x+s.wb/2,yb],[TW.x-s.wb/2,yb]]}
+function drawB(t,al){
+  if(al<=0)return;ctx.save();ctx.globalAlpha*=al;
+  const S=surfB(),ys=hy(S),yb=hy(tower.b),sh=SHAPES[tower.shape],on=state==='play'&&stage==='B';
+  // 建築剖面：三層甲板
+  ctx.fillStyle='rgba(12,20,22,.78)';ctx.fillRect(BLD.x0,hy(SLAB[3]),BLD.x1-BLD.x0,G0-hy(SLAB[3])+8);
+  for(let k=0;k<4;k++){const y=hy(SLAB[k]);iron(BLD.x0-4,y-(k?6:0),BLD.x1-BLD.x0+8,k?7:8)}
+  ctx.strokeStyle='rgba(201,163,90,.35)';ctx.lineWidth=1.5;ctx.strokeRect(BLD.x0,hy(SLAB[3]),BLD.x1-BLD.x0,G0-hy(SLAB[3]));
+  for(let k=0;k<3;k++){ctx.fillStyle='#c9b98f';ctx.font=`bold 13px ${FONT}`;ctx.fillText(`${k+1}F`,BLD.x1-30,hy(SLAB[k])-(k?14:8))}
+  // 水塔的架子（可升降）
+  const legX=[TW.x-26,TW.x+20];legX.forEach(x=>{brassV(x,yb+2,7,FLOOR-yb-2)});
+  ctx.strokeStyle='rgba(160,120,60,.75)';ctx.lineWidth=2.5;for(let y=yb+16;y<FLOOR-14;y+=34){ctx.beginPath();ctx.moveTo(TW.x-22,y);ctx.lineTo(TW.x+24,y+28);ctx.moveTo(TW.x+24,y);ctx.lineTo(TW.x-22,y+28);ctx.stroke()}
+  // 補水軟管（天花板 → 水塔頂）
+  ctx.strokeStyle='#3a3530';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(TW.x+40,28);ctx.bezierCurveTo(TW.x+60,(28+ys)/2,TW.x+10,ys-40,TW.x+6,ys-6);ctx.stroke();
+  ctx.strokeStyle='rgba(170,215,245,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(TW.x+6,ys-6);ctx.lineTo(TW.x+6,ys+4);ctx.stroke();
+  // 管線：水塔底 → 地面 → 立管 → 各樓；地面管線延伸到水位計
+  pipeV(TW.x,yb,G0,9);pipeH(TW.x-4,TUBE.x+4,G0,9);pipeV(RISER,G0,hy(FAU[2])-4,9);
+  FAU.forEach((h,k)=>{const y=hy(h);pipeH(RISER,SPOUT,y,7);brassV(SPOUT-4,y-2,8,12);
+    // 水龍頭的水
+    const P=pAt(h),flow=k===2?P>=L.B.pmin:P>0,floorY=hy(SLAB[k])-(k?6:0);
+    if(flow){const d=P,xEnd=Math.min(BLD.x1-40,SPOUT+KB*2*Math.sqrt(d*((floorY-(y+10))/KB)));drawJet(SPOUT,y+10,d,xEnd,floorY,KB,t,2.5+Math.min(3,P/30));
+      ctx.fillStyle='rgba(110,180,220,.35)';ctx.beginPath();ctx.ellipse(xEnd,floorY,14,3,0,0,7);ctx.fill()}
+    else if(P>0&&k===2){if(Math.random()<.05)drips.push({x:SPOUT,y:y+10,vy:0});label('止水閥推不開',SPOUT+62,y+28,'#ffb3a0','rgba(40,10,8,.85)',11)}
+    // 壓力錶（裝在水管上方）
+    pipeV(SPOUT-18,y-16,y,4);gauge(SPOUT-18,y-24,11,P,140,k===2&&!flow?'#b03020':null);
+    label(`${P} gw/cm²`+(k===2?'・止水閥':''),SPOUT-1,y-19,k===2?(flow?'#a8ffc0':'#ffb3a0'):'#ffe9b0','rgba(10,16,17,.86)',12,'left');
+  });
+  drips=drips.filter(d=>{d.vy+=600/60;d.y+=d.vy/60;ctx.fillStyle='rgba(190,230,255,.8)';ctx.fillRect(d.x-1,d.y,2,3);return d.y<hy(SLAB[2])-6});
+  // 管底壓力錶＋爆管
+  const P0=pAt(0),burst=P0>L.B.pmax;
+  pipeV(GAUGE0.x,G0-22,G0,4);gauge(GAUGE0.x,G0-30,13,P0,140,burst?'#b03020':null);
+  label(`管底 ${P0} gw/cm²`,GAUGE0.x,G0+30,burst?'#ff8a7a':'#ffe9b0','rgba(10,16,17,.88)',12);
+  label(`上限 ${L.B.pmax}`,GAUGE0.x,G0+52,'#c8c0aa','rgba(10,16,17,.75)',11);
+  if(burst){const bx=606;ctx.strokeStyle='#1a120a';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(bx-6,G0-4);ctx.lineTo(bx,G0+1);ctx.lineTo(bx+5,G0-3);ctx.stroke();
+    ctx.save();ctx.globalCompositeOperation='lighter';for(let k=0;k<12;k++){const a=-Math.PI/2+rnd(-.7,.7),r=rnd(10,60);ctx.fillStyle='rgba(180,225,255,.8)';ctx.fillRect(bx+Math.cos(a)*r,G0-4+Math.sin(a)*r,2.5,2.5)}ctx.restore();
+    if(Math.sin(t*12)>0)label('⚠ 爆管！',bx,G0-70,'#fff','rgba(170,20,10,.9)',13)}
+  // 水塔本體＋水
+  const pts=towerPoly(tower.shape,tower.b);
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+  ctx.fillStyle=WATER;ctx.fill();ctx.strokeStyle=dragKind==='tower'?'#ffe08a':'rgba(210,235,240,.85)';ctx.lineWidth=dragKind==='tower'?3:2;ctx.stroke();
+  ctx.fillStyle=WATER_TOP;ctx.fillRect(pts[0][0]+2,ys,pts[1][0]-pts[0][0]-4,2.5);
+  brass(pts[0][0]-5,ys-6,pts[1][0]-pts[0][0]+10,6);brass(pts[3][0]-4,yb,pts[2][0]-pts[3][0]+8,6);
+  label(`${sh.name}・水量約 ${Math.round(towerVolume(tower.shape))} L・水面高 ${S} cm`,TW.x,ys-16,'#d9ecf5','rgba(10,16,17,.84)',11);
+  if(on&&!dragKind){ctx.fillStyle=`rgba(255,226,140,${.55+.35*Math.sin(t*4)})`;ctx.font=`bold 12px ${FONT}`;ctx.textAlign='center';ctx.fillText('⇕ 拖曳',TW.x,(ys+yb)/2+4);ctx.textAlign='left'}
+  // 水面高度虛線（水塔 → 水位計）
+  ctx.save();ctx.setLineDash([5,5]);ctx.strokeStyle='rgba(170,220,255,.55)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(pts[1][0]+6,ys);ctx.lineTo(TUBE.x-8,ys);ctx.stroke();ctx.restore();
+  // 連通管水位計
+  const tt=hy(TUBE.top);ctx.fillStyle='rgba(200,230,240,.08)';ctx.fillRect(TUBE.x-6,tt,12,G0-tt);
+  const wy=Math.max(tt,ys);ctx.fillStyle='rgba(90,170,220,.75)';ctx.fillRect(TUBE.x-5,wy,10,G0-wy);ctx.fillStyle=WATER_TOP;ctx.fillRect(TUBE.x-5,wy,10,2);
+  ctx.strokeStyle='rgba(210,235,240,.85)';ctx.lineWidth=1.5;ctx.strokeRect(TUBE.x-6,tt,12,G0-tt);brass(TUBE.x-9,tt-6,18,6);
+  ctx.save();ctx.translate(TUBE.x+20,(tt+G0)/2);ctx.rotate(Math.PI/2);ctx.fillStyle='#c9b98f';ctx.font=`bold 11px ${FONT}`;ctx.textAlign='center';ctx.fillText('連通管水位計（上端開口）',0,0);ctx.restore();
+  for(let c=0;c<=TUBE.top;c+=20){const y=hy(c);ctx.strokeStyle='rgba(240,230,200,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(TUBE.x-12,y);ctx.lineTo(TUBE.x-6,y);ctx.stroke()}
+  // 按鈕
+  btn(B_BTN.up,'▲',on&&tower.b<TW.bmax);btn(B_BTN.dn,'▼',on&&tower.b>TW.bmin);
+  ctx.fillStyle='#e9d6a6';ctx.font=`bold 10px ${FONT}`;ctx.textAlign='center';ctx.fillText('水塔高度',B_BTN.up.x,B_BTN.up.y+33);ctx.textAlign='left';
+  btn(B_BTN.shape,'🔄 換水塔形狀',on);
+  ctx.restore();
+}
+function drawDoor(t){
+  const D=DOOR,open=doorOpen;
+  LOCKL.forEach((q,i)=>{const on=i?lockB:lockA;ctx.fillStyle='#1a1410';ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fill();
+    ctx.save();if(on){ctx.shadowColor='#5dff8a';ctx.shadowBlur=12}ctx.fillStyle=on?'#5dff8a':(state==='play'&&(i?stage==='B':stage==='A')?`rgba(255,90,70,${.6+.4*Math.sin(t*4)})`:'#5a2a22');ctx.beginPath();ctx.arc(q.x,q.y,6,0,7);ctx.fill();ctx.restore();
+    if((state==='play'||state==='quiz')&&open<=0)label(i?'鎖2':'鎖1',q.x,q.y+26,'#d9c9a0','rgba(10,16,17,.7)',10)});
+  if(open<=0)return;
+  const w=D.x1-D.x0,h=D.y1-D.y0,r=w*.46;
+  ctx.fillStyle=`rgba(20,12,6,${Math.min(1,open*3)})`;roundRect(D.x0+4,D.y0+4,w-8,h-8,r);ctx.fill();
+  ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(D.cx,D.cy,4,D.cx,D.cy,h*.55);g.addColorStop(0,`rgba(255,240,200,${.95*open})`);g.addColorStop(1,`rgba(255,190,110,${.5*open})`);ctx.fillStyle=g;roundRect(D.x0+4,D.y0+4,w-8,h-8,r);ctx.fill();ctx.restore();
+  if(IMG.door){const sw=Math.cos(Math.min(1,open)*Math.PI*.46);ctx.drawImage(IMG.door,D.x0,D.y0,w*sw,h)}
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.88)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';let rows;
+  if(stage==='A'||stage==='transA'){const n=funnels.filter(f=>f.full).length;ctx.fillText('⚙ 鎖1：三孔噴泉',x+10,y+19);
+    rows=[['點塞子拔開／塞回；▲▼或拖曳水箱調水位',''],['三道水柱要同時射進三個漏斗',''],['漏斗接滿',`${n} / 3`],['孔的水壓 ＝ 深度 × 1 g/cm³','']]}
+  else{ctx.fillText('⚙ 鎖2：頂樓水塔',x+10,y+19);
+    rows=[['3F 止水閥：水壓',`≥ ${L.B.pmin} gw/cm²`],['管底（地面）：水壓',`≤ ${L.B.pmax} gw/cm²`],['拖曳水塔上下（水塔一直滿水）',''],['兩個條件同時成立就開鎖','']]}
+  rows.forEach((r,i)=>{ctx.font=`12.5px ${FONT}`;ctx.fillStyle=r[1]?'#a99f8a':'#f1e6cf';ctx.fillText(r[0],x+10,y+41+i*19);if(r[1]){ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffe9b0';ctx.textAlign='right';ctx.fillText(r[1],x+w-10,y+41+i*19);ctx.textAlign='left'}});
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle='#2a78c0';ctx.lineWidth=2;ctx.strokeRect(x+8,y+18,14,32);ctx.fillStyle='rgba(42,120,192,.5)';ctx.fillRect(x+9,y+26,12,23);
+  ctx.strokeStyle='#2a78c0';ctx.lineWidth=1.5;[0,1,2].forEach(k=>{ctx.beginPath();ctx.moveTo(x+22,y+30+k*8);ctx.quadraticCurveTo(x+28+k*4,y+30+k*8,x+30+k*5,y+52);ctx.stroke()});
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記',x+10,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.45),w=img.width*hgt/img.height;
+  let cx=CHX+(HATCH.x-CHX)*crawl,y=CHB-crawl*(CHB-HATCH.y-HATCH.r+8)-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.75?Math.max(0,1-(crawl-.75)/.25):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=Math.max(54,y-48);
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.5,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 水壓艙的顏色：遊戲中灰暗；開門：光從艙門湧出 → 顏色從門口一圈圈擴散回來 → 兩盞壁燈依序點亮 → 黃銅管線發出金光 → 光束裡飄著細小的水氣。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:DOOR.cx,y:DOOR.cy};
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((Lt,i)=>{if(T<Lt.on)return;const s=T-Lt.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(Lt.x,Lt.y,2,Lt.x,Lt.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(Lt.x-r,Lt.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(Lt.x,Lt.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(Lt.x,Lt.y+5,1,Lt.x,Lt.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(Lt.x-8,Lt.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=70;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,760);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0);ctx.lineTo(cx+Math.cos(a0-wdt)*800,cy+Math.sin(a0-wdt)*800);ctx.lineTo(cx+Math.cos(a0+wdt)*800,cy+Math.sin(a0+wdt)*800);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy,5,cx,cy,260);g.addColorStop(0,`rgba(255,235,180,${.5*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-260,cy-260,520,520);
+  if(DUST.length<70&&Math.random()<.8){const a=rnd(0,6.28),rr=rnd(0,90);DUST.push({x:cx+Math.cos(a)*rr*.75,y:cy+Math.sin(a)*rr,vx:10+Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8})}
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(225,240,255,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawDoor(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawPoster(t);
+    drawA(t,1-aGone);drawB(t,bIn);drawInfo();
+    ctx.restore()}
+  if(trans&&trans.flash>0){ctx.fillStyle=`rgba(170,110,255,${trans.flash})`;ctx.fillRect(0,0,W,H)}
+  drawChar(t);drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400,type='lowpass'){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type=type;f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+let lastTick=0,splashT=0;
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  tick:()=>{if(!ac||ac.currentTime-lastTick<.04)return;lastTick=ac.currentTime;tone(1100,.03,'square',.04)},
+  plug:()=>{tone(300,.08,'square',.08,0,520);noise(.25,.2,1200)},
+  unplug:()=>{tone(520,.06,'sine',.2,0,180);noise(.4,.18,1800,'bandpass')},
+  ding:()=>{tone(1320,.25,'triangle',.12);tone(1760,.3,'triangle',.08,.06)},
+  burst:()=>{noise(.8,.5,2500,'highpass');tone(110,.4,'sawtooth',.15,0,60)},
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  zap:()=>{noise(.25,.4,3000,'highpass');tone(90,.3,'sawtooth',.15,0,60)},
+  drain:()=>noise(1.2,.2,500),
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【力域・深海研究站 第五層：水壓艙】研究站的供水系統停擺了。出口是一扇黃銅壓力艙門，門上接著兩道水壓鎖。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……這扇門要靠「水壓」打開。左邊水箱側面有三個孔，三道水柱要同時射進地上的三個漏斗——'},
+  {who:'linS',signal:true,text:'用進水閥調整水位……看孔旁邊的壓力錶。記住，水越深——（訊號雜音）'},
+  {who:'owl',text:'呵呵，最上面的孔離水面最近，水最新鮮、最有力，一定噴得最遠。你就盯著上面那個孔吧。'},
+  {who:'me',text:'先把塞子拔掉，看看水柱到底怎麼噴。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片・頂樓的水塔】艙門後的光湧進水壓艙，管線一段一段恢復了顏色，浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候我們家住老公寓的五樓，洗澡水總是細細的；一樓阿嬤家的水龍頭，卻衝得嘩嘩響。我一直以為，是阿嬤家分到的水比較多。'},
+  {who:'lin',text:'爸爸帶我爬上頂樓，拍拍那座水塔：「整棟樓都靠這一座。差別在高度——阿嬤家在水塔水面下最深的地方，水就壓得最用力。」'},
+  {who:'sys',text:'那天下午，父子倆拿一條透明水管量陽台的水平。兩端的水面晃了好久，最後停在同一條線上。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+function plugAt(x,y){for(let i=0;i<3;i++){const py=holeY(i),px=TK.x1+11;if(Math.abs(x-px)<20&&y>py-18&&y<py+(plugs[i]?18:40))return i}return -1}
+function towerAt(x,y){const p=towerPoly(tower.shape,tower.b),xl=Math.min(p[0][0],p[3][0])-12,xr=Math.max(p[1][0],p[2][0])+12;return x>xl&&x<xr&&y>p[0][1]-30&&y<FLOOR}
+let dragY0=0,dragV0=0;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷器材（塞子、按鈕、水箱、水塔），筆記海報最後：器材疊在筆記上也點得到
+  if(state==='play'&&!trans){
+    if(stage==='A'){
+      const i=plugAt(x,y);if(i>=0){plugs[i]=plugs[i]?0:1;plugs[i]?sfx.plug():sfx.unplug();return}
+      if(inBtn(A_BTN.up,x,y)){setLevel(level+1);return}
+      if(inBtn(A_BTN.dn,x,y)){setLevel(level-1);return}
+      if(x>TK.x0-8&&x<TK.x1+4&&y>levelY(TK.depth)-24&&y<TK.bot+4){dragKind='tank';setLevel((TK.bot-y)/KA);cv.setPointerCapture(e.pointerId);return}
+    }
+    if(stage==='B'){
+      if(inBtn(B_BTN.up,x,y)){setTower(tower.b+TW.step);return}
+      if(inBtn(B_BTN.dn,x,y)){setTower(tower.b-TW.step);return}
+      if(inBtn(B_BTN.shape,x,y)){swapShape();return}
+      if(towerAt(x,y)){dragKind='tower';dragY0=y;dragV0=tower.b;cv.setPointerCapture(e.pointerId);sfx.click();return}
+    }
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{if(!dragKind)return;const [x,y]=pos(e);
+  if(dragKind==='tank'&&stage==='A')setLevel((TK.bot-y)/KA);
+  if(dragKind==='tower'&&stage==='B')setTower(dragV0+(dragY0-y)/KB)});
+function endDrag(){dragKind=null}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function swapShape(){
+  const k=SHAPE_ORDER.indexOf(tower.shape);tower.shape=SHAPE_ORDER[(k+1)%SHAPE_ORDER.length];sfx.plug();
+  if(!shapeSaid){shapeSaid=true;setTimeout(()=>{if(state==='play'&&stage==='B'){say('水量差了好幾倍，壓力錶卻一格都沒動！',4);setTimeout(()=>{if(state==='play'&&stage==='B')owlSay('……哼，那是錶壞了。',2.6)},2600)}},500)}
+}
+function passA(){
+  lockA=1;stage='transA';sfx.hit();charMood='cheer';say('三個漏斗都滿了！鎖1亮綠燈！',3);post('progress',{step:1,total:3,label:'三孔噴泉'});
+  trans={t:0,flash:0};
+}
+function stepTrans(dt){
+  if(!trans)return;const a=trans;a.t+=dt;
+  if(a.t>1.3&&!a.owl){a.owl=1;owlSay('會噴水算什麼？整座研究站的水，我全抽到頂樓去了——',3.2)}
+  if(a.t>1.9&&!a.crash){a.crash=1;a.flash=.6;sfx.drain();shake=10;charMood='panic';plugs=[1,1,1]}
+  a.flash=Math.max(0,a.flash-dt*1.4);
+  if(a.crash){aGone=Math.min(1,aGone+dt*2.2);if(a.t>2.4)bIn=Math.min(1,bIn+dt*1.6)}
+  if(a.t>3.4&&!a.say){a.say=1;owlSay('細細的水塔裝那麼少水，壓力一定不夠。換我的大肚水塔吧～水多，壓力才大！',5);
+    setTimeout(()=>{if(state==='play'&&stage==='B'){charMood='idle';say('3F 的水龍頭一滴水也沒有……',3.5)}},1800)}
+  if(a.t>3.6){aGone=1;bIn=1;trans=null;stage='B';if(timeLeft>60)charMood='idle'}
+}
+function passB(){
+  stage='done';lockB=1;sfx.hit();charMood='cheer';say('3F 有水、管線也沒爆！鎖2開了！',3);post('progress',{step:2,total:3,label:'頂樓水塔'});
+  setTimeout(()=>owlSay('……最後一道是系統驗證。答對才放你走。',3.2),900);setTimeout(()=>{if(state==='play')showQuiz()},2300);
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+/* 筆記／觀念題用的小圖 */
+function artTank(c,x0,y0,w,h,lv,dark){             // 側面三孔的水箱，水柱越下面越遠
+  c.strokeStyle=dark?'#cfe3e8':'#4a6a70';c.lineWidth=2;c.strokeRect(x0,y0,w,h);c.fillStyle=dark?'rgba(90,160,210,.45)':'rgba(42,120,192,.35)';c.fillRect(x0+1,y0+h*(1-lv),w-2,h*lv-1);
+  [.2,.5,.8].forEach((f,k)=>{const y=y0+h*(1-(f*lv*.9)),d=(1-f*.9)*lv*h,L=Math.sqrt(d)*9;c.strokeStyle=dark?'#9fd8ff':'#2a78c0';c.lineWidth=2.5;c.beginPath();c.moveTo(x0+w,y);c.quadraticCurveTo(x0+w+L*.8,y,x0+w+L,y+48+k*6);c.stroke()});
+}
+function artShapes(c,x0,base,lvY,dark){            // 三個形狀不同、底部相連的容器，水面同高
+  const col=dark?'rgba(90,160,210,.5)':'rgba(42,120,192,.35)',ln=dark?'#cfe3e8':'#4a6a70';
+  const shp=[[[0,0],[60,0],[60,90],[0,90]],[[95,0],[115,0],[115,90],[95,90]],[[145,0],[235,0],[200,90],[180,90]]];
+  c.fillStyle=col;c.fillRect(x0+20,base-10,200,10);
+  shp.forEach(p=>{c.beginPath();p.forEach((q,i)=>{const X=x0+q[0],Y=base-100+q[1];i?c.lineTo(X,Y):c.moveTo(X,Y)});c.closePath();c.save();c.clip();c.fillStyle=col;c.fillRect(x0-10,lvY,260,base-lvY);c.restore();c.strokeStyle=ln;c.lineWidth=2;c.stroke()});
+  c.setLineDash([5,4]);c.strokeStyle=dark?'#ffe08a':'#a0602a';c.lineWidth=1.5;c.beginPath();c.moveTo(x0-10,lvY);c.lineTo(x0+250,lvY);c.stroke();c.setLineDash([]);
+}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  c.font='bold 15px sans-serif';c.fillStyle='#3a2a18';c.textAlign='center';
+  c.fillText('越深，壓力越大',150,24);c.fillText('只看深度，和形狀無關',450,24);c.textAlign='left';
+  artTank(c,50,50,70,150,.9,false);
+  c.font='bold 12px sans-serif';c.fillStyle='#3a2a18';[['上：淺 → 小',70],['中',115],['下：深 → 大',160]].forEach(([s,y])=>c.fillText(s,200,y+12));
+  artShapes(c,330,205,95,false);
+  c.font='bold 12px sans-serif';c.fillStyle='#3a2a18';c.fillText('水面同高 → 底部壓力一樣',360,222);
+}
+
+/* ========== 觀念題（題庫隨機抽 1 題） ========== */
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);const a=Q.art;
+  if(a==='shapes'){artShapes(c,180,185,70,true)}
+  else if(a==='tower'){c.strokeStyle='#cfe3e8';c.lineWidth=2;c.strokeRect(150,30,50,36);c.fillStyle='rgba(90,160,210,.5)';c.fillRect(151,34,48,31);
+    c.strokeStyle='#b5823a';c.lineWidth=5;c.beginPath();c.moveTo(175,66);c.lineTo(175,180);c.lineTo(330,180);c.lineTo(330,50);c.stroke();
+    [0,1,2].forEach(k=>{const y=170-k*50;c.beginPath();c.moveTo(330,y);c.lineTo(360,y);c.stroke();c.fillStyle='#9fd8ff';c.font='bold 13px sans-serif';c.fillText(`${k+1}F`,440,y+4);c.strokeStyle='rgba(159,216,255,.8)';c.lineWidth=2;c.beginPath();c.moveTo(360,y+3);c.quadraticCurveTo(372+k*0,y+3,380-k*6,y+24);c.stroke();c.strokeStyle='#b5823a';c.lineWidth=5})}
+  else artTank(c,240,30,80,150,.9,true);
+}
+function showQuiz(){
+  state='quiz';qWrong=0;Q=L.q;$('qhint').style.display='none';$('qhint').textContent='📜 '+Q.hint;$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();post('progress',{step:3,total:3,label:'觀念題'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:QBANK.indexOf(Q)+1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay('答錯了。剛剛那些壓力錶，你是看假的嗎？',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';dragKind=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('點水箱右邊的紅色塞子，把它拔開',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'force5',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+function solveBList(B){const out=[];for(let b=TW.bmin;b<=TW.bmax;b+=TW.step){const S=b+TW.depth;if(S-FAU[2]>=B.pmin&&S<=B.pmax)out.push(b)}return out}
+$('btnSolve').onclick=()=>{if(state!=='play')return;
+  if(stage==='A'){plugs=[0,0,0];level=L.hA}
+  else if(stage==='B'){tower.b=solveBList(L.B)[0]}};
+// 給自動測試用（不影響遊戲）
+function validate(n=500){                             // 隨機抽 n 局，檢查佈局與題庫
+  const err=[],save={f:funnels,lv:level,pl:plugs.slice()},stat={aSolveCount:{},bWin:{}};
+  QBANK.forEach((q,i)=>{if(q.opts.length!==4)err.push('Q'+i+' 不是 4 選項');if(q.opts.filter(o=>o[1]).length!==1)err.push('Q'+i+' 正解數≠1');if(new Set(q.opts.map(o=>o[0])).size!==4)err.push('Q'+i+' 選項重複')});
+  A_LEVELS.forEach(hA=>{
+    funnels=layoutA(hA);const xs=funnels.map(f=>f.x);
+    if(xs.some(x=>x>BLD.x1-20||x<HOLE_X+60))err.push('A 漏斗超出範圍 '+hA);
+    const s=[...xs].sort((a,b)=>a-b);for(let k=1;k<3;k++)if(s[k]-s[k-1]<2*FHW+10)err.push('A 漏斗太近 '+hA+' '+(s[k]-s[k-1]).toFixed(1));
+    if(!(xs[0]>xs[1]&&xs[1]>xs[2]))err.push('A 不是越深越遠 '+hA);
+    if(!solvesA(hA))err.push('A 目標水位解不出 '+hA);
+    if(solvesA(30))err.push('A 起始水位就過 '+hA);
+    const ok=[];for(let h=0;h<TK.depth;h++)if(solvesA(h))ok.push(h);stat.aSolveCount[hA]=ok.join(',');
+    if(ok.some(h=>Math.abs(h-hA)>3))err.push('A 有離目標很遠的解 '+hA+':'+ok);
+    // 少開一孔一定不會過
+    [[0,1],[0,2],[1,2]].forEach(op=>{for(let h=0;h<TK.depth;h++)if(solvesA(h,op))err.push('A 只開兩孔也過 '+hA)});
+  });
+  funnels=save.f;level=save.lv;plugs=save.pl;
+  B_SETS.forEach(B=>{const ok=solveBList(B);stat.bWin[B.pmin+'/'+B.pmax]=ok.map(b=>b+TW.depth).join(',');
+    if(ok.length<2)err.push('B 解太少 '+JSON.stringify(B));if(ok.includes(TW.bmin))err.push('B 起始就過');
+    if(B.pmax>TUBE.top)err.push('B 上限超過水位計');
+    if(!ok.length)err.push('B 解不出')});
+  const v=SHAPE_ORDER.map(s=>Math.round(towerVolume(s)));if(new Set(v).size!==3)err.push('水塔水量沒有差別');
+  for(let k=0;k<n;k++){newLayout();if(!A_LEVELS.includes(L.hA))err.push('hA')}
+  newLayout();
+  return {n,err:[...new Set(err)],stat,volumes:v,qbank:QBANK.length};
+}
+window.__f5={get L(){return L},get stage(){return stage},get state(){return state},get level(){return level},get plugs(){return plugs},get funnels(){return funnels},get tower(){return tower},
+  get lockA(){return lockA},get lockB(){return lockB},jetsA,pAt,okB,validate,holeY,levelY,solveBList,TK,A_BTN,B_BTN,TW,towerPoly,hy,newLayout,KA,KB};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='1';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state==='play'||state==='quiz'){stepA(dt);stepB(dt);stepTrans(dt)}
+  splash.forEach(s=>{s.t+=dt;s.vy+=500*dt;s.x+=s.vx*dt;s.y+=s.vy*dt});splash=splash.filter(s=>s.t<.4);if(splash.length>240)splash.splice(0,splash.length-240);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>

@@ -1,0 +1,691 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i class="cur"></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚙️ 格物境：力域</h2>
+  <p>第 4 關試作：壓力腳印。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入壓力艙</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 林博士的筆記・力 第 4 頁</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>壓力 ＝ 垂直作用力 ÷ 受力面積</b>（P ＝ F ÷ A），單位 gw/cm²：每 1 平方公分受到幾 gw 的力。</p>
+  <p>同一個物體放在地上，<b>重量不變</b>；接觸面積越<b>大</b>，壓力越<b>小</b>。疊越多（F 越大），壓力越大。<b>走路時一次只有一隻腳著地</b>，受力面積只有一隻腳。</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 艙門驗證</h2>
+  <canvas id="quizCv" width="600" height="190" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 格式化！</h2>
+  <p>夜鴞：「時間到。壓力艙灌滿軟泥，連你一起。」</p>
+  <p class="help">試作版直接在本關重來，配重塊、玻璃上限和軟泥都會換新數值。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 力域第 4 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「力學筆記」<b>4 / 8</b>　＋　⚙️ 核心碎片 <b>4 / 8</b></p></div>
+  <p>下一層：<b>深度噴泉</b>（水越深，壓力越大？）。</p>
+  <button class="big" id="btnAgain">再玩一次第 4 關</button>
+</div></div>
+
+<style>#dlg.mem{left:2%;right:auto;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}#qhint b{color:#fff}</style>
+<script>
+/* ==================== 題庫（老師可在這裡改數值） ====================
+   單位：力一律用 gw（1 kgw ＝ 1000 gw），面積 cm²，壓力 gw/cm²。數值為教學簡化（玻璃、軟泥的「承受上限」是虛構設定）。
+   BLOCKS：段A 配重塊 [長, 寬, 高（cm）, 重量 gw]。每局抽 1 種；玻璃感應板「啟動 ≥ 2 塊重」、上限 LIM 由程式算：
+     2 塊疊、平放 ≤ LIM ＜ 3 塊疊平放、2 塊疊側放（唯一解：疊 2 塊、最大面朝下）。build 前用 node 驗證過每種都成立。
+   B_TOOL：段B 工具箱重量（gw），你本人（含潛水裝）固定 45000 gw。B_LIM：軟泥承受上限（gw/cm²；30 會讓踏板超過 60×30，故不用）。
+     踏板長 20–60 cm（每格 5）、寬 10–30 cm（每格 2）；合金板只夠做兩片，總面積 MAT 由程式算（約 2.3 倍需要面積）。
+     陷阱：讀數預設顯示「站立（雙腳）」，但走路時一次只有一隻腳著地。
+   觀念題 QTYPES：磚塊放法比較／圖釘兩端／站立與走路，每局抽 1 題，數值從 BLOCKS、體重等隨機。 */
+const BLOCKS=[[20,10,5,3000],[24,12,6,2880],[20,10,4,2000],[25,10,5,2500],[30,10,5,4500],[16,8,4,1920]];
+const ME=45000;
+const B_TOOL=[3000,4000,5000,6000,7000];
+const B_LIM=[35,40];
+const SL_L=[20,60,5],SL_W=[10,30,2];
+/* ==================== /題庫 ==================== */
+
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 force4_bg.png 1376×768 → 1024×571）
+   左平台（格柵）x 0–310；中間凹槽 x 312–728（畫成軟泥池，前面是透明剖面）；右平台 x 730–1024；
+   圓形艙門中心 ≈ (845,315)、外圈半徑 ≈128；壁燈 (268,180)、(988,180)；壓力錶 (580,95)。 ========== */
+const W=1024,H=571;
+const SY=520;                                  // 軟泥表面（剖面上緣）＝平台上人站的高度
+const PIT={x0:312,x1:728};
+const GLASS={x:172,w:126,y:SY};                // 左平台上的玻璃感應板
+const HOME={x:468,y:410};                      // 配重塊吊在吊車上的位置（底部中心）
+const RAILY=36;
+const PXA=2.6;                                 // 段A：每 cm 幾 px
+const PXB=1.5;                                 // 段B：踏板每 cm 幾 px
+const CTRL={x:568,y:196,w:136,h:148};          // 段A 配重塊控制台
+const PANB={x:326,y:184,w:340,h:178};          // 段B 踏板設計台
+const INFO={x:14,y:56,w:300,h:178};
+const POSTER={x:680,y:378,w:40,h:54};
+const HATCH={x:845,y:315,r:128};
+const CHX=80,CHH=170,CHEND=808;
+const LANT=[{x:268,y:180,on:.7},{x:988,y:180,on:1.1}];
+const DOORC={x:HATCH.x,y:HATCH.y};
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+const FACES=[{nm:'平放',d:(a,b,c)=>[a,c,b]},{nm:'側放',d:(a,b,c)=>[a,b,c]},{nm:'立放',d:(a,b,c)=>[b,a,c]}];  // [畫面寬, 高, 深]：底面＝寬×深
+
+/* ========== 本局參數 ========== */
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function setupA(bk){const [a,b,c,w]=bk,Af=a*b,As=a*c,Au=b*c;
+  const lo=2*w/Af,hi=Math.min(3*w/Af,2*w/As);let L=Math.round((lo+hi)/2/5)*5;if(!(L>=lo&&L<hi))L=Math.round((lo+hi)/2);
+  return{a,b,c,w,need:2*w,lim:L}}
+function sliderVals(r){const o=[];for(let v=r[0];v<=r[1];v+=r[2])o.push(v);return o}
+function setupB(){
+  for(let k=0;k<200;k++){const tool=pick(B_TOOL),lim=pick(B_LIM),F=ME+tool,need=F/lim,MAT=Math.ceil(need*2.3/100)*100;
+    let ok=0,trap=0;for(const L of sliderVals(SL_L))for(const Wd of sliderVals(SL_W)){const A=L*Wd;if(2*A>MAT)continue;if(A>=need)ok++;else if(2*A>=need)trap++}
+    if(ok>=2&&trap>=2&&MAT/2<SL_L[1]*SL_W[1])return{tool,lim,F,need,MAT}}
+  return{tool:5000,lim:40,F:50000,need:1250,MAT:2900};
+}
+let G=null;
+let stage='A',face=2,nB=1,blk=null,prints=[],cracks=[],crackT=-9,glassOK=0,triesGlass=0,triesCrack=0,sparks=[];
+let shoe={L:25,W:10},slDrag=null,walk=null,walkTrap=false,sinkD=0,walkFails=0,crossed=0;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0,meX=CHX,meSink=0,stepPh=0;
+function newLayout(){
+  G={A:setupA(pick(BLOCKS)),B:setupB(),Q:pick(['brick','pin','walk']),Qb:pick(BLOCKS)};
+  stage='A';face=2;nB=1;blk={mode:'home',x:HOME.x,y:HOME.y,t:0,sink:0};prints=[];cracks=[];crackT=-9;glassOK=0;triesGlass=0;triesCrack=0;sparks=[];
+  shoe={L:25,W:10};slDrag=null;walk=null;walkTrap=false;walkFails=0;crossed=0;meX=CHX;meSink=0;crawl=0;
+}
+const dims=()=>{const {a,b,c}=G.A;return FACES[face].d(a,b,c)};
+const areaA=()=>{const d=dims();return d[0]*d[2]};
+const forceA=()=>nB*G.A.w;
+const pA=()=>forceA()/areaA();
+const areaB=()=>shoe.L*shoe.W;
+const pStand=()=>G.B.F/(2*areaB());
+const pWalk=()=>G.B.F/areaB();
+const fmtN=v=>{const r=Math.round(v*10)/10;return Number.isInteger(r)?String(r):r.toFixed(1)};
+newLayout();
+
+/* 軟泥：壓力 ≤ 上限只留淺淺的印子；超過就陷下去（畫面深度為示意，和壓力成正比） */
+function siltDepth(P){const L=G.B.lim;return P<=L?14*P/L:Math.min(46,14+(P-L)*.45)}
+
+/* ========== 繪圖 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function brass(x,y,w,h,r=8){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#5a4a2a');g.addColorStop(.5,'#3b3019');g.addColorStop(1,'#241d10');ctx.fillStyle=g;roundRect(x,y,w,h,r);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke()}
+function btn(x,y,w,h,txt,on=true,hot=false){ctx.fillStyle=on?(hot?'#e2bd6e':'#3a3220'):'#26231c';roundRect(x,y,w,h,8);ctx.fill();ctx.strokeStyle=on?'#c9a35a':'#5a5040';ctx.lineWidth=1.4;ctx.stroke();
+  ctx.fillStyle=on?(hot?'#1a1209':'#f6e7c4'):'#7e7564';ctx.font=`bold 13px ${FONT}`;ctx.textAlign='center';ctx.fillText(txt,x+w/2,y+h/2+5);ctx.textAlign='left'}
+const inR=(x,y,r)=>x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3];
+
+/* 配重塊（黃銅箱，斜投影畫出深度） */
+function drawBlock(cx,by,n,alpha=1,hot=null){
+  const [dw,dh,dd]=dims(),w=dw*PXA,h=dh*PXA,ox=dd*PXA*.42,oy=-dd*PXA*.28;
+  ctx.save();ctx.globalAlpha=alpha;
+  for(let i=0;i<n;i++){const x=cx-w/2-ox/2,y=by-h*(i+1);
+    ctx.fillStyle='#8a6a32';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+ox,y+oy);ctx.lineTo(x+ox+w,y+oy);ctx.lineTo(x+w,y);ctx.closePath();ctx.fill();ctx.strokeStyle='#2a1d0c';ctx.lineWidth=1.2;ctx.stroke();
+    ctx.fillStyle='#4d3a1a';ctx.beginPath();ctx.moveTo(x+w,y);ctx.lineTo(x+w+ox,y+oy);ctx.lineTo(x+w+ox,y+oy+h);ctx.lineTo(x+w,y+h);ctx.closePath();ctx.fill();ctx.stroke();
+    const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,'#b88f45');g.addColorStop(1,'#6e5326');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h);
+    if(w>14&&h>10){rivet(x+4,y+4,1.4);rivet(x+w-4,y+4,1.4);rivet(x+4,y+h-4,1.4);rivet(x+w-4,y+h-4,1.4)}
+    if(h>16&&w>30){ctx.fillStyle='rgba(30,20,8,.75)';ctx.font=`bold 10px ${FONT}`;ctx.textAlign='center';ctx.fillText(`${G.A.w}gw`,x+w/2,y+h/2+4);ctx.textAlign='left'}
+    else if(h>40&&w>=14){ctx.save();ctx.translate(x+w/2,y+h/2);ctx.rotate(-Math.PI/2);ctx.fillStyle='rgba(30,20,8,.75)';ctx.font=`bold 10px ${FONT}`;ctx.textAlign='center';ctx.fillText(`${G.A.w}gw`,0,4);ctx.restore()}}
+  // 底面（受力面積）用青色標出
+  if(hot){const x=cx-w/2-ox/2;ctx.fillStyle=hot;ctx.beginPath();ctx.moveTo(x,by);ctx.lineTo(x+ox,by+oy);ctx.lineTo(x+ox+w,by+oy);ctx.lineTo(x+w,by);ctx.closePath();ctx.globalAlpha=alpha*.55;ctx.fill()}
+  ctx.restore();
+  return{w,h:h*n};
+}
+function blockPos(){return blk}
+function drawCrane(){
+  if(stage!=='A'||!['play','quiz'].includes(state))return;
+  ctx.strokeStyle='#6f5b33';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(300,RAILY);ctx.lineTo(720,RAILY);ctx.stroke();ctx.strokeStyle='#2a1d0c';ctx.lineWidth=1;ctx.stroke();
+  if(blk.mode==='glass'&&glassOK)return;
+  const [,dh]=dims(),top=blk.y-blk.sink-dh*PXA*nB,tx=Math.max(305,Math.min(715,blk.x));
+  ctx.fillStyle='#3b3019';roundRect(tx-14,RAILY-7,28,14,4);ctx.fill();ctx.strokeStyle='#b88f45';ctx.stroke();
+  ctx.strokeStyle='rgba(200,190,160,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(tx,RAILY+7);ctx.lineTo(blk.x,top-10);ctx.stroke();
+  ctx.strokeStyle='#8f8a7e';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(blk.x,top-6,5,Math.PI,0);ctx.stroke();
+}
+function drawGlass(t){
+  const {x,w,y}=GLASS,hot=blk&&blk.mode==='drag'&&overGlass(blk.x),ok=glassOK>0;
+  // 底座
+  ctx.fillStyle='#22201a';ctx.fillRect(x-6,y-2,w+12,14);ctx.strokeStyle='#b88f45';ctx.lineWidth=1.2;ctx.strokeRect(x-6,y-2,w+12,14);
+  // 玻璃（俯視梯形）
+  ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+14,y-16);ctx.lineTo(x+w+14,y-16);ctx.lineTo(x+w,y);ctx.closePath();
+  const g=ctx.createLinearGradient(0,y-16,0,y);g.addColorStop(0,ok?'rgba(120,255,170,.55)':hot?'rgba(160,230,255,.7)':'rgba(140,200,230,.42)');g.addColorStop(1,'rgba(60,110,140,.5)');ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=ok?'#7dffb0':'#bfe6ff';ctx.lineWidth=1.3;ctx.stroke();
+  ctx.clip();
+  const ca=Math.max(0,1-(nowS-crackT)/2.6);
+  if(ca>0){ctx.strokeStyle=`rgba(255,255,255,${ca})`;ctx.lineWidth=1.1;for(const c of cracks){ctx.beginPath();ctx.moveTo(c[0][0],c[0][1]);for(const p of c)ctx.lineTo(p[0],p[1]);ctx.stroke()}}
+  ctx.restore();
+  // 側面燈號
+  for(let i=0;i<5;i++){ctx.fillStyle=ok?'#5dff8a':ca>0?(Math.sin(t*20)>0?'#ff5a4a':'#5a1d18'):'#4a4436';ctx.beginPath();ctx.arc(x+14+i*(w-28)/4,y+5,2.6,0,7);ctx.fill()}
+  if(stage==='A'&&['play','quiz'].includes(state)){
+    label(`玻璃感應板　上限 ${G.A.lim} gw/cm²`,x+w/2,y-44,'#cfe6ff','rgba(8,14,22,.86)',12);
+    label(`啟動門閂：至少 ${G.A.need} gw`,x+w/2,y-24,'#ffe08a','rgba(8,14,22,.86)',12)}
+}
+const overGlass=x=>x>GLASS.x-10&&x<GLASS.x+GLASS.w+10;
+const overPit=x=>x>PIT.x0+20&&x<PIT.x1-20;
+function drawSiltTop(t){
+  // 軟泥池俯視的表面（凹槽上緣到 SY）
+  const g=ctx.createLinearGradient(0,462,0,SY);g.addColorStop(0,'#2f2a20');g.addColorStop(1,'#4a4130');ctx.fillStyle=g;ctx.fillRect(PIT.x0,462,PIT.x1-PIT.x0,SY-462);
+  ctx.strokeStyle='rgba(120,105,75,.35)';ctx.lineWidth=1;for(let i=0;i<5;i++){ctx.beginPath();const yy=470+i*10;ctx.moveTo(PIT.x0,yy);for(let x=PIT.x0;x<=PIT.x1;x+=16)ctx.lineTo(x,yy+Math.sin(x*.05+i+t*.4)*1.5);ctx.stroke()}
+  for(const p of prints){ctx.fillStyle=`rgba(15,12,8,${.35+p.d/60})`;ctx.beginPath();ctx.ellipse(p.x,SY-6,p.w/2,4+p.dd*.08,0,0,7);ctx.fill()}
+}
+function profile(){                            // 剖面上緣的凹陷（腳印＋目前壓著的東西）
+  const dips=prints.map(p=>({x0:p.x-p.w/2,x1:p.x+p.w/2,d:p.d}));
+  if(blk&&blk.mode==='pit')dips.push({x0:blk.x-blk.wpx/2,x1:blk.x+blk.wpx/2,d:blk.sink});
+  if(stage==='B'&&meX>PIT.x0-10&&meX<PIT.x1+10&&meSink>0){const hw=shoe.L*PXB*.75;dips.push({x0:meX-hw,x1:meX+hw,d:meSink})}
+  for(const s of trail)dips.push(s);
+  return dips;
+}
+let trail=[];
+function drawSiltFront(){
+  const dips=profile().filter(d=>d.x1>PIT.x0&&d.x0<PIT.x1);
+  ctx.save();ctx.beginPath();ctx.rect(PIT.x0,SY-1,PIT.x1-PIT.x0,H-SY+1);ctx.clip();
+  // 上緣：從左到右，遇到凹陷就往下
+  ctx.beginPath();ctx.moveTo(PIT.x0,H);ctx.lineTo(PIT.x0,SY);
+  const xs=[];for(let x=PIT.x0;x<=PIT.x1;x+=2)xs.push(x);
+  for(const x of xs){let d=0;for(const p of dips){if(x>=p.x0-3&&x<=p.x1+3){const e=x<p.x0?(x-p.x0+3)/3:x>p.x1?(p.x1+3-x)/3:1;d=Math.max(d,p.d*e)}}ctx.lineTo(x,SY+d)}
+  ctx.lineTo(PIT.x1,H);ctx.closePath();
+  const g=ctx.createLinearGradient(0,SY,0,H);g.addColorStop(0,'#5d5038');g.addColorStop(.4,'#3f3526');g.addColorStop(1,'#231d14');ctx.fillStyle=g;ctx.fill();
+  ctx.strokeStyle='#8a7752';ctx.lineWidth=1.5;ctx.stroke();
+  // 沉積層紋
+  ctx.strokeStyle='rgba(20,15,8,.35)';for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(PIT.x0,SY+i*13+4);ctx.lineTo(PIT.x1,SY+i*13+2);ctx.stroke()}
+  ctx.restore();
+  // 透明剖面板的反光＋框
+  ctx.fillStyle='rgba(180,220,255,.06)';ctx.fillRect(PIT.x0,SY,PIT.x1-PIT.x0,H-SY);
+  ctx.strokeStyle='rgba(200,230,255,.25)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(PIT.x0+30,SY+6);ctx.lineTo(PIT.x0+60,H);ctx.moveTo(PIT.x0+44,SY+6);ctx.lineTo(PIT.x0+70,H);ctx.stroke();
+  // 腳印標籤
+  if(['play','quiz'].includes(state))for(const p of prints)if(p.lab)label(p.lab,p.x,SY+p.d+18>H-4?SY+p.d-4:SY+p.d+18,p.over?'#ffb0a0':'#e8f2ff','rgba(8,14,22,.8)',10);
+  // 刻度（深度 cm 示意）
+  ctx.fillStyle='rgba(220,230,240,.55)';ctx.font=`9px ${FONT}`;for(let i=0;i<=4;i++){ctx.fillRect(PIT.x1-10,SY+i*12,6,1)}
+  if(stage==='A'&&['play','quiz'].includes(state))label('軟泥測試池（前面是透明板，看得到陷多深）',(PIT.x0+PIT.x1)/2,480,'#d9c9a0','rgba(10,12,10,.6)',11);
+  if(stage==='B'&&['play','quiz'].includes(state))label(`軟泥　承受上限 ${G.B.lim} gw/cm²（超過就陷下去）`,(PIT.x0+PIT.x1)/2,480,'#ffe08a','rgba(10,12,10,.7)',12);
+}
+function drawGauge(cx,cy,r,P,lim,max){
+  ctx.fillStyle='#1b1a16';ctx.beginPath();ctx.arc(cx,cy,r+4,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#e9dcb8';ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+  const a0=Math.PI*.75,a1=Math.PI*2.25,ang=v=>a0+(a1-a0)*Math.min(1,v/max);
+  ctx.lineWidth=5;ctx.strokeStyle='#4caf50';ctx.beginPath();ctx.arc(cx,cy,r-6,a0,ang(lim));ctx.stroke();ctx.strokeStyle='#d33';ctx.beginPath();ctx.arc(cx,cy,r-6,ang(lim),a1);ctx.stroke();
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1;for(let i=0;i<=8;i++){const a=a0+(a1-a0)*i/8;ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*(r-10),cy+Math.sin(a)*(r-10));ctx.lineTo(cx+Math.cos(a)*(r-3),cy+Math.sin(a)*(r-3));ctx.stroke()}
+  const a=ang(P)+(P>max?Math.sin(nowS*30)*.04:0);ctx.strokeStyle='#111';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*(r-8),cy+Math.sin(a)*(r-8));ctx.stroke();
+  ctx.fillStyle='#b88f45';ctx.beginPath();ctx.arc(cx,cy,3.5,0,7);ctx.fill();
+  ctx.fillStyle='#3a2a18';ctx.font=`bold 8px ${FONT}`;ctx.textAlign='center';ctx.fillText('gw/cm²',cx,cy+r*.55);ctx.textAlign='left';
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.86)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';
+  const row=(i,k,v,c='#f1e6cf')=>{ctx.font=`13px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText(k,x+10,y+42+i*21);ctx.fillStyle=c;ctx.font=`bold 13px ${FONT}`;ctx.fillText(v,x+90,y+42+i*21)};
+  if(stage==='A'){
+    ctx.fillText('⚖ 壓力計算（配重塊）',x+10,y+19);
+    const [dw,,dd]=dims(),F=forceA(),A=areaA(),P=pA(),over=P>G.A.lim;
+    row(0,'任務','打開門閂，玻璃不能碎');
+    row(1,'作用力 F',`${nB} 塊 × ${G.A.w} ＝ ${F} gw`,F<G.A.need?'#ffb38a':'#f1e6cf');
+    row(2,'面積 A',`${dw} × ${dd} ＝ ${A} cm²（${FACES[face].nm}）`,'#8fe8ff');
+    row(3,'壓力 P',`${F} ÷ ${A} ＝ ${fmtN(P)}`,over?'#ff8a7a':'#9dffb5');
+    row(4,'玻璃上限',`${G.A.lim} gw/cm²`);
+    drawGauge(x+w-36,y+h-52,26,P,G.A.lim,G.A.lim*2.5);
+    ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText(triesCrack>=2?'↑ 同樣的力，底面越大，壓力越小':'↑ 把配重塊拖到軟泥或玻璃上',x+10,y+h-8);
+  }else{
+    ctx.fillText('🥾 壓力計算（踏板）',x+10,y+19);
+    const A=areaB();
+    row(0,'任務','揹著工具箱走過軟泥');
+    row(1,'作用力 F',`${ME}＋${G.B.tool}＝${G.B.F} gw`);
+    row(2,'踏板 A',`${shoe.L} × ${shoe.W} ＝ ${A} cm²（每片）`,'#8fe8ff');
+    if(!walkTrap){row(3,'站立(雙腳)',`${G.B.F} ÷ (2×${A}) ＝ ${fmtN(pStand())}`,pStand()>G.B.lim?'#ff8a7a':'#9dffb5')}
+    else{row(3,'走路(單腳)',`${G.B.F} ÷ ${A} ＝ ${fmtN(pWalk())}`,pWalk()>G.B.lim?'#ff8a7a':'#9dffb5')}
+    row(4,'軟泥上限',`${G.B.lim} gw/cm²`);
+    ctx.font=`11px ${FONT}`;ctx.fillStyle='#9a8f7a';ctx.fillText(walkTrap?'↑ 走路時一次只有一隻腳踩在泥上':'↑ 讀數是夜鴞調的「站立模式」',x+10,y+h-8);
+  }
+}
+const CB={rot:[CTRL.x+10,CTRL.y+30,CTRL.w-20,30],add:[CTRL.x+10,CTRL.y+70,(CTRL.w-28)/2,30],sub:[CTRL.x+18+(CTRL.w-28)/2,CTRL.y+70,(CTRL.w-28)/2,30]};
+function drawCtrl(){
+  if(stage!=='A'||glassOK)return;const {x,y,w,h}=CTRL;brass(x,y,w,h,10);
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle='#ffe08a';ctx.textAlign='center';ctx.fillText('配重塊控制台',x+w/2,y+18);ctx.textAlign='left';
+  const busy=blk.mode!=='home';
+  btn(...CB.rot,`↻ 轉向（${FACES[face].nm}）`,!busy);btn(...CB.add,'＋ 疊一塊',!busy&&nB<3);btn(...CB.sub,'－ 拿掉',!busy&&nB>1);
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.textAlign='center';
+  ctx.fillText(`疊了 ${nB} 塊　每塊 ${G.A.w} gw`,x+w/2,y+120);ctx.fillText(`${G.A.a}×${G.A.b}×${G.A.c} cm`,x+w/2,y+138);ctx.textAlign='left';
+}
+/* 段B 踏板設計台：兩個滑桿＋出發鈕 */
+const SLB=[{k:'L',r:SL_L,y:PANB.y+60,nm:'長'},{k:'W',r:SL_W,y:PANB.y+96,nm:'寬'}];
+const SLX0=PANB.x+70,SLX1=PANB.x+250;
+const GOB=[PANB.x+202,PANB.y+128,126,36];
+function slFrac(s){return(shoe[s.k]-s.r[0])/(s.r[1]-s.r[0])}
+function drawPanB(t){
+  if(stage!=='B'||!['play','quiz'].includes(state))return;const {x,y,w,h}=PANB,busy=!!walk||crossed;
+  brass(x,y,w,h,12);ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffe08a';ctx.fillText('踏板設計台（合金板）',x+12,y+20);
+  ctx.font=`11px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.fillText(`合金板只剩 ${G.B.MAT} cm²，要做兩片一樣大的踏板（左右腳各一片）`,x+12,y+38);
+  for(const s of SLB){const f=slFrac(s),kx=SLX0+(SLX1-SLX0)*f;
+    ctx.fillStyle='#d9c9a0';ctx.font=`bold 13px ${FONT}`;ctx.fillText(s.nm,x+14,s.y+5);
+    ctx.fillStyle='#14110b';roundRect(SLX0,s.y-4,SLX1-SLX0,8,4);ctx.fill();ctx.fillStyle='#c9a35a';roundRect(SLX0,s.y-4,(SLX1-SLX0)*f,8,4);ctx.fill();
+    ctx.fillStyle=busy?'#6b5e48':(slDrag===s?'#fff3d6':'#e2bd6e');ctx.beginPath();ctx.arc(kx,s.y,10,0,7);ctx.fill();ctx.strokeStyle='#2a1d0c';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#fff3d6';ctx.font=`bold 15px Georgia,serif`;ctx.fillText(`${shoe[s.k]} cm`,SLX1+16,s.y+5)}
+  const A=areaB(),use=2*A,over=use>G.B.MAT;
+  ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=over?'#ff8a7a':'#cfe6ff';ctx.fillText(`每片 ${A} cm²　兩片用料 ${use} / ${G.B.MAT} cm²`,x+14,y+124);
+  // 踏板示意（俯視）
+  const sw=shoe.L*1.3,sh=shoe.W*1.3,px=x+14,py=y+136;ctx.fillStyle='#6e5326';ctx.strokeStyle='#d9b36a';ctx.lineWidth=1;
+  for(let i=0;i<2;i++){ctx.fillStyle=over?'#5a2a20':'#6e5326';roundRect(px+i*(Math.min(sw,86)+6),py,Math.min(sw,86),Math.min(sh,36),3);ctx.fill();ctx.stroke()}
+  btn(...GOB,walk?'走過去中…':crossed?'✔ 已到艙門':over?'材料不夠':'🥾 穿上，出發',!busy&&!over,!busy&&!over&&Math.sin(t*4)>0);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記4',x+6,y+13);ctx.font='bold 11px Georgia,serif';ctx.fillText('P=F/A',x+3,y+32);
+  ctx.fillStyle='#6e5326';ctx.fillRect(x+8,y+40,24,6);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.35),w=img.width*hgt/img.height;
+  const baseY=SY+meSink-crawl*(SY-HATCH.y-HATCH.r+14);let cx=meX+(HATCH.x-meX)*crawl,y=baseY-hgt;let x=cx-w/2;
+  if(walk&&!walk.stuck)y-=Math.abs(Math.sin(stepPh))*4;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0&&!walk)y-=Math.abs(Math.sin(t*6))*12;if(charMood==='idle'&&!walk)y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  if(meSink<1){ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,baseY,w*.42,6,0,0,7);ctx.fill()}
+  ctx.drawImage(img,x,y,w,hgt);
+  // 踏板（側面看：兩片，前後交替）
+  if(stage==='B'&&(walk||crossed||state==='play')&&crawl<=0&&(walk||crossed)){const L=shoe.L*PXB;ctx.fillStyle='#6e5326';ctx.strokeStyle='#d9b36a';ctx.lineWidth=1;
+    const off=walk&&!walk.stuck?Math.sin(stepPh)*10:0;for(const s of [-1,1]){const fx=cx+s*off-L/2;ctx.fillRect(fx,baseY-3,L,5);ctx.strokeRect(fx,baseY-3,L,5)}}
+  // 陷進軟泥：泥巴蓋住小腿
+  if(walk&&walk.stuck&&meSink>3&&crawl<=0){const mw=w*.8,top=SY+2;ctx.save();ctx.beginPath();ctx.moveTo(cx-mw/2,baseY+2);
+    for(let i=0;i<=10;i++){const xx=cx-mw/2+mw*i/10;ctx.lineTo(xx,top+Math.sin(i*1.7+t*3)*2)}ctx.lineTo(cx+mw/2,baseY+2);ctx.closePath();
+    const g=ctx.createLinearGradient(0,top,0,baseY);g.addColorStop(0,'#6a5b40');g.addColorStop(1,'#3f3526');ctx.fillStyle=g;ctx.globalAlpha=Math.min(1,meSink/8);ctx.fill();ctx.restore()}
+  ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=Math.max(250,y-48);
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+function drawSparks(){const dt=1/60;sparks=sparks.filter(s=>(s.life-=dt)>0);ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const s of sparks){s.vy+=260*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;ctx.strokeStyle=`rgba(${s.c},${Math.min(1,s.life*2)})`;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-s.vx*.03,s.y-s.vy*.03);ctx.stroke()}ctx.restore()}
+function burst(x,y,n=16,c='255,210,120'){for(let i=0;i<n;i++){const a=Math.random()*7,v=60+Math.random()*180;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,life:.35+Math.random()*.4,c})}}
+
+/* 艙門：遊戲中灰暗；過關時轉輪轉開、門向左旋開，光從門洞湧出 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.56;a[i+2]=l*.62}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),Rr=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,Rr-170),DOORC.x,DOORC.y,Rr);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+}
+function drawHatch(t){
+  const {x,y,r}=HATCH;if(doorT<=0&&!['ending','win'].includes(state))return;
+  const spin=Math.min(1,doorT/1),open=['ending','win'].includes(state)?1:Math.max(0,Math.min(1,(doorT-.9)/1.2));
+  // 門洞
+  const g=ctx.createRadialGradient(x,y,5,x,y,r);g.addColorStop(0,'#3a2a12');g.addColorStop(1,'#120b05');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r-6,0,7);ctx.fill();
+  ctx.save();ctx.globalCompositeOperation='lighter';const rr=ctx.createRadialGradient(x,y,5,x,y,r*1.3);rr.addColorStop(0,`rgba(255,220,150,${.8*open})`);rr.addColorStop(1,'rgba(255,190,110,0)');ctx.fillStyle=rr;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.restore();
+  // 門板（從背景切下來）：先轉輪（整片轉 1/4 圈），再向左旋開
+  if(IMG.hatch){const sw=Math.cos(open*Math.PI*.46);ctx.save();ctx.translate(x-r,y);ctx.scale(Math.max(.02,sw),1);ctx.translate(r,0);ctx.rotate(-spin*Math.PI*.5*(1-open*.0));ctx.drawImage(IMG.hatch,-r,-r,2*r,2*r);ctx.restore()}
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on)return;const s=T-L.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.9?0:Math.min(1,(T-.9)/.5);
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const g=ctx.createRadialGradient(cx,cy,5,cx,cy,300);g.addColorStop(0,`rgba(255,235,180,${.5*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-300,cy-300,600,600);
+  if(DUST.length<70&&Math.random()<.8){const a=Math.random()*6.28,rr=Math.random()*HATCH.r*.9;DUST.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,vx:-10-Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8})}
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(200,236,255,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});   // 海水裡的氣泡
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawHatch(t);drawGlow(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;if(['play','quiz'].includes(state)){drawInfo();drawCtrl();drawPanB(t)}drawPoster(t);ctx.restore()}
+  drawSiltTop(t);
+  drawCrane();
+  drawGlass(t);
+  if(blk&&stage==='A'||glassOK){const hot=blk.mode==='drag'?'rgba(80,230,255,1)':null;const r=drawBlock(blk.x,blk.y+blk.sink,nB,1,hot);blk.wpx=r.w;
+    if(blk.mode==='drag'&&(overGlass(blk.x)||overPit(blk.x))&&state==='play'){const P=pA(),tgt=overGlass(blk.x)?'玻璃':'軟泥';label(`放到${tgt}：P ＝ ${fmtN(P)} gw/cm²`,blk.x,blk.y-r.h-22,overGlass(blk.x)&&P>G.A.lim?'#ff9a8a':'#9dffb5')}}
+  drawSiltFront();
+  drawChar(t);
+  drawSparks();drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  pick:()=>tone(500,.1,'sine',.08,0,800),
+  thud:()=>{tone(90,.25,'sine',.35,0,50);noise(.2,.3,300)},
+  squelch:()=>{noise(.35,.35,500);tone(160,.3,'sine',.12,0,70)},
+  crack:()=>{noise(.12,.6,6000);tone(2400,.05,'square',.08);noise(.4,.3,2500);[0,.06,.13].forEach(w=>tone(3200-w*4000,.04,'square',.05,w))},
+  latch:()=>{[0,.14].forEach(w=>{noise(.08,.45,1800);tone(300,.1,'square',.1,w)});[523,659,784].forEach((f,i)=>tone(f,.4,'triangle',.12,.35+i*.09))},
+  step:()=>{noise(.08,.15,400)},
+  sink:()=>{noise(.8,.35,350);tone(200,.8,'sine',.12,0,60)},
+  slide:()=>tone(1300,.02,'square',.025),
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【力域・壓力艙】海水從裂縫滲進來，艙底積了一池軟泥。出口的圓形艙門鎖死了，門閂由左邊那塊玻璃感應板控制。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？感應板要壓上夠重的配重塊，門閂才會退開……可是那塊玻璃有裂痕，壓得太「用力」會碎。'},
+  {who:'linS',signal:true,text:'玻璃怕的不是東西有多重，是每 1 平方公分受到多少力……（訊號雜音）'},
+  {who:'owl',text:'配重塊我幫你立好了。重量又沒變，怎麼放都一樣吧？呵呵呵。'},
+  {who:'me',text:'先把配重塊放到軟泥上壓壓看，比一比腳印有多深。'},
+];
+const ENDING=[                                  // 記憶碎片：旁白 1 句＋林博士 2 句（書包的寬背帶）
+  {who:'sys',text:'【記憶碎片】艙門的轉輪一圈圈鬆開，壓力錶的指針退回綠區，舷窗外浮起一段泛黃的畫面……'},
+  {who:'lin',text:'國一那年，我的書包背帶是細細的尼龍繩。課本一裝滿，肩膀就被勒出兩道紅印。'},
+  {who:'lin',text:'阿嬤把繩子拆了，縫上一條寬寬的厚布帶：「書一樣重，帶子寬，就不咬肉。」——後來我才知道，她說的就是壓力。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+function blockHit(x,y){if(!blk||blk.mode!=='home')return false;const [dw,dh,dd]=dims(),w=dw*PXA+dd*PXA*.42,h=dh*PXA*nB+dd*PXA*.28;return Math.abs(x-blk.x)<w/2+14&&y>blk.y-h-16&&y<blk.y+10}
+let dragOff=0;
+function dropBlock(){
+  const x=blk.x;
+  if(overGlass(x)){blk.mode='lower';blk.target='glass';blk.x=GLASS.x+GLASS.w/2;blk.y0=blk.y;blk.t=0;return}
+  if(overPit(x)){blk.mode='lower';blk.target='pit';blk.x=Math.max(PIT.x0+50,Math.min(PIT.x1-50,x));blk.y0=blk.y;blk.t=0;return}
+  blk.mode='back';blk.x0=blk.x;blk.y0=blk.y;blk.t=0;
+}
+function landed(){
+  const P=pA(),F=forceA();
+  if(blk.target==='pit'){sfx.squelch();blk.mode='pit';blk.sink=0;blk.sinkTo=siltDepth(P);blk.t=0;
+    const d=blk.sinkTo,w=blk.wpx;prints=prints.filter(p=>Math.abs(p.x-blk.x)>(p.w+w)/2-4);
+    if(prints.length>=4)prints.shift();
+    blk.print={x:blk.x,w,d,dd:d,lab:`${nB}塊${FACES[face].nm} ${fmtN(P)}`,over:P>G.A.lim};
+    if(!saidPit){saidPit=1;setTimeout(()=>say('換個放法再壓一次，比比看哪個陷得深。',4),900)}
+    return}
+  // 玻璃
+  triesGlass++;
+  if(F<G.A.need){sfx.thud();blk.mode='glassWait';blk.t=0;say(`門閂沒動：F ＝ ${F} gw，至少要 ${G.A.need} gw。`,3.6);
+    if(triesGlass<=2)owlSay('太輕啦！那就……多疊幾塊？疊越多越好喔，呵呵。',3.2);return}
+  if(P>G.A.lim){triesCrack++;sfx.crack();crackT=nowS;makeCracks();shake=Math.max(shake,7);burst(GLASS.x+GLASS.w/2,GLASS.y-8,22,'200,235,255');charMood='panic';
+    setTimeout(()=>{if(state==='play'&&charMood==='panic'&&timeLeft>60)charMood='idle'},1100);
+    say(`玻璃裂了！P ＝ ${fmtN(P)} gw/cm²，超過上限 ${G.A.lim}。`,3.8);
+    owlSay(['碎了吧？重量一樣，壓力就一樣——騙你的。','玻璃說：好痛。','腳底越小，越痛喔。'][Math.min(2,triesCrack-1)],3);
+    blk.mode='glassWait';blk.t=0;
+    if(triesCrack===2)setTimeout(()=>{if(stage==='A')say('同樣的力，哪一面朝下最不會壓壞玻璃？',4)},1600);
+    return}
+  // 成功
+  glassOK=nowS;sfx.latch();blk.mode='glass';charMood='cheer';say(`門閂退開了！${F} ÷ ${areaA()} ＝ ${fmtN(P)}，沒超過 ${G.A.lim}。`,4);post('progress',{step:1,total:3,label:'門閂打開'});
+  setTimeout(()=>owlSay('哼，算你會放。那你自己呢？軟泥可不會等你。',3.6),1500);
+  setTimeout(()=>{if(state!=='play')return;stage='B';prints=[];charMood='idle';say('要走過軟泥池……用合金板做一雙踏板吧。',4.5);
+    setTimeout(()=>{if(state==='play'&&stage==='B'&&!walk)owlSay('讀數我調好了：站著不陷，走過去也一樣啦。',4)},2600)},3200);
+}
+let saidPit=0;
+function makeCracks(){cracks=[];const cx=GLASS.x+GLASS.w/2+7,cy=GLASS.y-8;for(let i=0;i<9;i++){let a=Math.random()*6.28,x=cx,y=cy;const c=[[x,y]];for(let k=0;k<5;k++){a+=(Math.random()-.5)*.8;x+=Math.cos(a)*14;y+=Math.sin(a)*5;c.push([x,y])}cracks.push(c)}}
+function slAt(x,y){for(const s of SLB){if(Math.abs(y-s.y)<16&&x>SLX0-14&&x<SLX1+14)return s}return null}
+function setSl(s,x){const f=Math.max(0,Math.min(1,(x-SLX0)/(SLX1-SLX0))),n=Math.round(f*(s.r[1]-s.r[0])/s.r[2]),v=s.r[0]+n*s.r[2];if(v!==shoe[s.k]){shoe[s.k]=v;sfx.slide()}}
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動器材（控制台、配重塊、滑桿、出發鈕），筆記最後
+  if(state==='play'&&crawl<=0){
+    if(stage==='A'&&!glassOK){
+      if(blk.mode==='home'){
+        if(inR(x,y,CB.rot)){face=(face+1)%3;sfx.click();say(`${FACES[face].nm}：底面 ${dims()[0]} × ${dims()[2]} ＝ ${areaA()} cm²`,3);return}
+        if(inR(x,y,CB.add)){if(nB<3){nB++;sfx.thud();say(`疊成 ${nB} 塊：F ＝ ${forceA()} gw`,2.6)}return}
+        if(inR(x,y,CB.sub)){if(nB>1){nB--;sfx.click();say(`剩 ${nB} 塊：F ＝ ${forceA()} gw`,2.6)}return}
+        if(blockHit(x,y)){blk.mode='drag';dragOff=blk.y-y;cv.setPointerCapture(e.pointerId);sfx.pick();return}
+      }
+    }
+    if(stage==='B'&&!walk&&!crossed){
+      const s=slAt(x,y);if(s){slDrag=s;setSl(s,x);cv.setPointerCapture(e.pointerId);return}
+      if(inR(x,y,GOB)){go();return}
+    }
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(blk&&blk.mode==='drag'){blk.x=Math.max(40,Math.min(760,x));blk.y=Math.max(150,Math.min(SY,y+dragOff));return}
+  if(slDrag){setSl(slDrag,x);return}
+});
+function endDrag(){
+  if(blk&&blk.mode==='drag'){dropBlock();return}
+  if(slDrag){slDrag=null;return}
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function go(){
+  if(walk||crossed||stage!=='B')return;
+  if(2*areaB()>G.B.MAT){say(`合金板不夠：兩片要 ${2*areaB()} cm²，只剩 ${G.B.MAT}。`,3.6);sfx.wrong();return}
+  sfx.click();walk={t:0,stuck:false,stuckT:0,back:false};trail=[];charMood='idle';
+}
+function stepWalk(dt){
+  if(!walk)return;const Pw=pWalk(),bad=Pw>G.B.lim;
+  if(walk.back){meX-=260*dt;meSink=Math.max(0,meSink-60*dt);if(meX<=CHX){meX=CHX;meSink=0;walk=null;trail=[];if(timeLeft>60)charMood='idle'}return}
+  if(walk.stuck){walk.stuckT+=dt;meSink=Math.min(siltDepth(Pw),meSink+40*dt);
+    if(walk.stuckT>2.4){walk.back=true}return}
+  meX+=120*dt;stepPh+=dt*9;if(Math.floor(stepPh/Math.PI)!==Math.floor((stepPh-dt*9)/Math.PI))sfx.step();
+  const inPit=meX>PIT.x0+6&&meX<PIT.x1-6;
+  if(inPit){const d=siltDepth(Pw);meSink+=(Math.min(d,14)-meSink)*Math.min(1,dt*8);
+    if(Math.random()<.5)trail.push({x0:meX-8,x1:meX+8,d:Math.min(d,14)*.6});if(trail.length>60)trail.shift();
+    if(bad&&meX>PIT.x0+36){walk.stuck=true;walk.stuckT=0;walkFails++;sfx.sink();charMood='panic';shake=Math.max(shake,4);
+      const ps=pStand();
+      if(ps<=G.B.lim&&!walkTrap){walkTrap=true;say('陷下去了！站著明明不會陷……',3.4);owlSay('呵呵，「站立模式」。你又不是站著過去。',3.4);
+        setTimeout(()=>{if(state==='play')say('走路時一次只有一隻腳踩地！面積只有一片踏板。',5)},2600)}
+      else{walkTrap=true;say(`陷下去了！單腳 ${fmtN(Pw)} gw/cm² 超過 ${G.B.lim}。`,3.6);if(walkFails<=2)owlSay('踏板再小一點也沒差吧～',2.8)}}
+  }else meSink=Math.max(0,meSink-40*dt);
+  if(meX>=CHEND){meX=CHEND;meSink=0;walk=null;crossed=nowS;charMood='cheer';walkTrap=true;sfx.hit();
+    say(`過來了！單腳 ${G.B.F} ÷ ${areaB()} ＝ ${fmtN(Pw)} gw/cm²，沒超過 ${G.B.lim}。`,4);post('progress',{step:2,total:3,label:'走過軟泥'});
+    setTimeout(()=>owlSay('……艙門還有最後一道驗證。',3),1200);setTimeout(()=>{if(state==='play')showQuiz()},2600)}
+}
+function stepAnim(dt){
+  if(blk){
+    if(blk.mode==='lower'){blk.t+=dt;const k=Math.min(1,blk.t/.35),ty=blk.target==='glass'?GLASS.y-10:SY;blk.y=blk.y0+(ty-blk.y0)*k*k;if(k>=1){blk.y=ty;landed()}}
+    else if(blk.mode==='pit'){blk.t+=dt;blk.sink=blk.sinkTo*Math.min(1,blk.t/.6);if(blk.t>2.2){prints.push(blk.print);blk.sink=0;blk.mode='back';blk.x0=blk.x;blk.y0=blk.y;blk.t=0}}
+    else if(blk.mode==='glassWait'){blk.t+=dt;if(blk.t>1.3){blk.mode='back';blk.x0=blk.x;blk.y0=blk.y;blk.t=0}}
+    else if(blk.mode==='back'){blk.t+=dt;const k=Math.min(1,blk.t/.5),e=k*(2-k);blk.x=blk.x0+(HOME.x-blk.x0)*e;blk.y=blk.y0+(HOME.y-blk.y0)*e-Math.sin(k*Math.PI)*30;if(k>=1){blk.mode='home';blk.x=HOME.x;blk.y=HOME.y}}
+  }
+  stepWalk(dt);
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+function boxSide(c,x,by,w,h,lab,P){c.fillStyle='#b88f45';c.fillRect(x-w/2,by-h,w,h);c.strokeStyle='#3a2a18';c.lineWidth=1.5;c.strokeRect(x-w/2,by-h,w,h);
+  c.fillStyle='#3a2a18';c.font='bold 14px sans-serif';c.textAlign='center';c.fillText(lab,x,by+20);c.font='13px sans-serif';c.fillText(P,x,by+38)}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);
+  c.textAlign='center';c.fillStyle='#3a2a18';c.font='bold 17px sans-serif';c.fillText('同一塊磚（重 3000 gw，20×10×5 cm）：底面越大，壓力越小',w/2,24);
+  c.fillStyle='#8a7752';c.fillRect(20,150,370,6);
+  boxSide(c,85,150,80,20,'平放 200 cm²','15 gw/cm²');boxSide(c,205,150,80,40,'側放 100 cm²','30 gw/cm²');boxSide(c,320,150,40,80,'立放 50 cm²','60 gw/cm²');
+  // 走路：單腳
+  c.fillStyle='#3a2a18';c.font='bold 14px sans-serif';c.fillText('站立：雙腳分擔',470,70);c.fillText('走路：一隻腳著地',470,140);
+  c.fillStyle='#6e5326';c.fillRect(425,78,36,10);c.fillRect(478,78,36,10);c.fillRect(450,148,40,10);
+  c.font='13px sans-serif';c.fillText('A ＝ 2 隻腳',470,104);c.fillText('A ＝ 1 隻腳 → 壓力 2 倍',470,176);
+  c.font='bold 15px sans-serif';c.fillText('P（gw/cm²）＝ F（gw）÷ A（cm²）',w/2,215);c.textAlign='left';
+}
+
+/* ========== 觀念題（每局抽 1 種，數值隨機） ========== */
+function makeQ(){
+  const T=G.Q;
+  if(T==='brick'){const [a,b,c,w]=G.Qb,Af=a*b,Au=b*c,k=Af/Au;
+    return{T,data:[a,b,c,w],text:`一塊長 ${a} cm、寬 ${b} cm、高 ${c} cm、重 ${w} gw 的長方體，「立放」（${b}×${c} 的面朝下）時對地面的壓力，是「平放」（${a}×${b} 的面朝下）時的幾倍？`,
+      opts:[[`${k} 倍`,true],[`1 倍，重量一樣，壓力就一樣`,false],[`1/${k} 倍`,false],[`${k*k} 倍`,false]],
+      hint:`重量不變（F 都是 ${w} gw）。平放 A＝${a}×${b}＝${Af}，立放 A＝${b}×${c}＝${Au}。面積變成 1/${k}，壓力就是 <b>${k} 倍</b>。`,
+      err:['重量一樣，壓力就一樣——這就是我想讓你相信的。','面積小了，壓力反而變小？','面積是邊長相乘，不用再平方。']}}
+  if(T==='pin'){const F=pick([500,800,1000,1500]),A1=1,A2=pick([.01,.02,.05]),k=Math.round(A1/A2);
+    return{T,data:[F,A1,A2],text:`用手指以 ${F} gw 的力壓圖釘：釘帽面積 ${A1} cm²，釘尖面積 ${A2} cm²。下列敘述何者正確？`,
+      opts:[[`釘尖和釘帽受力一樣大，釘尖的壓力是釘帽的 ${k} 倍`,true],[`釘尖受力是釘帽的 ${k} 倍，所以容易刺進牆`,false],[`兩端受力一樣，所以壓力也一樣`,false],[`釘尖面積小，壓力也比較小`,false]],
+      hint:`同一個力 ${F} gw 從釘帽傳到釘尖，<b>力一樣大</b>。壓力＝F÷A：釘帽 ${F}÷${A1}，釘尖 ${F}÷${A2}，面積是 1/${k}，壓力是 <b>${k} 倍</b>。`,
+      err:['力變大了？圖釘可沒有放大器。','力一樣，壓力就一樣——呵呵。','面積越小，壓力越小？那針為什麼刺得進去。']}}
+  const m=pick([40,48,50,60]),A=pick([150,200,250]),P=m*1000/(2*A);
+  return{T,data:[m,A],text:`體重 ${m} kgw 的人，每隻鞋底面積 ${A} cm²。站立時對地面的壓力是 ${fmtN(P)} gw/cm²，那麼他「走路」時（一隻腳著地）對地面的壓力約是多少？`,
+    opts:[[`${fmtN(2*P)} gw/cm²`,true],[`${fmtN(P)} gw/cm²，體重沒變`,false],[`${fmtN(P/2)} gw/cm²`,false],[`${fmtN(4*P)} gw/cm²`,false]],
+    hint:`體重沒變（F＝${m*1000} gw），但走路時只有<b>一隻腳</b>著地：A 從 ${2*A} 變成 ${A} cm²，壓力變成 <b>2 倍</b>＝${fmtN(2*P)} gw/cm²。`,
+    err:['體重沒變，壓力就沒變——走路跟站著一樣嘛。','走路比較輕盈，壓力減半？','一隻腳就要乘四？算過頭了。']};
+}
+let Q=null,qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=190;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);c.textAlign='center';
+  c.fillStyle='#4a4130';c.fillRect(40,150,520,8);
+  if(Q.T==='brick'){const [a,b,c2]=Q.data,s=Math.min(5,110/a);
+    c.fillStyle='#b88f45';c.strokeStyle='#2a1d0c';c.fillRect(170-a*s/2,150-c2*s,a*s,c2*s);c.strokeRect(170-a*s/2,150-c2*s,a*s,c2*s);
+    c.fillRect(430-b*s/2,150-a*s,b*s,a*s);c.strokeRect(430-b*s/2,150-a*s,b*s,a*s);
+    c.fillStyle='#ffd27a';c.font='bold 15px sans-serif';c.fillText('平放',170,178);c.fillText('立放　？倍',430,178)}
+  else if(Q.T==='pin'){c.fillStyle='#8f8a7e';c.fillRect(120,70,16,70);c.fillStyle='#c9a35a';c.fillRect(136,96,250,18);c.beginPath();c.moveTo(386,96);c.lineTo(440,105);c.lineTo(386,114);c.fill();
+    c.fillStyle='#55606a';c.fillRect(440,30,30,120);c.fillStyle='#ffd27a';c.font='bold 15px sans-serif';c.fillText('手指',90,108);c.fillText('釘帽',128,60);c.fillText('釘尖',420,80);c.fillText('牆',455,170)}
+  else{c.fillStyle='#6e5326';c.fillRect(150,138,50,12);c.fillRect(215,138,50,12);c.fillRect(380,138,50,12);
+    c.fillStyle='#ffd27a';c.font='bold 15px sans-serif';c.fillText('站立：兩隻腳',208,120);c.fillText('走路：一隻腳',405,120);c.fillText('？',405,90)}
+  c.textAlign='left';
+}
+function showQuiz(){
+  Q=makeQ();state='quiz';qWrong=0;$('qhint').style.display='none';$('qhint').innerHTML='📜 '+Q.hint;$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],i);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,i){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();post('progress',{step:3,total:3,label:'艙門驗證'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(Q.err[i-1]||'呵呵，答錯了。',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';slDrag=null;if(blk&&blk.mode==='drag')blk.mode='home';['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';saidPit=0;
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('拖動吊著的配重塊，放到軟泥或玻璃板上',4.5),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'force4',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1)),q=new URLSearchParams(location.search);
+  if(h.get('gw')==='1'&&!(h.get('debug')==='1'||q.get('debug')==='1'))$('tools').style.visibility='hidden';   // 外殼裡隱藏測試鈕（debug=1 才出現）
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+function solveA(){face=0;nB=2;blk.mode='lower';blk.target='glass';blk.x=GLASS.x+GLASS.w/2;blk.y0=HOME.y;blk.y=HOME.y;blk.t=0}
+function solveB(){for(const L of sliderVals(SL_L))for(const Wd of sliderVals(SL_W)){const A=L*Wd;if(A>=G.B.need&&2*A<=G.B.MAT){shoe={L,W:Wd};go();return}}}
+$('btnSolve').onclick=()=>{if(state!=='play')return;if(stage==='A'&&!glassOK&&blk.mode==='home')solveA();else if(stage==='B'&&!walk&&!crossed)solveB()};
+// 給自動測試用（不影響遊戲）
+window.__f4={get G(){return G},get stage(){return stage},get state(){return state},get face(){return face},get nB(){return nB},get blk(){return blk},get glassOK(){return glassOK},get shoe(){return shoe},get walk(){return walk},get crossed(){return crossed},get walkTrap(){return walkTrap},
+  pA,pStand,pWalk,areaA,areaB,setupA,setupB,BLOCKS,makeQ,
+  rotPt:()=>[CB.rot[0]+CB.rot[2]/2,CB.rot[1]+15],addPt:()=>[CB.add[0]+CB.add[2]/2,CB.add[1]+15],subPt:()=>[CB.sub[0]+CB.sub[2]/2,CB.sub[1]+15],
+  blockPt:()=>{const [,dh]=dims();return [blk.x,blk.y-dh*PXA*nB/2]},glassPt:()=>[GLASS.x+GLASS.w/2,GLASS.y-60],pitPt:(x=430)=>[x,SY-40],
+  slPt:(k,v)=>{const s=SLB.find(s=>s.k===k);return [SLX0+(SLX1-SLX0)*(v-s.r[0])/(s.r[1]-s.r[0]),s.y]},goPt:()=>[GOB[0]+GOB[2]/2,GOB[1]+18],sliderVals};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='1';$('hintPill').classList.add('ready');if(state==='play')say('艙門旁有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('格式化程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(state!=='lock'&&state!=='lockShow')stepAnim(dt);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,Math.max(0,(doorT-.9)/1.2));crawl=Math.min(1,Math.max(0,(doorT-1.6)/1.8));
+    if(doorT>3.8){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

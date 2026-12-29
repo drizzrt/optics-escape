@@ -1,0 +1,958 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="cur"></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚓ 格物境：力域</h2>
+  <p>第 7 關試作：浮力秤。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入浮力艙</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 林博士的筆記・浮力</h2>
+  <canvas id="hintCv" width="600" height="230"></canvas>
+  <p><b>密度 D＝M÷V</b>（g/cm³）。液體會依密度分層：<b>密度大的在下、小的在上</b>；物體密度介於兩層液體之間，就停在兩層的交界。</p>
+  <p><b>浮力＝物體排開液體的重量</b>＝液體密度×排開的體積。彈簧秤讀數＝物重－浮力。完全沒入後再往下，排開的體積不變，<b>浮力不變</b>；碰到杯底時讀數變小，是杯底在撐，不是浮力。</p>
+  <p>同樣沒入的體積，<b>液體密度越大，浮力越大</b>（鹽水比清水大）。浮力＝重量就<b>懸浮</b>；潛艇體積不變，靠<b>壓艙水</b>改變自己的重量。</p>
+  <p class="help">1 cm³ 清水的重量是 1 gw。— 林博士</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="200" style="width:100%;border-radius:10px;background:#0a0f10;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 封鎖！</h2>
+  <p>夜鴞：「時間到。浮不起來的，就永遠沉在這裡吧。」</p>
+  <p class="help">正式版會退回上一層（換新佈局）。試作版直接在本關重來，液體、小球、金屬塊和潛艇數值都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 力域第 7 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「力學筆記・浮力」<b>7 / 8</b>　＋　⚓ 核心碎片 <b>7 / 8</b></p></div>
+  <p>下一層：<b>浮沉子</b>。夜鴞把瓶子裡的小潛水員卡住了。</p>
+  <button class="big" id="btnAgain">再玩一次第 7 關</button>
+</div></div>
+
+<style>#dlg.mem{left:auto;right:2%;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}#owlPop{right:auto;left:2%;top:13%}</style>
+<script>
+/* =====================================================================
+   格物境・力域 第7關「浮力秤」（force7）
+   三道鎖：鎖1 分層柱（密度 D＝M/V、液體分層）→ 鎖2 浮力秤（彈簧秤＋溢水杯，清水／濃鹽水）
+          → 鎖3 潛艇懸浮（壓艙水）→ 觀念題 → 開門＋記憶碎片。
+   單位：質量 g、體積 cm³、密度 g/cm³、重量與浮力一律 gw（1 cm³ 清水重 1 gw）。
+   ---------------------------------------------------------------------
+   題庫（老師可以在這裡加題；改完重跑 python3 build_force7.py）
+   LIQ_D  分層柱的三種液體密度（油、清水、濃鹽水），每局隨機叫做甲乙丙、隨機顏色、隨機體積 LIQ_V。
+   BALLS  四個密度區間各一組 [質量g, 體積cm³] 候選：<0.9（浮在最上面）、0.9–1.0（上／中交界）、
+          1.0–1.2（中／下交界）、>1.2（沉到底）。每局每區抽一顆；最重的那顆一定是密度最小的（陷阱）。
+   BLOCKS 浮力秤吊的金屬塊（密度、可抽的體積）。目標①＝清水中沒入一部分的讀數，②＝濃鹽水中完全沒入的讀數
+          （清水做不到）。
+   SUBS   潛艇：艙內液體密度、潛艇體積、需要的壓艙水（5 的倍數）。
+   QBANK  觀念題（4 選 1，ok 只能有一個 true），每局隨機抽 1 題。
+   ===================================================================== */
+const LIQ_D=[0.9,1.0,1.2];
+const LIQ_V=[350,400,450,500];
+const LIQ_COL=[['#e0b04a','rgba(224,176,74,.72)'],['#5aa6e0','rgba(80,150,215,.55)'],['#d0607e','rgba(200,80,115,.6)']];
+const BALLS=[
+  [[48,60],[40,50],[45,60],[42,55]],     // D 0.80 0.80 0.75 0.76
+  [[38,40],[47,50],[57,60],[33,35]],     // D 0.95 0.94 0.95 0.94
+  [[33,30],[44,40],[27,25],[38,35]],     // D 1.10 1.10 1.08 1.09
+  [[30,20],[36,20],[36,24],[40,25]],     // D 1.50 1.80 1.50 1.60
+];
+const BLOCKS=[{name:'鋁塊',D:2.7,V:[40,60,80]},{name:'石塊',D:2.5,V:[40,60,80]}];
+const BRINE=1.2;
+const SUBS={rho:[1.0,1.2],V:[300,350,400,450,500],N:[60,75,90,100,110,125,140,150,165]};
+const QBANK=[
+  {text:'同一個金屬塊分別「完全沒入」清水和濃鹽水中（都沒碰到杯底），彈簧秤的讀數哪裡比較小？',
+   opts:[['濃鹽水中比較小，因為鹽水密度大、浮力大',true],['清水中比較小，因為清水比較稀',false],['一樣大，因為金屬塊的體積一樣',false],['一樣大，因為金屬塊的重量一樣',false]],
+   hint:'浮力＝液體密度×排開的體積。體積一樣時，哪一種液體的密度比較大？',art:'scale2'},
+  {text:'一個物體在空氣中用彈簧秤量得 120 gw，完全沒入水中時讀數變成 80 gw。它受到的浮力是多少？',
+   opts:[['40 gw',true],['80 gw',false],['120 gw',false],['200 gw',false]],
+   hint:'彈簧秤讀數＝物重－浮力。浮力＝空氣中的讀數－水中的讀數。',art:'scale'},
+  {text:'阿基米德原理：物體在液體中受到的浮力，大小等於什麼？',
+   opts:[['物體排開的液體所受的重量',true],['物體本身的重量',false],['物體所在深度的液體壓力',false],['容器裡全部液體的重量',false]],
+   hint:'看看溢水杯：流到小杯子裡的水有多重？跟彈簧秤少掉的讀數比一比。',art:'overflow'},
+  {text:'一艘潛艇原本懸浮在海中，想要讓它往下沉，應該怎麼做？',
+   opts:[['把海水灌進壓艙，讓潛艇的重量大於浮力',true],['把壓艙的水排出，讓潛艇變輕',false],['潛艇什麼都不用做，越深浮力越小自己會沉',false],['把潛艇的外殼縮小，讓浮力變大',false]],
+   hint:'潛艇的體積不變，所以浮力不變。能改的是什麼？',art:'sub'},
+  {text:'一個鐵塊已經完全沒入水中，再把它往更深的地方放（沒有碰到杯底），它受到的浮力會？',
+   opts:[['不變',true],['變大，因為越深水壓越大',false],['變小，因為上面的水壓著它',false],['先變大後變小',false]],
+   hint:'浮力＝液體密度×排開的體積。完全沒入以後，再往下，排開的體積有沒有變？',art:'scale'},
+  {text:'把油（D＝0.9 g/cm³）、清水（1.0）、濃鹽水（1.2）倒進同一個量筒，靜置後由上到下的順序是？',
+   opts:[['油、清水、濃鹽水',true],['濃鹽水、清水、油',false],['清水、油、濃鹽水',false],['看倒進去的先後順序決定',false]],
+   hint:'密度大的往下沉、密度小的往上浮，跟倒的順序無關。',art:'layers'},
+  {text:'一塊木頭質量 60 g、體積 80 cm³，放進清水中會怎樣？',
+   opts:[['浮在水面，因為密度 0.75 g/cm³ 小於水',true],['沉到水底，因為它有 60 g 這麼重',false],['懸浮在水中間',false],['先浮後沉',false]],
+   hint:'先算密度 D＝M÷V，再和水的 1 g/cm³ 比一比。',art:'layers'},
+  {text:'一個物體「懸浮」在水中（不上浮也不下沉），這時候浮力和物重的關係是？',
+   opts:[['浮力等於物重',true],['浮力大於物重',false],['浮力小於物重',false],['懸浮時沒有浮力',false]],
+   hint:'不上也不下＝力平衡。往上的力和往下的力要怎樣？',art:'sub'},
+  {text:'一個石塊完全沒入水中時，排開了 50 cm³ 的水。它受到的浮力是多少？',
+   opts:[['50 gw',true],['5 gw',false],['500 gw',false],['要知道石塊的重量才能算',false]],
+   hint:'1 cm³ 清水重 1 gw。浮力＝排開液體的重量。',art:'overflow'},
+];
+/* ===================== /題庫 ===================== */
+
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 force7_bg_front.png 1376×768 → 1024×571） ==========
+   左：橢圓形黃銅壓力艙門（出口），開口約 x106–247、y146–445，鉸鏈在左。中上：兩扇舷窗。牆底 y≈424，地板到 571。
+   三盞壁燈 (43,182)、(320,190)、(988,182)。 */
+const W=1024,H=571;
+const HATCH={x:176,y:296,r:150};                      // 只給角色爬進門、灰塵用
+const DOOR={x0:106,x1:247,y0:146,y1:445};
+const FLOOR=510;
+const INFO={x:700,y:52,w:316,h:128};
+const POSTER={x:274,y:372,w:42,h:54};
+const CHX=58,CHB=566,CHH=190;
+const LANT=[{x:43,y:182,on:.6},{x:320,y:190,on:.95},{x:988,y:182,on:1.3}];
+const LOCKL=[{x:296,y:262},{x:296,y:298},{x:296,y:334}];
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const f1=v=>(Math.round(v*100)/100).toString();
+
+/* ---------- 鎖1：分層柱 ---------- */
+const COL={x0:416,x1:486,top:182,base:500};            // 內徑 70 px
+const SPX=0.11;                                         // 1 px＝0.11 cm
+const AREA=Math.PI*Math.pow((COL.x1-COL.x0)/2*SPX,2);   // 截面積 cm²
+const FLASKX=[568,648,728],FLASKB=496;
+const TRAYX=[806,858,910,962],TRAYY=488;
+/* ---------- 鎖2：浮力秤 ---------- */
+const SC={x:600,top:70,bot:164};                       // 彈簧秤本體
+const HOOK0=174,HK=0.2,STR=70,BH=56,BW=44;              // 掛鉤位置＝HOOK0＋HK×讀數
+const TANK={x0:540,x1:660,depth:120,spout:16,tmin:180,tmax:335};   // 溢水杯（內緣），top 可在 tmin–tmax 之間升降
+const CATCH={x0:694,x1:750,top:452,bot:500};            // 承接杯（放在電子秤上）
+const CARB=[{x:822,liq:'water',name:'清水',D:1.0},{x:908,liq:'brine',name:'濃鹽水',D:BRINE}];
+const NUDGE=[{x:452,y:330,d:-1},{x:452,y:380,d:1}];     // 升降台微調 ▲▼
+/* ---------- 鎖3：潛艇 ---------- */
+const TK={x0:392,x1:858,top:188,base:504,surf:216};
+const SUBX=600,SHW=66,SHH=23;
+const PIN={x:880,y:334,w:128,h:48},POUT={x:880,y:392,w:128,h:48};
+const BMAX=200;
+
+/* ========== 隨機佈局 ========== */
+function genA1(){
+  const names=shuffle(['甲','乙','丙']),cols=shuffle([0,1,2]);
+  const liqs=LIQ_D.map((D,i)=>{const V=pick(LIQ_V);return {D,V,M:Math.round(D*V),name:names[i],col:LIQ_COL[cols[i]]}});
+  let balls;for(let g=0;g<200;g++){balls=BALLS.map((c,k)=>{const [M,V]=pick(c);return {M,V,k}});
+    if(balls[0].M>Math.max(balls[1].M,balls[2].M,balls[3].M))break}
+  const order=shuffle(liqs.slice());                    // 檯面上的擺放順序
+  return {liqs:order,balls:shuffle(balls),k:Math.random()<.5?0:1};
+}
+function genA2(){
+  const b=pick(BLOCKS),V=pick(b.V),Wt=Math.round(b.D*V),f=pick([.5,.75]);
+  return {name:b.name,D:b.D,V,W:Wt,f,X1:Math.round(Wt-f*V),X2:Math.round(Wt-BRINE*V)};
+}
+function genB(){
+  for(let g=0;g<400;g++){const rho=pick(SUBS.rho),V=pick(SUBS.V),N=pick(SUBS.N),M0=Math.round(rho*V-N);
+    if(M0>=150&&M0%5===0)return {rho,V,N,M0,dock:pick([300,320,340,360,380,400,420])}}
+  return {rho:1.0,V:400,N:100,M0:300,dock:360};
+}
+let L=null,stage='A1',lockA=0,lockB=0,lockC=0,trans=null,caption=null;
+let liqs=[],layers=[],balls=[],flasks=[],drops=[];       // 鎖1
+let A2=null;                                            // 鎖2 狀態
+let SB=null;                                            // 鎖3 狀態
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0,Q=null,said={};
+function newLayout(){
+  L={A1:genA1(),A2:genA2(),B:genB(),q:QBANK[Math.floor(Math.random()*QBANK.length)]};
+  stage='A1';lockA=lockB=lockC=0;trans=null;caption=null;said={};drops=[];
+  flasks=L.A1.liqs.map((q,i)=>({q,i,x:FLASKX[i],y:FLASKB,drag:null,pour:null,used:false,fly:null}));
+  layers=[];
+  balls=L.A1.balls.map((b,i)=>{const R=Math.cbrt(3*b.V/(4*Math.PI));return {...b,i,r:R/SPX,R,place:'tray',x:TRAYX[i],y:TRAYY-R/SPX,vy:0,drag:null,still:0,said:0}});
+  A2={liq:'water',top:TANK.tmax,Vt:0,C:0,caught:0,R:L.A2.W,bb:0,sub:0,contact:false,step:0,hold:0,drag:null,refill:0,stream:0,pourBack:0,deep:0,lastR:L.A2.W,maxSub:0};
+  A2.C=L.A2.V*3;A2.Vt=A2.C;
+  SB={y:TK.surf,v:0,Wb:0,hold:0,btn:null,rep:0,bottomSaid:0,deepSaid:0,f:0,net:0};
+}
+newLayout();
+
+/* ========== 鎖1 物理：液體分層＋小球（球在各層中的體積用球冠公式） ========== */
+function layerGeom(){                                   // 依密度排：大的在下
+  const s=layers.slice().sort((a,b)=>b.D-a.D);let y=COL.base;
+  s.forEach(l=>{const h=l.V/AREA/SPX;l.y1=y;l.y0=y-h;y-=h});return s;
+}
+function capVol(hpx,R){const h=clamp(hpx*SPX,0,2*R);return Math.PI*h*h*(3*R-h)/3}
+function ballBuoy(b){                                   // 浮力 gw＝Σ 各層密度×球在該層的體積
+  let B=0;const below=p=>capVol(b.y+b.r-p,b.R);
+  layerGeom().forEach(l=>{B+=l.D*(below(l.y0)-below(l.y1))});return B;
+}
+function surfaceY(){const g=layerGeom();return g.length?g[g.length-1].y0:COL.base}
+function stepA1(dt){
+  layerGeom().forEach(l=>{l.a=Math.min(1,(l.a||0)+dt*.8);if(l.dy0==null){l.dy0=l.y0;l.dy1=l.y1}l.dy0+=(l.y0-l.dy0)*Math.min(1,dt*3);l.dy1+=(l.y1-l.dy1)*Math.min(1,dt*3)});
+  drops.forEach(d=>{d.t+=dt;const ty=d.ty();d.y+=(ty-d.y)*Math.min(1,dt*(1.2+d.t));d.x+=Math.sin(d.t*6+d.ph)*.3});drops=drops.filter(d=>d.t<2.4);
+  flasks.forEach(o=>{if(o.fly){o.fly.t+=dt;if(o.fly.t>=o.fly.d)o.fly=null}
+    if(o.pour){o.pour.t+=dt;if(o.pour.t>.5&&!o.pour.done){o.pour.done=1;addLiquid(o.q)}if(o.pour.t>1.5){o.pour=null;o.fly={t:0,d:.35,x0:(COL.x0+COL.x1)/2+30,y0:COL.top-26,x1:o.x,y1:o.y}}}});
+  for(const b of balls){
+    if(b.place==='col'){
+      ballStep(b,dt);
+      b.still=Math.abs(b.vy)<2.5&&layers.length===3?b.still+dt:0;
+      if(b.still>.9&&!b.said)ballSettled(b);
+    }else if(b.place==='tray'&&!b.drag){b.y+=(TRAYY-b.r-b.y)*Math.min(1,dt*10);b.x+=(TRAYX[b.i]-b.x)*Math.min(1,dt*10)}
+  }
+}
+function ballStep(b,dt){                              // 淨力＝浮力－重量（正＝往上）；有阻力的運動
+  const net=ballBuoy(b)-b.M,a=-net/b.M*2500-6*b.vy;b.vy+=a*dt;b.vy=clamp(b.vy,-260,260);b.y+=b.vy*dt;
+  if(b.y+b.r>COL.base){b.y=COL.base-b.r;if(b.vy>0)b.vy=0}
+}
+function addLiquid(q){
+  layers.push({...q,a:0});sfx.pour();const g=layerGeom();const me=g.find(l=>l.name===q.name);
+  for(let i=0;i<26;i++){const d={x:rnd(COL.x0+8,COL.x1-8),y:surfaceY()+rnd(-30,0),t:rnd(-.3,0),ph:rnd(0,6),col:q.col[0],ty:()=>{const L2=layerGeom().find(l=>l.name===q.name);return L2?L2.y0+rnd(.2,.8)*(L2.y1-L2.y0):COL.base}};
+    d.tyv=d.ty();d.ty=(v=>()=>v)(d.tyv);drops.push(d)}
+  caption={text:`液體${q.name}：D＝${q.M}÷${q.V}＝${f1(q.D)} g/cm³`,at:nowS};
+  say(q.D>1.1?'它一路沉到最下面去了！':q.D<0.95?'它浮到最上面了。':'它停在中間……',2.6);
+  if(layers.length===3){setTimeout(()=>{if(stage==='A1'&&state==='play'){say('分層完成。接下來挑一顆小球，讓它停在門上指定的交界。',4.5);
+    if(!said.heavy){said.heavy=1;setTimeout(()=>{if(stage==='A1'&&state==='play')owlSay('最重的那顆球一定沉最下面——照重量挑準沒錯。呵呵。',4.5)},2600)}}},1800)}
+}
+function ballZone(b){                                   // 球停在哪裡：0 浮在最上面、1 上中交界、2 中下交界、3 沉底
+  const g=layerGeom();if(g.length<3)return -1;
+  if(b.y+b.r>=COL.base-.5)return 3;
+  if(b.y-b.r<g[2].y0-1)return 0;
+  return Math.abs(b.y-g[2].y1)<Math.abs(b.y-g[1].y1)?1:2;
+}
+const ZNAME=['浮在最上面','停在上層和中層的交界','停在中層和下層的交界','沉到最底'];
+function ballSettled(b){
+  b.said=1;const z=ballZone(b),D=b.M/b.V,want=L.A1.k+1;
+  caption={text:`這顆球：D＝${b.M}÷${b.V}＝${f1(D)} g/cm³ → ${ZNAME[z]}`,at:nowS};
+  if(z===want){passA1();return}
+  sfx.wrong();charMood='panic';say(`它${ZNAME[z]}……不是門上要的位置。`,3);
+  owlSay(z===0&&b.M===Math.max(...balls.map(x=>x.M))?'咦？最重的球怎麼浮起來了？一定是秤壞了吧～':pick(['停錯地方了。你有算過 M÷V 嗎？','球的重量和密度，是同一件事嗎？呵呵。','再試一顆吧，時間可不等人。']),3.4);
+  setTimeout(()=>{if(state==='play'&&timeLeft>60)charMood='idle'},1500);
+}
+function passA1(){
+  lockA=1;sfx.hit();charMood='cheer';say('停對了！門上的鎖1亮綠燈！',3);post('progress',{step:1,total:4,label:'分層柱'});
+  trans={t:0,to:'A2',flash:0};
+}
+
+/* ========== 鎖2 物理：彈簧秤＋溢水杯 ========== */
+function liqD(){return A2.liq==='brine'?BRINE:1.0}
+function a2Solve(){                                     // 給定杯子高度 top，解出讀數、排開體積、液面（迭代求不動點）
+  const b=L.A2,rho=liqD(),spoutY=A2.top+TANK.spout,Apx=b.V*120/(BH*BW),inner=A2.top+TANK.depth;
+  let R=A2.R,bb,sub=0,level=spoutY;
+  for(let k=0;k<10;k++){
+    bb=HOOK0+HK*R+STR+BH;
+    level=A2.Vt+sub*b.V>=A2.C?spoutY:spoutY+(A2.C-A2.Vt-sub*b.V)/Apx;
+    sub=clamp((bb-level)/BH,0,1);R=Math.max(0,b.W-rho*b.V*sub);
+  }
+  let contact=false;bb=HOOK0+HK*R+STR+BH;
+  if(bb>inner){contact=true;bb=inner;R=Math.max(0,(bb-STR-BH-HOOK0)/HK);
+    level=A2.Vt+sub*b.V>=A2.C?spoutY:spoutY+(A2.C-A2.Vt-sub*b.V)/Apx;sub=clamp((bb-level)/BH,0,1)}
+  return {R,bb,sub,level,contact,spoutY,Apx};
+}
+function stepA2(dt){
+  const b=L.A2;
+  if(A2.refill>0){A2.refill-=dt;A2.top+=(TANK.tmax-A2.top)*Math.min(1,dt*6);if(A2.refill<=0){A2.Vt=A2.C;A2.caught=0}}
+  if(A2.nud){A2.nud.rep-=dt;if(A2.nud.rep<=0){A2.nud.rep=.06;moveTank(A2.nud.d)}}
+  if(A2.pourBack>0){A2.pourBack-=dt}
+  const s=a2Solve();
+  const over=A2.Vt+s.sub*b.V-A2.C;
+  if(over>1e-6){A2.caught+=over*liqD();A2.Vt=A2.C-s.sub*b.V;A2.stream=.35}
+  A2.stream=Math.max(0,A2.stream-dt);
+  Object.assign(A2,{R:s.R,bb:s.bb,sub:s.sub,level:s.level,contact:s.contact,spoutY:s.spoutY});
+  A2.maxSub=Math.max(A2.maxSub,s.sub);
+  if(stage!=='A2'||state!=='play'||A2.refill>0||trans||lockB)return;
+  const Rr=Math.round(s.R);
+  // 夜鴞陷阱：碰到杯底、完全沒入後再往下
+  if(s.contact&&!said.bottom){said.bottom=1;owlSay('看！讀數變好小～浮力變超大了吧？呵呵。',4);setTimeout(()=>say('等等……金屬塊碰到杯底了，是杯底在撐。',4),1200)}
+  if(s.sub>=1&&!s.contact&&s.level<A2.bb-BH-26&&!said.deep){said.deep=1;owlSay('再放深一點，浮力就會更大喔～',3.5);setTimeout(()=>{if(stage==='A2')say('往下了……讀數卻一動也不動？',3.5)},2600)}
+  const tgt=A2.step===0?b.X1:b.X2;
+  if(!s.contact&&Math.abs(s.R-tgt)<=2){A2.hold+=dt;if(A2.hold>1.2){A2.hold=0;
+      if(A2.step===0){A2.step=1;sfx.hit();say(`① 對上了！讀數 ${Rr} gw。`,3);
+        setTimeout(()=>{if(stage==='A2'&&state==='play'){owlSay(`第二個目標 ${b.X2} gw？在清水裡壓到底也到不了喔～`,4)}},1400)}
+      else passA2()}}
+  else A2.hold=0;
+  if(A2.step===1&&A2.liq==='water'&&s.sub>=1&&!s.contact&&!said.weak){said.weak=1;setTimeout(()=>{if(stage==='A2'&&A2.liq==='water')say(`全部沒入了，讀數還是 ${Math.round(A2.R)} gw……浮力不夠大。`,4)},800)}
+}
+function moveTank(d){if(A2.refill>0)return;A2.top=clamp(A2.top+d,TANK.tmin,TANK.tmax)}
+function switchLiquid(liq){
+  if(A2.refill>0)return;A2.liq=liq;A2.refill=1.0;A2.stream=0;sfx.drain();setTimeout(()=>sfx.pour(),400);
+  say(liq==='brine'?'換成濃鹽水（D＝1.2 g/cm³）。':'換回清水（D＝1.0 g/cm³）。',2.6);
+}
+function passA2(){
+  lockB=1;sfx.hit();charMood='cheer';say('② 也對上了！鎖2亮綠燈！',3);post('progress',{step:2,total:4,label:'浮力秤'});
+  trans={t:0,to:'B',flash:0};
+}
+
+/* ========== 鎖3 物理：潛艇（體積不變→浮力只看沒入多少；壓艙水改變重量） ========== */
+function subF(y){return clamp((y+SHH-TK.surf)/(2*SHH),0,1)}
+function stepB(dt){
+  const b=L.B;if(!SB)return;
+  if(SB.btn){SB.rep-=dt;if(SB.rep<=0){SB.rep=.1;pump(SB.btn==='in'?5:-5,true)}}
+  const Wt=b.M0+SB.Wb,f=subF(SB.y),Bf=b.rho*b.V*f,net=Bf-Wt;SB.f=f;SB.net=net;
+  const a=-net/Wt*900-3*SB.v;SB.v+=a*dt;SB.v=clamp(SB.v,-150,150);SB.y+=SB.v*dt;
+  const yb=TK.base-8-SHH;if(SB.y>yb){SB.y=yb;if(SB.v>30){sfx.clank();shake=4}if(SB.v>0)SB.v=0}
+  if(stage!=='B'||state!=='play'||lockC)return;
+  if(SB.y>=yb-.5&&!SB.bottomSaid){SB.bottomSaid=1;say('咚！沉到底了……太重了。',3)}if(SB.y<yb-20)SB.bottomSaid=0;
+  if(SB.y>b.dock-40&&f>=1&&!SB.deepSaid){SB.deepSaid=1;owlSay('水越深、壓力越大，浮力也越大喔～想停在深處，就要再多灌點水！',5)}
+  const ok=Math.abs(SB.y-b.dock)<=12&&f>=1&&SB.Wb===b.N&&Math.abs(SB.v)<4;
+  if(ok){SB.hold+=dt;if(SB.hold>2)passB()}else SB.hold=0;
+}
+function pump(d,rep){
+  const nb=clamp(SB.Wb+d,0,BMAX);if(nb===SB.Wb){if(!rep)say(d>0?'壓艙已經灌滿了。':'壓艙已經沒有水了。',2);return}
+  SB.Wb=nb;if(d>0)sfx.bubble();else sfx.hiss();
+}
+function passB(){
+  stage='done';lockC=1;sfx.hit();charMood='cheer';say('懸浮住了！鎖3也開了！',3);post('progress',{step:3,total:4,label:'潛艇懸浮'});
+  setTimeout(()=>owlSay('……最後一道是系統驗證。答對才放你走。',3.2),900);setTimeout(()=>{if(state==='play')showQuiz()},2300);
+}
+function stepTrans(dt){
+  if(!trans)return;const a=trans;a.t+=dt;
+  if(a.t>1.2&&!a.owl){a.owl=1;owlSay(a.to==='A2'?'會分層又怎樣？來秤秤看「浮力」吧——':'秤得出浮力？那就讓這艘潛艇停在半空中給我看。',3.4)}
+  if(a.t>1.9&&!a.fl){a.fl=1;a.flash=.6;sfx.zap();shake=8;charMood='panic'}
+  a.flash=Math.max(0,a.flash-dt*1.4);
+  if(a.t>2.8){stage=a.to;trans=null;if(timeLeft>60)charMood='idle';
+    if(stage==='A2')setTimeout(()=>{if(stage==='A2'&&state==='play')say('拖動溢水杯（或按 ▲▼）讓金屬塊沒入，讀數對上門上的 ①。',5)},300);
+    if(stage==='B')setTimeout(()=>{if(stage==='B'&&state==='play')say('用右邊的注水／排水，讓潛艇停在黃色虛線那裡。',5)},300)}
+}
+
+/* ========== 繪圖工具 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const w=ctx.measureText(txt).width+12,x0=align==='center'?x-w/2:x;
+  ctx.fillStyle=bg;roundRect(x0,y-size+1,w,size+7,5);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,x0+6,y+2)}
+function brass(x,y,w,h){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#e0b86a');g.addColorStop(.5,'#a07a35');g.addColorStop(1,'#5e4318');ctx.fillStyle=g;ctx.fillRect(x,y,w,h)}
+function steel(x,y,w,h){const g=ctx.createLinearGradient(x,0,x+w,0);g.addColorStop(0,'#4d5654');g.addColorStop(.5,'#7d8784');g.addColorStop(1,'#3a4240');ctx.fillStyle=g;ctx.fillRect(x,y,w,h)}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function glassBox(x0,y0,x1,y1,a=1){ctx.save();ctx.globalAlpha*=a;ctx.fillStyle='rgba(170,210,220,.06)';ctx.fillRect(x0,y0,x1-x0,y1-y0);
+  ctx.strokeStyle='rgba(200,230,235,.75)';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x0,y1);ctx.lineTo(x1,y1);ctx.lineTo(x1,y0);ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x0+6,y0+8);ctx.lineTo(x0+6,y1-10);ctx.stroke();ctx.restore()}
+function liquidFill(x0,y0,x1,y1,col,t){ctx.fillStyle=col;ctx.fillRect(x0,y0,x1-x0,y1-y0);ctx.fillStyle='rgba(255,255,255,.22)';ctx.fillRect(x0,y0,x1-x0,2)}
+function btn(r,txt,on,sub){ctx.save();const g=ctx.createLinearGradient(0,r.y,0,r.y+r.h);g.addColorStop(0,on?'#5c4a22':'#2b3a39');g.addColorStop(1,on?'#3a2c10':'#18201f');ctx.fillStyle=g;roundRect(r.x,r.y,r.w,r.h,10);ctx.fill();
+  ctx.strokeStyle=on?'#ffd27a':'#c9a35a';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#f6e7c4';ctx.font=`bold 16px ${FONT}`;ctx.textAlign='center';ctx.fillText(txt,r.x+r.w/2,r.y+(sub?22:30));
+  if(sub){ctx.font=`12px ${FONT}`;ctx.fillStyle='#d9c9a0';ctx.fillText(sub,r.x+r.w/2,r.y+40)}ctx.textAlign='left';ctx.restore()}
+
+/* ---------- 艙門＋三道鎖的燈 ---------- */
+function stadium(x0,y0,x1,y1){const r=(x1-x0)/2;ctx.beginPath();ctx.moveTo(x0,y0+r);ctx.arc(x0+r,y0+r,r,Math.PI,0);ctx.lineTo(x1,y1-r);ctx.arc(x0+r,y1-r,r,0,Math.PI);ctx.closePath()}
+function drawHatch(t){
+  const open=doorOpen,{x0,y0,x1,y1}=DOOR;
+  LOCKL.forEach((q,i)=>{const on=[lockA,lockB,lockC][i],cur=['A1','A2','B'][i]===stage;ctx.fillStyle='#1a1410';ctx.beginPath();ctx.arc(q.x,q.y,10,0,7);ctx.fill();
+    ctx.save();if(on){ctx.shadowColor='#5dff8a';ctx.shadowBlur=12}ctx.fillStyle=on?'#5dff8a':(state==='play'&&cur?`rgba(255,90,70,${.6+.4*Math.sin(t*4)})`:'#5a2a22');ctx.beginPath();ctx.arc(q.x,q.y,6.5,0,7);ctx.fill();ctx.restore();
+    if(state==='play'||state==='quiz')label('鎖'+(i+1),q.x+30,q.y+5,'#d9c9a0','rgba(10,16,17,.7)',10)});
+  if(open>0){
+    ctx.fillStyle=`rgba(20,12,6,${Math.min(1,open*3)})`;stadium(x0,y0,x1,y1);ctx.fill();
+    ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(HATCH.x,HATCH.y,4,HATCH.x,HATCH.y,170);g.addColorStop(0,`rgba(255,240,200,${.95*open})`);g.addColorStop(1,`rgba(255,190,110,${.5*open})`);ctx.fillStyle=g;stadium(x0,y0,x1,y1);ctx.fill();ctx.restore();
+    if(IMG.door){const sw=Math.cos(Math.min(1,open)*Math.PI*.46);ctx.save();ctx.translate(x0,0);ctx.scale(sw,1);ctx.drawImage(IMG.door,0,y0,x1-x0,y1-y0);ctx.restore()}
+  }
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.88)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';let rows=[],head='';
+  const S=trans?(trans.t<1.4?{A2:'A1',B:'A2'}[trans.to]:trans.to):stage;
+  if(S==='A1'){head='⚙ 鎖1：分層柱';const tgt=L.A1.k===0?'上層 ／ 中層 的交界':'中層 ／ 下層 的交界';
+    rows=[['① 三瓶液體都倒進分層柱',`${layers.length} / 3`],['② 選一顆小球放進去，讓它停在：',''],['　　'+tgt,'',1],['小球標的是質量 M 和體積 V；點柱子裡的球可取回','']]}
+  else if(S==='A2'){const b=L.A2;head='⚙ 鎖2：浮力秤';
+    rows=[[`彈簧秤吊著${b.name}；讀數對上目標並停住`,''],['① 目標讀數',`${b.X1} gw ${A2.step>0?'✔':''}`],['② 目標讀數',`${b.X2} gw ${lockB?'✔':''}`],[`杯中液體：${A2.liq==='brine'?'濃鹽水 1.2':'清水 1.0'} g/cm³（點右邊桶子換）`,''],['金屬塊不可碰到杯底','']]}
+  else{const b=L.B;head='⚙ 鎖3：潛艇懸浮';
+    rows=[[`艙內液體：${b.rho===1?'清水':'濃鹽水'}　D＝${f1(b.rho)} g/cm³`,''],[`潛艇體積 ${b.V} cm³　艇身重 ${b.M0} gw`,''],['壓艙水',`${SB.Wb} gw`],['潛艇總重',`${b.M0+SB.Wb} gw`],['停在黃色虛線上「懸浮」2 秒','']]}
+  ctx.fillText(head,x+10,y+20);
+  rows.forEach((r,i)=>{ctx.font=`${r[2]?'bold ':''}13px ${FONT}`;ctx.fillStyle=r[2]?'#ffe9b0':(r[1]?'#a99f8a':'#f1e6cf');ctx.fillText(r[0],x+10,y+43+i*20);if(r[1]){ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffe9b0';ctx.textAlign='right';ctx.fillText(r[1],x+w-10,y+43+i*20);ctx.textAlign='left'}});
+}
+function drawCaption(){
+  if(!caption||state!=='play'||stage!=='A1')return;label(caption.text,COL.x1+150,COL.top+22,'#ffe08a','rgba(10,16,17,.9)',13);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#3a2a18';ctx.font=`bold 10px ${FONT}`;ctx.fillText('筆記',x+10,y+13);ctx.fillStyle='#5aa6e0';ctx.fillRect(x+8,y+30,26,16);ctx.fillStyle='#7d5a2a';ctx.fillRect(x+16,y+20,10,14);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+
+/* ---------- 鎖1 繪圖 ---------- */
+function drawFlask(o,x,y,ang){
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang||0);
+  ctx.fillStyle='rgba(190,225,235,.10)';ctx.strokeStyle='rgba(210,235,240,.85)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(-8,-62);ctx.lineTo(-8,-40);ctx.lineTo(-24,-4);ctx.quadraticCurveTo(-26,0,-20,0);ctx.lineTo(20,0);ctx.quadraticCurveTo(26,0,24,-4);ctx.lineTo(8,-40);ctx.lineTo(8,-62);ctx.closePath();ctx.fill();
+  if(!o.used||o.pour&&!o.pour.done){ctx.save();ctx.clip();ctx.fillStyle=o.q.col[1];ctx.fillRect(-30,-30,60,32);ctx.restore()}
+  ctx.stroke();ctx.restore();
+}
+function flaskPos(o){if(o.drag)return {x:o.drag.x,y:o.drag.y};if(o.fly){const k=Math.min(1,o.fly.t/o.fly.d),e=1-Math.pow(1-k,3);return {x:o.fly.x0+(o.fly.x1-o.fly.x0)*e,y:o.fly.y0+(o.fly.y1-o.fly.y0)*e}}
+  if(o.pour)return {x:(COL.x0+COL.x1)/2+30,y:COL.top-26};return {x:o.x,y:o.y}}
+function drawBall(b,t){
+  const g=ctx.createRadialGradient(b.x-b.r*.35,b.y-b.r*.4,b.r*.15,b.x,b.y,b.r);g.addColorStop(0,'#fff1c8');g.addColorStop(.35,'#d7a74e');g.addColorStop(1,'#5b3c12');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();ctx.strokeStyle='rgba(30,18,6,.7)';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle='#2a1a08';ctx.font=`bold 11px ${FONT}`;ctx.textAlign='center';ctx.fillText('ABCD'[b.i],b.x,b.y+4);ctx.textAlign='left';
+}
+function drawA1(t,al){
+  ctx.save();ctx.globalAlpha*=al;
+  // 分層柱
+  steel(COL.x0-14,COL.base,COL.x1-COL.x0+28,10);
+  const g=layerGeom();
+  g.forEach(l=>{ctx.save();ctx.globalAlpha*=l.a;liquidFill(COL.x0,l.dy0,COL.x1,l.dy1,l.col[1],t);ctx.restore()});
+  drops.forEach(d=>{if(d.t<0)return;ctx.fillStyle=d.col;ctx.globalAlpha=al*Math.max(0,Math.min(1,2.4-d.t));ctx.beginPath();ctx.arc(d.x,d.y,3.2,0,7);ctx.fill();ctx.globalAlpha=al});
+  balls.filter(b=>b.place==='col'&&!b.drag).forEach(b=>drawBall(b,t));
+  glassBox(COL.x0,COL.top,COL.x1,COL.base);
+  for(let y=COL.base-20;y>COL.top+10;y-=20){ctx.fillStyle='rgba(220,235,240,.55)';ctx.fillRect(COL.x1-10,y,8,1.3)}
+  // 液層名
+  if(g.length)g.forEach(l=>{if(l.a>.6)label(l.name,COL.x0-18,(l.dy0+l.dy1)/2+4,l.col[0],'rgba(10,16,17,.82)',12)});
+  // 目標交界：門上要的位置
+  if(g.length===3){const y=L.A1.k===0?g[2].dy1:g[1].dy1;ctx.save();ctx.strokeStyle=`rgba(255,215,90,${.6+.3*Math.sin(t*4)})`;ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(COL.x0-4,y);ctx.lineTo(COL.x1+4,y);ctx.stroke();ctx.restore();
+    ctx.fillStyle='#ffd25a';ctx.beginPath();ctx.moveTo(COL.x1+8,y);ctx.lineTo(COL.x1+20,y-7);ctx.lineTo(COL.x1+20,y+7);ctx.fill();label('目標',COL.x1+40,y+4,'#ffd25a','rgba(10,16,17,.85)',11)}
+  // 三瓶液體
+  flasks.forEach(o=>{const p=flaskPos(o);if(o.drag||o.fly||o.pour)return;drawFlask(o,p.x,p.y,0);
+    label(o.q.name,o.x,o.y-20,o.q.col[0],'rgba(10,16,17,.7)',12);label(`M＝${o.q.M} g`,o.x,o.y+20,'#f1e6cf','rgba(10,16,17,.82)',11);label(`V＝${o.q.V} cm³`,o.x,o.y+38,'#f1e6cf','rgba(10,16,17,.82)',11);if(o.used)label('已倒',o.x,o.y-70,'#a99f8a','rgba(10,16,17,.7)',10)});
+  // 小球托盤
+  steel(TRAYX[0]-30,TRAYY,TRAYX[3]-TRAYX[0]+60,8);
+  balls.forEach(b=>{if(b.place==='tray'&&!b.drag)drawBall(b,t);label(`${b.M} g`,TRAYX[b.i],TRAYY+24,'#f1e6cf','rgba(10,16,17,.82)',11);label(`${b.V} cm³`,TRAYX[b.i],TRAYY+42,'#f1e6cf','rgba(10,16,17,.82)',11)});
+  if(layers.length<3){ctx.fillStyle='rgba(10,16,17,.55)';ctx.fillRect(TRAYX[0]-30,TRAYY-50,TRAYX[3]-TRAYX[0]+60,48);label('先倒完三瓶液體',(TRAYX[0]+TRAYX[3])/2,TRAYY-22,'#d9c9a0','rgba(10,16,17,.8)',12)}
+  // 拖曳／倒的
+  flasks.forEach(o=>{if(!(o.drag||o.fly||o.pour))return;const p=flaskPos(o);const ang=o.pour?-Math.min(1.9,o.pour.t*5)*(o.pour.t<1.2?1:Math.max(0,(1.5-o.pour.t)/.3)):0;
+    drawFlask(o,p.x,p.y,ang);if(o.pour&&o.pour.t>.15&&o.pour.t<1.1){ctx.strokeStyle=o.q.col[0];ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(p.x-34,p.y-46);ctx.quadraticCurveTo(p.x-40,p.y-10,(COL.x0+COL.x1)/2,surfaceY());ctx.stroke()}
+    if(o.drag&&overCol(p.x,p.y))hiRect(COL.x0-8,COL.top-10,COL.x1-COL.x0+16,COL.base-COL.top+14)});
+  balls.filter(b=>b.drag).forEach(b=>{drawBall(b,t);if(overCol(b.x,b.y))hiRect(COL.x0-8,COL.top-10,COL.x1-COL.x0+16,COL.base-COL.top+14)});
+  ctx.restore();
+}
+function hiRect(x,y,w,h){ctx.save();ctx.strokeStyle='rgba(120,255,160,.9)';ctx.lineWidth=2.5;ctx.setLineDash([6,4]);roundRect(x,y,w,h,8);ctx.stroke();ctx.restore()}
+function overCol(x,y){return x>COL.x0-30&&x<COL.x1+30&&y>COL.top-110&&y<COL.base}
+
+/* ---------- 鎖2 繪圖 ---------- */
+function drawA2(t,al){
+  ctx.save();ctx.globalAlpha*=al;const b=L.A2,top=A2.top,inner=top+TANK.depth;
+  // 鐵架
+  steel(468,FLOOR-8,90,10);steel(496,SC.top-16,8,FLOOR-SC.top+16);steel(496,SC.top-16,SC.x-490,7);rivet(500,SC.top-12);
+  // 彈簧秤
+  const R=A2.R,hook=HOOK0+HK*R;
+  ctx.fillStyle='#2a2a26';ctx.fillRect(SC.x-1,SC.top-9,2,9);brass(SC.x-13,SC.top,26,SC.bot-SC.top);ctx.strokeStyle='#3a2a10';ctx.strokeRect(SC.x-13,SC.top,26,SC.bot-SC.top);
+  ctx.fillStyle='#f1e6cf';ctx.fillRect(SC.x-7,SC.top+6,14,SC.bot-SC.top-12);
+  for(let v=0;v<=300;v+=25){const yy=SC.top+8+v/300*(SC.bot-SC.top-16);ctx.fillStyle='#3a2a18';ctx.fillRect(SC.x-7,yy,v%100===0?10:5,1)}
+  const py=SC.top+8+Math.min(300,R)/300*(SC.bot-SC.top-16);ctx.fillStyle='#d02a20';ctx.fillRect(SC.x-9,py-1,18,2.5);
+  ctx.strokeStyle='#bfb8a8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(SC.x,SC.bot);ctx.lineTo(SC.x,hook);ctx.stroke();
+  ctx.beginPath();ctx.arc(SC.x,hook+4,4,-Math.PI/2,Math.PI*.9);ctx.stroke();
+  const slack=A2.contact&&R<=0.01;ctx.strokeStyle='#d8cfb8';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(SC.x,hook+8);
+  if(slack)ctx.quadraticCurveTo(SC.x+10,(hook+8+A2.bb-BH)/2,SC.x,A2.bb-BH);else ctx.lineTo(SC.x,A2.bb-BH);ctx.stroke();
+  // 讀數牌
+  const RX=SC.x-138;ctx.fillStyle='rgba(10,16,17,.9)';roundRect(RX,SC.top+18,112,52,8);ctx.fill();ctx.strokeStyle=A2.hold>0?'#5dff8a':'rgba(201,163,90,.7)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle='#a99f8a';ctx.font=`12px ${FONT}`;ctx.fillText('彈簧秤讀數',RX+8,SC.top+35);ctx.fillStyle='#ffe9b0';ctx.font=`bold 22px ${FONT}`;ctx.fillText(Math.round(R)+' gw',RX+8,SC.top+61);
+  ctx.strokeStyle='rgba(201,163,90,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(RX+112,SC.top+44);ctx.lineTo(SC.x-14,SC.top+44);ctx.stroke();
+  // 溢水杯（後半：液體）
+  const lv=A2.refill>0?inner-(inner-A2.spoutY)*Math.max(0,1-A2.refill):A2.level,col=A2.liq==='brine'?'rgba(200,80,115,.5)':'rgba(80,150,215,.48)';
+  if(lv<inner)liquidFill(TANK.x0,lv,TANK.x1,inner,col,t);
+  // 金屬塊
+  const bx=SC.x-BW/2,by=A2.bb-BH;const gb=ctx.createLinearGradient(bx,0,bx+BW,0);gb.addColorStop(0,'#6b7274');gb.addColorStop(.45,'#c9d0d2');gb.addColorStop(1,'#565c5e');
+  ctx.fillStyle=gb;ctx.fillRect(bx,by,BW,BH);ctx.strokeStyle='#2c3133';ctx.lineWidth=1.5;ctx.strokeRect(bx,by,BW,BH);ctx.fillStyle='#ffd25a';ctx.beginPath();ctx.arc(SC.x,by,3,0,7);ctx.fill();
+  ctx.fillStyle='#1d2224';ctx.font=`bold 11px ${FONT}`;ctx.textAlign='center';ctx.fillText(b.name,SC.x,by+BH/2+4);ctx.textAlign='left';
+  if(lv<A2.bb&&lv<inner){ctx.save();ctx.beginPath();ctx.rect(bx-1,Math.max(lv,by),BW+2,A2.bb-Math.max(lv,by));ctx.clip();ctx.fillStyle=col;ctx.fillRect(bx,by,BW,BH);ctx.restore()}
+  // 杯身＋出水口
+  glassBox(TANK.x0,top,TANK.x1,inner);ctx.strokeStyle='rgba(200,230,235,.75)';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(TANK.x1,top+TANK.spout-4);ctx.lineTo(CATCH.x0+14,top+TANK.spout+2);ctx.moveTo(TANK.x1,top+TANK.spout+5);ctx.lineTo(CATCH.x0+14,top+TANK.spout+9);ctx.stroke();
+  if(!A2.contact)label('溢水杯',(TANK.x0+TANK.x1)/2,inner+20,'#d9c9a0','rgba(10,16,17,.7)',11);
+  if(A2.stream>0){ctx.strokeStyle=col.replace(/[\d.]+\)$/,'.9)');ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(CATCH.x0+14,top+TANK.spout+6);ctx.quadraticCurveTo(CATCH.x0+20,top+TANK.spout+20,CATCH.x0+22,CATCH.bot-4);ctx.stroke()}
+  if(A2.contact){label('碰到杯底！',SC.x,inner+20,'#ff8a7a','rgba(40,10,8,.9)',12)}
+  // 升降台
+  const jt=inner+5,jh=FLOOR-jt;steel(TANK.x0-8,jt,TANK.x1-TANK.x0+16,6);steel(TANK.x0-8,FLOOR-6,TANK.x1-TANK.x0+16,6);
+  if(jh>14){ctx.strokeStyle='#8a8f8c';ctx.lineWidth=3;const n=Math.max(1,Math.round(jh/40)),seg=(jh-12)/n;for(let i=0;i<n;i++){const y0=jt+6+i*seg,y1=y0+seg;ctx.beginPath();ctx.moveTo(TANK.x0+4,y0);ctx.lineTo(TANK.x1-4,y1);ctx.moveTo(TANK.x1-4,y0);ctx.lineTo(TANK.x0+4,y1);ctx.stroke()}}
+  label('↕ 拖動',TANK.x0-30,jt-4,'#d9c9a0','rgba(10,16,17,.7)',10);
+  NUDGE.forEach(n=>{ctx.fillStyle=A2.nud&&A2.nud.d===n.d?'#5c4a22':'#2b3a39';ctx.beginPath();ctx.arc(n.x,n.y,17,0,7);ctx.fill();ctx.strokeStyle='#c9a35a';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#f6e7c4';ctx.font=`bold 14px ${FONT}`;ctx.textAlign='center';ctx.fillText(n.d<0?'▲':'▼',n.x,n.y+5);ctx.textAlign='left'});
+  // 承接杯＋電子秤
+  const cap=b.V*BRINE*1.15,ch=(CATCH.bot-CATCH.top-4)*Math.min(1,A2.caught/cap);
+  if(ch>0)liquidFill(CATCH.x0+2,CATCH.bot-ch,CATCH.x1-2,CATCH.bot,col,t);glassBox(CATCH.x0,CATCH.top,CATCH.x1,CATCH.bot);
+  steel(CATCH.x0-12,CATCH.bot,CATCH.x1-CATCH.x0+24,12);ctx.fillStyle='#0b1a12';ctx.fillRect(CATCH.x0-4,CATCH.bot+14,CATCH.x1-CATCH.x0+8,18);
+  ctx.fillStyle='#7dff9a';ctx.font=`bold 13px ${FONT}`;ctx.textAlign='center';ctx.fillText(A2.caught.toFixed(0)+' gw',(CATCH.x0+CATCH.x1)/2,CATCH.bot+28);
+  ctx.fillStyle='#d9c9a0';ctx.font=`11px ${FONT}`;ctx.fillText('流出的液重',(CATCH.x0+CATCH.x1)/2,CATCH.top-8);ctx.fillText('（點杯子倒回）',(CATCH.x0+CATCH.x1)/2,CATCH.bot+46);ctx.textAlign='left';
+  // 液體桶
+  CARB.forEach(c=>{const on=A2.liq===c.liq,x=c.x;ctx.fillStyle=c.liq==='brine'?'rgba(200,80,115,.55)':'rgba(80,150,215,.5)';roundRect(x-26,FLOOR-78,52,70,8);ctx.fill();ctx.strokeStyle=on?'#ffd27a':'rgba(200,230,235,.7)';ctx.lineWidth=on?3:2;ctx.stroke();
+    brass(x-10,FLOOR-88,20,10);label(c.name,x,FLOOR-40,'#f6e7c4','rgba(10,16,17,.75)',12);label(`D＝${f1(c.D)}`,x,FLOOR-20,'#d9c9a0','rgba(10,16,17,.7)',10)});
+  label('點桶子＝換杯中液體',(CARB[0].x+CARB[1].x)/2,FLOOR-98,'#d9c9a0','rgba(10,16,17,.7)',10);
+  ctx.restore();
+}
+
+/* ---------- 鎖3 繪圖 ---------- */
+function drawSub(x,y,t){
+  ctx.save();ctx.translate(x,y);
+  const g=ctx.createLinearGradient(0,-SHH,0,SHH);g.addColorStop(0,'#e0b86a');g.addColorStop(.5,'#a07a35');g.addColorStop(1,'#4e3712');
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,0,SHW,SHH,0,0,7);ctx.fill();ctx.strokeStyle='#2e2008';ctx.lineWidth=1.5;ctx.stroke();
+  brass(-18,-SHH-14,34,16);ctx.strokeRect(-18,-SHH-14,34,16);ctx.fillStyle='#2e2008';ctx.fillRect(8,-SHH-24,3,12);
+  // 壓艙（看得到水位）
+  ctx.fillStyle='#1b2526';roundRect(-40,-9,64,18,6);ctx.fill();const k=SB.Wb/BMAX;ctx.fillStyle=L.B.rho>1?'rgba(200,80,115,.85)':'rgba(80,150,215,.85)';ctx.fillRect(-38,9-16*k-1,60,16*k);
+  ctx.strokeStyle='#c9a35a';ctx.lineWidth=1;roundRect(-40,-9,64,18,6);ctx.stroke();
+  [[36,0]].forEach(([px,py])=>{ctx.fillStyle='#bfe3ea';ctx.beginPath();ctx.arc(px,py,7,0,7);ctx.fill();ctx.strokeStyle='#5e4318';ctx.lineWidth=2;ctx.stroke()});
+  ctx.fillStyle='#5e4318';ctx.beginPath();ctx.moveTo(-SHW+2,0);ctx.lineTo(-SHW-12,-12);ctx.lineTo(-SHW-12,12);ctx.closePath();ctx.fill();
+  const sp=t*14;ctx.strokeStyle='#d8cfb8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-SHW-14,-8*Math.cos(sp));ctx.lineTo(-SHW-14,8*Math.cos(sp));ctx.stroke();
+  ctx.restore();
+}
+let bubs=[];
+function drawB(t,al){
+  ctx.save();ctx.globalAlpha*=al;const b=L.B;
+  ctx.fillStyle=b.rho>1?'rgba(180,70,105,.30)':'rgba(60,130,200,.30)';ctx.fillRect(TK.x0,TK.surf,TK.x1-TK.x0,TK.base-TK.surf);
+  ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(TK.x0,TK.surf,TK.x1-TK.x0,2);
+  // 對接口
+  const dy=b.dock;ctx.save();ctx.strokeStyle=`rgba(255,215,90,${.65+.25*Math.sin(t*3)})`;ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(TK.x0+4,dy);ctx.lineTo(TK.x1-4,dy);ctx.stroke();ctx.restore();
+  ctx.fillStyle='rgba(255,215,90,.08)';ctx.fillRect(TK.x0+2,dy-12,TK.x1-TK.x0-4,24);
+  brass(TK.x1-44,dy-30,30,60);ctx.strokeStyle='#3a2a10';ctx.strokeRect(TK.x1-44,dy-30,30,60);rivet(TK.x1-29,dy-22);rivet(TK.x1-29,dy+22);label('對接口',TK.x1-80,dy-34,'#ffd25a','rgba(10,16,17,.8)',11);
+  // 泡泡
+  if(SB.btn==='out'&&Math.random()<.6)bubs.push({x:SUBX+rnd(-30,20),y:SB.y-SHH,v:rnd(40,80),r:rnd(2,4)});
+  bubs.forEach(p=>{p.y-=p.v/60;p.x+=Math.sin(p.y*.1)*.4});bubs=bubs.filter(p=>p.y>TK.surf);bubs.forEach(p=>{ctx.strokeStyle='rgba(230,245,250,.7)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.stroke()});
+  drawSub(SUBX,SB.y,t);
+  glassBox(TK.x0,TK.top,TK.x1,TK.base);steel(TK.x0-10,TK.base,TK.x1-TK.x0+20,10);
+  for(let y=TK.surf+40;y<TK.base;y+=40){ctx.fillStyle='rgba(220,235,240,.4)';ctx.fillRect(TK.x0+2,y,8,1.2)}
+  // 控制台
+  ctx.fillStyle='rgba(12,18,18,.9)';roundRect(872,196,144,300,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle='#ffd98a';ctx.font=`bold 13px ${FONT}`;ctx.fillText('壓艙控制',884,218);
+  ctx.fillStyle='#a99f8a';ctx.font=`12px ${FONT}`;ctx.fillText('壓艙水',884,244);ctx.fillStyle='#ffe9b0';ctx.font=`bold 20px ${FONT}`;ctx.fillText(SB.Wb+' gw',884,270);
+  ctx.fillStyle='#1b2526';ctx.fillRect(884,282,120,10);ctx.fillStyle=b.rho>1?'#d0607e':'#5aa6e0';ctx.fillRect(884,282,120*SB.Wb/BMAX,10);
+  ctx.fillStyle='#a99f8a';ctx.font=`11px ${FONT}`;ctx.fillText(`容量 ${BMAX} gw`,884,308);ctx.fillText('按一下 5 gw，按住連續',884,324);
+  btn(PIN,'注水 ＋5',SB.btn==='in','潛艇變重');btn(POUT,'排水 －5',SB.btn==='out','潛艇變輕');
+  const st=SB.f<1?'浮在水面':Math.abs(SB.v)<1.5?(SB.y>=TK.base-9-SHH?'沉在底部':'靜止'):SB.v>0?'下沉中 ▼':'上浮中 ▲';
+  ctx.fillStyle='#a99f8a';ctx.font=`12px ${FONT}`;ctx.fillText('狀態',884,466);ctx.fillStyle='#f1e6cf';ctx.font=`bold 14px ${FONT}`;ctx.fillText(st,884,486);
+  if(SB.hold>0){ctx.fillStyle='#5dff8a';ctx.fillRect(TK.x0+2,dy+14,(TK.x1-TK.x0-4)*Math.min(1,SB.hold/2),4)}
+  ctx.restore();
+}
+
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawGlow(t);drawHatch(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawPoster(t);
+    if(trans){const k=trans.t;const from={A2:'A1',B:'A2'}[trans.to];const fa=clamp(1-(k-1.9)/.5,0,1),ta=clamp((k-2.2)/.6,0,1);
+      if(fa>0)(from==='A1'?drawA1:drawA2)(t,fa);if(ta>0)(trans.to==='A2'?drawA2:drawB)(t,ta)}
+    else if(stage==='A1')drawA1(t,1);else if(stage==='A2')drawA2(t,1);else drawB(t,1);
+    drawCaption();ctx.restore()}
+  if(trans&&trans.flash>0){ctx.fillStyle=`rgba(170,110,255,${trans.flash})`;ctx.fillRect(0,0,W,H)}
+  drawChar(t);drawMood(t);ctx.restore();
+}
+
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.45),w=img.width*hgt/img.height;
+  let cx=CHX+(HATCH.x-CHX)*crawl,y=CHB-crawl*(CHB-HATCH.y-HATCH.r+8)-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.75?Math.max(0,1-(crawl-.75)/.25):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=Math.max(8,Math.min(W-tw-36,cx-tw/2-14)),by=Math.max(54,y-48);
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.beginPath();ctx.moveTo(cx-8,by+34);ctx.lineTo(cx+4,by+46);ctx.lineTo(cx+10,by+34);ctx.fill();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.5,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 工坊的顏色：遊戲中灰暗；開門：光從艙門湧出 → 顏色從門口一圈圈擴散回來 → 兩盞壁燈依序點亮 → 黃銅發出金光 → 光束裡飄著灰塵。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.55;a[i+2]=l*.6}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<58&&sat>.3&&mx>.22)?Math.min(1,(sat-.3)*3.5)*Math.min(1,(mx-.22)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+const DOORC={x:HATCH.x,y:HATCH.y};
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.3)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),R=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-170),DOORC.x,DOORC.y,R);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,R-150),DOORC.x,DOORC.y,R);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-.9)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((Lt,i)=>{if(T<Lt.on)return;const s=T-Lt.on;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(Lt.x,Lt.y,2,Lt.x,Lt.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(Lt.x-r,Lt.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(Lt.x,Lt.y+2,8,15,0,0,7);ctx.fill();
+    g=ctx.createRadialGradient(Lt.x,Lt.y+5,1,Lt.x,Lt.y+5,7);g.addColorStop(0,`rgba(255,255,235,${amp})`);g.addColorStop(1,'rgba(255,230,160,0)');ctx.fillStyle=g;ctx.fillRect(Lt.x-8,Lt.y-3,16,16)});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.2?0:Math.min(1,(T-.2)/.4)*(T<1.2?1:Math.max(.6,1-(T-1.2)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  if(T<99&&T<1.1){ctx.fillStyle=`rgba(255,220,160,${.32*Math.max(0,1-Math.abs(T-.45)/.65)})`;ctx.fillRect(0,0,W,H)}
+  ctx.filter='blur(4px)';
+  for(let i=0;i<11;i++){const a0=-1.45+i*.29+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=58;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,720);g.addColorStop(0,`rgba(255,222,155,${.34*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.12)*r0,cy+Math.sin(a0-.12)*r0);ctx.lineTo(cx+Math.cos(a0-wdt)*760,cy+Math.sin(a0-wdt)*760);ctx.lineTo(cx+Math.cos(a0+wdt)*760,cy+Math.sin(a0+wdt)*760);ctx.lineTo(cx+Math.cos(a0+.12)*r0,cy+Math.sin(a0+.12)*r0);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  const g=ctx.createRadialGradient(cx,cy,5,cx,cy,240);g.addColorStop(0,`rgba(255,235,180,${.5*I})`);g.addColorStop(1,'rgba(255,210,140,0)');ctx.fillStyle=g;ctx.fillRect(cx-240,cy-240,480,480);
+  if(DUST.length<70&&Math.random()<.8){const a=rnd(0,6.28),rr=rnd(0,HATCH.r*.9);DUST.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,vx:10+Math.random()*40,vy:(Math.random()-.6)*14,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8})}
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(255,236,190,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400,type='lowpass'){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type=type;f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+let lastFizz=0;
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  lampOn:()=>{tone(120,.5,'sawtooth',.05,0,121);tone(880,.12,'triangle',.08);tone(1320,.25,'triangle',.07,.08)},
+  hit:()=>{tone(880,.15,'triangle',.2);tone(1320,.35,'triangle',.18,.12)},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  zap:()=>{noise(.25,.4,3000,'highpass');tone(90,.3,'sawtooth',.15,0,60)},
+  pour:()=>{noise(.9,.18,700);noise(.9,.08,2400,'bandpass')},
+  fizz:()=>{if(!ac||ac.currentTime-lastFizz<.06)return;lastFizz=ac.currentTime;tone(1800+Math.random()*900,.05,'sine',.04)},
+  clink:()=>{tone(1800,.08,'triangle',.08);tone(2400,.12,'triangle',.05,.04)},
+  glass:()=>{noise(.12,.6,5000,'highpass');[2600,3300,4100,2900].forEach((f,i)=>tone(f,.25,'triangle',.08,i*.05));noise(.6,.25,1500)},
+  drain:()=>noise(.7,.15,500),
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+sfx.clank=()=>{tone(140,.3,'square',.08,0,90);noise(.25,.25,600)};
+sfx.bubble=()=>{tone(500+Math.random()*300,.08,'sine',.06,0,900)};
+sfx.hiss=()=>{noise(.12,.08,3000,'highpass')};
+const PROLOGUE=[
+  {who:'sys',text:'【力域・深海研究站 浮力艙】舷窗外是漆黑的海。唯一的出口是一扇黃銅壓力艙門，門邊三道浮力鎖的燈一閃一閃。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？……這一層的機關全靠「浮」和「沉」在運作。夜鴞把每一道鎖都調亂了。'},
+  {who:'linS',signal:true,text:'先看分層柱：三瓶液體都標了質量和體積——算算密度 D＝M÷V，誰浮誰沉就清楚了——（訊號雜音）'},
+  {who:'owl',text:'浮？沉？重的東西就沉，輕的東西就浮，這還用算嗎？呵呵。'},
+  {who:'me',text:'先把三瓶液體倒進分層柱看看。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片・游泳池裡變輕的我】艙門後的光湧進浮力艙，舷窗外的海一點一點亮了起來，浮出一段泛黃的畫面……'},
+  {who:'lin',text:'小時候我很怕水。爸爸帶我去游泳池，讓我抱著他站在水裡。我嚇了一跳：「爸，我怎麼變得好輕？」在水裡，我用一隻手就撐得起自己。'},
+  {who:'lin',text:'他說：「是水在下面推你呀。推的力氣，剛好等於你擠開的那些水有多重。」那天我學會了深吸一口氣，讓自己慢慢浮上水面。'},
+  {who:'sys',text:'回家後，他在浴缸裡放了一顆帶皮的柳丁，它浮著；剝了皮，它就沉下去了。兩個人笑了一整晚。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+let dragF=null,dragBall=null,dragTank=null;
+function flaskAt(x,y){for(const o of flasks){if(o.used||o.pour||o.fly)continue;if(Math.abs(x-o.x)<28&&y>o.y-68&&y<o.y+44)return o}return null}
+function ballAt(x,y){for(const b of balls){if(Math.hypot(x-b.x,y-b.y)<b.r+8)return b;if(b.place==='tray'&&Math.abs(x-TRAYX[b.i])<24&&y>TRAYY&&y<TRAYY+48)return b}return null}
+function inR(x,y,r,pad=0){return x>r.x-pad&&x<r.x+r.w+pad&&y>r.y-pad&&y<r.y+r.h+pad}
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷器材，筆記海報最後：器材疊在筆記上也抓得到
+  if(state==='play'&&!trans){
+    if(stage==='A1'){
+      const o=flaskAt(x,y);if(o){dragF=o;o.drag={x,y:y+20};cv.setPointerCapture(e.pointerId);sfx.clink();return}
+      const b=ballAt(x,y);if(b){if(layers.length<3){say('先把三瓶液體都倒進分層柱。',2.4);return}
+        dragBall=b;b.drag=1;b.place='hand';b.ox=x-b.x;b.oy=y-b.y;b.said=0;b.still=0;b.vy=0;cv.setPointerCapture(e.pointerId);sfx.clink();return}
+    }
+    if(stage==='A2'){
+      for(const n of NUDGE)if(Math.hypot(x-n.x,y-n.y)<22){moveTank(n.d);A2.nud={d:n.d,rep:.35};sfx.click();cv.setPointerCapture(e.pointerId);return}
+      for(const c of CARB)if(Math.abs(x-c.x)<32&&y>FLOOR-96&&y<FLOOR){if(A2.liq!==c.liq||A2.caught>0||A2.Vt<A2.C-1)switchLiquid(c.liq);else say('杯裡已經是'+c.name+'了。',2);return}
+      if(x>CATCH.x0-14&&x<CATCH.x1+14&&y>CATCH.top-10&&y<CATCH.bot+34){if(A2.caught>0){A2.Vt+=A2.caught/liqD();A2.caught=0;sfx.pour();say('倒回溢水杯。',1.6)}return}
+      const inner=A2.top+TANK.depth;if(x>TANK.x0-14&&x<TANK.x1+14&&y>A2.top-6&&y<Math.max(inner+30,FLOOR)){dragTank={y0:y,t0:A2.top};cv.setPointerCapture(e.pointerId);return}
+    }
+    if(stage==='B'){
+      if(inR(x,y,PIN,4)){pump(5);SB.btn='in';SB.rep=.35;cv.setPointerCapture(e.pointerId);return}
+      if(inR(x,y,POUT,4)){pump(-5);SB.btn='out';SB.rep=.35;cv.setPointerCapture(e.pointerId);return}
+    }
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{const [x,y]=pos(e);
+  if(dragF)dragF.drag={x,y:y+20};
+  if(dragBall){dragBall.x=x-dragBall.ox;dragBall.y=y-dragBall.oy}
+  if(dragTank){moveTankTo(dragTank.t0+(y-dragTank.y0)*.5)}});
+function moveTankTo(v){if(A2.refill>0)return;A2.top=clamp(v,TANK.tmin,TANK.tmax)}
+function endDrag(){
+  if(dragF){const o=dragF,p=o.drag;dragF=null;o.drag=null;
+    if(p&&overCol(p.x,p.y)){o.used=true;o.pour={t:0}}else{o.fly={t:0,d:.3,x0:p.x,y0:p.y,x1:o.x,y1:o.y}}}
+  if(dragBall){const b=dragBall;dragBall=null;b.drag=null;
+    if(overCol(b.x,b.y)){balls.forEach(o=>{if(o!==b&&o.place==='col'){o.place='tray'}});b.place='col';b.x=(COL.x0+COL.x1)/2;b.y=Math.min(b.y,COL.top+b.r);b.vy=40;b.said=0;b.still=0;sfx.plop();caption=null}
+    else b.place='tray'}
+  dragTank=null;if(A2)A2.nud=null;if(SB)SB.btn=null;
+}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+sfx.plop=()=>{tone(300,.15,'sine',.15,0,120);noise(.2,.12,900)};
+
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+/* 筆記／觀念題共用小圖 */
+function artScale(c,x,top,R,sub,liq,label){                 // 彈簧秤＋金屬塊（sub＝沒入比例，liq＝液體顏色或 null）
+  c.fillStyle='#a07a35';c.fillRect(x-9,top,18,60);c.fillStyle='#f1e6cf';c.fillRect(x-5,top+5,10,50);c.fillStyle='#d02a20';c.fillRect(x-7,top+8+R*.15,14,2);
+  c.strokeStyle='#888';c.lineWidth=1.5;c.beginPath();c.moveTo(x,top+60);c.lineTo(x,top+82);c.stroke();
+  const by=top+82;if(liq){c.fillStyle=liq;c.fillRect(x-36,by+40*(1-sub)-4,72,90-40*(1-sub)+4)}
+  c.fillStyle='#9aa2a4';c.fillRect(x-14,by,28,38);c.strokeStyle='#2c3133';c.strokeRect(x-14,by,28,38);
+  if(liq){c.strokeStyle='#6a8a90';c.lineWidth=2;c.strokeRect(x-36,by-12,72,102)}
+  c.font='bold 13px sans-serif';const ta=c.textAlign;c.textAlign='center';c.fillStyle='#3a2a18';c.fillText(label,x,top-6);c.textAlign=ta;
+}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=230;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);c.font='bold 14px sans-serif';c.fillStyle='#3a2a18';c.textAlign='center';
+  // 左：分層
+  c.fillText('密度大的在下',90,22);[['rgba(224,176,74,.8)','0.9'],['rgba(80,150,215,.6)','1.0'],['rgba(200,80,115,.65)','1.2']].forEach(([col,d],i)=>{c.fillStyle=col;c.fillRect(55,40+i*55,70,55);c.fillStyle='#3a2a18';c.font='12px sans-serif';c.fillText('D '+d,155,72+i*55)});
+  c.strokeStyle='#4a6a70';c.lineWidth=2;c.strokeRect(55,40,70,165);c.fillStyle='#b8862e';c.beginPath();c.arc(90,95,11,0,7);c.fill();c.font='11px sans-serif';c.fillStyle='#3a2a18';c.fillText('0.95 停交界',90,222);
+  // 中：空氣中 vs 水中
+  c.font='bold 14px sans-serif';c.fillText('浮力＝空氣中讀數－水中讀數',330,22);
+  artScale(c,265,55,200,0,null,'空氣中');artScale(c,395,55,120,1,'rgba(80,150,215,.45)','水中');
+  c.fillStyle='#3a2a18';c.font='12px sans-serif';c.fillText('＝ 排開液體的重量',330,222);
+  // 右：浮沉
+  c.font='bold 14px sans-serif';c.fillText('浮力 vs 重量',520,22);c.fillStyle='rgba(80,150,215,.4)';c.fillRect(470,40,100,165);
+  [['浮力＞重量 上浮',70],['浮力＝重量 懸浮',122],['浮力＜重量 下沉',190]].forEach(([s,y])=>{c.fillStyle='#a07a35';c.beginPath();c.ellipse(520,y,24,9,0,0,7);c.fill();c.fillStyle='#3a2a18';c.font='11px sans-serif';c.fillText(s,520,y-13)});
+  c.textAlign='left';
+}
+
+/* ========== 觀念題（題庫隨機抽 1 題） ========== */
+let qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=200;c.fillStyle='#0a0f10';c.fillRect(0,0,w,h);const a=Q.art;c.font='bold 13px sans-serif';c.textAlign='center';
+  if(a==='scale'||a==='scale2'){c.fillStyle='#e9dcb8';c.fillRect(150,10,300,180);
+    if(a==='scale'){artScale(c,240,40,180,0,null,'空氣中');artScale(c,360,40,120,1,'rgba(80,150,215,.5)','水中')}
+    else{artScale(c,240,40,140,1,'rgba(80,150,215,.5)','清水');artScale(c,360,40,110,1,'rgba(200,80,115,.55)','濃鹽水')}}
+  else if(a==='overflow'){c.fillStyle='#e9dcb8';c.fillRect(150,10,300,180);artScale(c,260,40,130,1,'rgba(80,150,215,.5)','');
+    c.strokeStyle='#6a8a90';c.lineWidth=2;c.beginPath();c.moveTo(296,72);c.lineTo(340,80);c.stroke();c.fillStyle='rgba(80,150,215,.6)';c.fillRect(342,150,50,26);c.strokeRect(340,120,54,58);c.fillStyle='#3a2a18';c.fillText('排開的水',367,112)}
+  else if(a==='layers'){[['rgba(224,176,74,.8)'],['rgba(80,150,215,.6)'],['rgba(200,80,115,.65)']].forEach(([col],i)=>{c.fillStyle=col;c.fillRect(265,25+i*52,70,52)});c.strokeStyle='#cfe3e8';c.lineWidth=2;c.strokeRect(265,25,70,156);c.fillStyle='#9fd8ff';c.fillText('？',300,100)}
+  else{c.fillStyle='rgba(60,130,200,.35)';c.fillRect(150,30,300,160);c.fillStyle='#a07a35';c.beginPath();c.ellipse(300,110,60,20,0,0,7);c.fill();c.fillStyle='#ffd25a';c.fillText('↑ 浮力',300,70);c.fillText('↓ 重量',300,160)}
+  c.textAlign='left';
+}
+function showQuiz(){
+  state='quiz';qWrong=0;Q=L.q;$('qhint').style.display='none';$('qhint').textContent='📜 '+Q.hint;$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],Q.opts[i][0]);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,txt){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('門開了！！',3);sfx.door();post('progress',{step:4,total:4,label:'觀念題'});return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:QBANK.indexOf(Q)+1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay('答錯了。剛剛那支彈簧秤，你是看假的嗎？',3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';dragF=dragBall=dragTank=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;crawl=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('把液體瓶拖到分層柱上倒進去',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'force7',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+/* 解：鎖2 需要的杯子高度（二分搜尋，用同一套物理） */
+function topFor(liq,target){
+  const save={liq:A2.liq,top:A2.top,Vt:A2.Vt,R:A2.R};A2.liq=liq;A2.Vt=A2.C;let lo=TANK.tmin,hi=TANK.tmax,best=null;
+  for(let k=0;k<40;k++){const m=(lo+hi)/2;A2.top=m;const s=a2Solve();if(s.contact){lo=m;continue}if(s.R>target)hi=m;else{lo=m;best=m}}  // top 越小＝杯子越高＝沒入越多＝讀數越小
+  A2.top=TANK.tmax;let pts=[];for(let tp=TANK.tmin;tp<=TANK.tmax;tp+=.5){A2.top=tp;const s=a2Solve();if(!s.contact&&Math.abs(s.R-target)<=1)pts.push(tp)}
+  Object.assign(A2,save);return pts.length?pts[Math.floor(pts.length/2)]:null;
+}
+$('btnSolve').onclick=()=>{if(state!=='play'||trans)return;
+  if(stage==='A1'){flasks.forEach(o=>{if(!o.used){o.used=true;addLiquid(o.q)}});const want=balls.find(b=>b.k===L.A1.k+1);balls.forEach(o=>o.place=o===want?'col':'tray');want.x=(COL.x0+COL.x1)/2;want.y=COL.top+want.r;want.said=0;want.still=0}
+  else if(stage==='A2'){const liq=A2.step===0?'water':'brine';if(A2.liq!==liq){A2.liq=liq;A2.Vt=A2.C;A2.caught=0}const tp=topFor(liq,A2.step===0?L.A2.X1:L.A2.X2);if(tp!=null)A2.top=tp}
+  else if(stage==='B'){SB.Wb=L.B.N;SB.y=L.B.dock;SB.v=0}};
+function validate(n=500){                             // 隨機抽 n 局，檢查題庫與佈局（跑物理）
+  const err=[],save={L,layers,balls,A2,SB,stage,flasks,said,state};state='sim';
+  BALLS.forEach((c,k)=>c.forEach(([M,V])=>{const D=M/V,lo=[0,0.9,1.0,1.2][k],hi=[0.9,1.0,1.2,99][k];if(!(D>lo+.02&&D<hi-.02))err.push(`ball k${k} ${M}/${V}=${D.toFixed(3)} 邊界太近`)}));
+  QBANK.forEach((q,i)=>{if(q.opts.length!==4)err.push('Q'+i+' 不是 4 選項');if(q.opts.filter(o=>o[1]).length!==1)err.push('Q'+i+' 正解數≠1');if(new Set(q.opts.map(o=>o[0])).size!==4)err.push('Q'+i+' 選項重複')});
+  let zones={};
+  for(let r=0;r<n;r++){newLayout();const A=L.A1;
+    if(A.balls.reduce((m,b)=>b.M>m.M?b:m).k!==0)err.push('最重的球不是密度最小');
+    layers=A.liqs.map(q=>({...q,a:1}));
+    // 每顆球都放進去跑到穩定，看停在哪一區
+    balls.forEach(b=>{b.place='col';b.y=COL.top+b.r;b.vy=0;let tt=0;for(let i=0;i<900;i++){ballStep(b,1/60);if(Math.abs(b.vy)>=2.5)tt=i}if(tt>60*6)err.push('球太慢才停 '+tt);
+      const z=ballZone(b);zones[b.k+'>'+z]=(zones[b.k+'>'+z]||0)+1;if(z!==b.k)err.push(`球 k${b.k} ${b.M}/${b.V} 停在區 ${z}`);b.place='tray'});
+    const g=layerGeom();if(g.some(l=>l.y1-l.y0<2*Math.max(...balls.map(b=>b.r))+4))err.push('液層太薄');if(g[2].y0<COL.top+10)err.push('液體太高');
+    // 鎖2
+    const b2=L.A2;if(!(b2.X2<b2.W-b2.V-4))err.push('鎖2 清水也能到 X2');if(b2.X2<=5)err.push('X2 太小');
+    if(topFor('water',b2.X1)==null)err.push(`鎖2 ① 解不出 ${b2.name}${b2.V}`);if(topFor('brine',b2.X2)==null)err.push(`鎖2 ② 解不出 ${b2.name}${b2.V}`);
+    if(topFor('water',b2.X2)!=null)err.push('鎖2 ② 清水可解');
+    A2.top=TANK.tmax;if(a2Solve().sub>0)err.push('鎖2 杯子最低時已沒入');
+    A2.top=TANK.tmin;if(!a2Solve().contact)err.push('鎖2 杯子最高碰不到底');
+    // 鎖3：用固定步長模擬「先灌到 N+30 下沉，接近對接口改回 N」
+    const B=L.B;if(B.N<=0||B.N>BMAX||B.N%5)err.push('鎖3 N');
+    SB.Wb=Math.min(BMAX,B.N+30);let ok=false;for(let i=0;i<60*40;i++){if(SB.y>B.dock-6)SB.Wb=B.N;stepB(1/60);if(Math.abs(SB.y-B.dock)<=12&&Math.abs(SB.v)<4&&SB.f>=1&&SB.Wb===B.N){ok=true;break}}
+    if(!ok)err.push(`鎖3 模擬沒停住 dock${B.dock} N${B.N}`);
+    SB.Wb=0;SB.y=TK.surf;SB.v=0;for(let i=0;i<600;i++)stepB(1/60);if(SB.f>=1)err.push('鎖3 空艙沒浮在水面');
+    SB.Wb=BMAX;for(let i=0;i<1200;i++)stepB(1/60);if(SB.y<TK.base-9-SHH)err.push('鎖3 灌滿沒沉底');
+  }
+  ({L,layers,balls,A2,SB,stage,flasks,said,state}=save);
+  return {n,err:[...new Set(err)],zones,qbank:QBANK.length};
+}
+window.__f7={jump(st){stage=st;trans=null;if(st!=='A1')lockA=1;if(st==='B')lockB=1},get L(){return L},get stage(){return stage},get state(){return state},get layers(){return layers},get balls(){return balls},get flasks(){return flasks},get A2(){return A2},get SB(){return SB},
+  get lockA(){return lockA},get lockB(){return lockB},get lockC(){return lockC},get trans(){return trans},validate,topFor,a2Solve,COL,TANK,CATCH,CARB,NUDGE,PIN,POUT,TRAYX,TRAYY,FLASKX,FLASKB,TK,W,H};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='1';$('hintPill').classList.add('ready');if(state==='play')say('牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('封鎖程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  if(['play','quiz','story','door','ending','win'].includes(state)){stepA1(dt);stepA2(dt);stepB(dt);stepTrans(dt)}
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crawl=Math.min(1,Math.max(0,(doorT-.8)/1.8));
+    if(doorT>3.6){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/* ===== ZAPFX：時間到 → 夜鴞飛進來用雷射把學徒轟成一堆灰（卡通風）=====
+   共用模組，由 prototype/apply_zapfx.py 插入各關 script 結尾。改這裡後重跑 apply_zapfx.py 與 build_levelN.py。 */
+const ZAP={on:false,sil:{},t0:0,box:null,parts:[],smoke:[],sfxDone:{},after:null};
+const ZAP_DUR=3.4;
+(function(){
+  const _drawChar=drawChar,_render=render,_timeUp=timeUp;
+  // 量出角色這一幀畫在哪（攔截 drawChar 裡畫角色圖的那一次 drawImage）
+  drawChar=function(){
+    if(ZAP.on&&state==='play'){ZAP.on=false;ZAP.parts=[];ZAP.smoke=[]}
+    const d=ctx.drawImage,cm=IMG[charMood];let box=null;
+    ctx.drawImage=function(img,...a){if(img===cm&&a.length>=4&&!box){const m=ctx.getTransform();box={img,x:a[0]+m.e,y:a[1]+m.f,w:a[2],h:a[3]}}return d.call(ctx,img,...a)};
+    try{
+      if(ZAP.on&&ZAP.box&&zapT()>1.25){return}   // 被轟之後由 ZAP 自己畫
+      _drawChar.apply(this,arguments);
+    }finally{ctx.drawImage=d}
+    if(box&&!ZAP.on)ZAP.box=box;
+  };
+  render=function(){_render.apply(this,arguments);if(ZAP.on&&state==='zap')zapDraw()};
+  timeUp=function(){
+    if(ZAP.on)return;
+    ['quiz','hintBox','cam','codePanel','codeBoxOv','dlg'].forEach(i=>{const e=document.getElementById(i);if(e)e.classList.remove('show')});
+    try{drag=null}catch(e){}
+    try{bubble=null}catch(e){}
+    state='zap';charMood='panic';ZAP.on=true;ZAP.t0=performance.now();ZAP.parts=[];ZAP.smoke=[];ZAP.sfxDone={};
+    ZAP.after=()=>{_timeUp()};
+    try{document.getElementById('owlPop').classList.remove('show')}catch(e){}
+  };
+  // 測試按鈕
+  const ref=document.getElementById('btnSolve')||document.getElementById('btnHintNow');
+  if(ref&&ref.parentNode){const b=ref.cloneNode(false);b.id='btnZap';b.textContent='⏩ 測試：直接時間到';b.onclick=()=>{if(state==='play'||state==='quiz'){timeLeft=0;timeUp()}};ref.parentNode.appendChild(b)}
+})();
+function zapSil(img,w,h,col){const k=col+w+'x'+h;if(ZAP.sil[k]&&ZAP.sil[k].src===img)return ZAP.sil[k].c;
+  const c=document.createElement('canvas');c.width=Math.ceil(w);c.height=Math.ceil(h);const o=c.getContext('2d');o.drawImage(img,0,0,w,h);o.globalCompositeOperation='source-atop';o.fillStyle=col;o.fillRect(0,0,w,h);ZAP.sil[k]={src:img,c};return c}
+function zapT(){return ZAP.freeze!=null?ZAP.freeze:(performance.now()-ZAP.t0)/1000}
+function zapOnce(k,f){if(!ZAP.sfxDone[k]){ZAP.sfxDone[k]=1;try{f()}catch(e){}}}
+function zapNoise(d,v){if(!ac)return;const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);n.buffer=b;const g=ac.createGain();g.gain.value=v;n.connect(g).connect(ac.destination);n.start()}
+function zapDraw(){
+  const t=zapT(),B=ZAP.box||{x:100,y:340,w:110,h:225,img:IMG[charMood]};
+  const cx=B.x+B.w/2,cy=B.y+B.h*.42,feet=B.y+B.h;
+  // 夜鴞位置：從右上飛進來，停在畫面上方
+  const fly=Math.min(1,t/.6),e=1-Math.pow(1-fly,3);
+  const ox=W+120-(W+120-(W*.6))*e,oy=-60+(215+60)*e+Math.sin(t*5)*4;
+  const owl=IMG.owlFull||IMG.owl,oh=IMG.owlFull?210:150,ow=owl&&owl.width?owl.width*oh/owl.height:120;
+  const eyeX=IMG.owlFull?ox+ow*.08:ox,eyeY=IMG.owlFull?oy-oh*.38:oy-oh*.18;   // 光束從瓷面具的眼睛射出
+  ctx.save();
+  // 全畫面變暗
+  ctx.fillStyle=`rgba(10,0,25,${Math.min(.45,t*.8)})`;ctx.fillRect(0,0,W,H);
+  if(owl&&owl.width){ctx.save();ctx.shadowColor='rgba(160,90,255,.9)';ctx.shadowBlur=25;ctx.drawImage(owl,ox-ow/2,oy-oh/2,ow,oh);ctx.restore()}
+  if(t>.5&&t<2.9){ctx.font='bold 17px "PingFang TC","Noto Sans TC",sans-serif';const tx='時間到。再見了，小學徒！',tw=ctx.measureText(tx).width,bx=ox+ow/2+6,by=oy-oh*.42;
+    ctx.fillStyle='rgba(22,16,38,.94)';ctx.strokeStyle='#9d6bff';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,tw+26,36,12):ctx.rect(bx,by,tw+26,36);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#e9ddff';ctx.fillText(tx,bx+13,by+24)}
+  // 1) 蓄能 0.6–1.0
+  if(t>.55&&t<1.05){zapOnce('charge',()=>tone(200,.5,'sawtooth',.12,0,1600));
+    const k=(t-.55)/.5,r=6+22*k;ctx.globalCompositeOperation='lighter';
+    const g=ctx.createRadialGradient(eyeX,eyeY,0,eyeX,eyeY,r*2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.3,'rgba(200,140,255,.9)');g.addColorStop(1,'rgba(120,40,255,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(eyeX,eyeY,r*2,0,7);ctx.fill();
+    for(let i=0;i<6;i++){const a=Math.random()*7,d=40*(1-k)+10;ctx.strokeStyle='rgba(210,170,255,.8)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(eyeX+Math.cos(a)*d*2,eyeY+Math.sin(a)*d*2);ctx.lineTo(eyeX+Math.cos(a)*d,eyeY+Math.sin(a)*d);ctx.stroke()}
+    ctx.globalCompositeOperation='source-over'}
+  // 2) 發射 1.0–1.55
+  if(t>=1.0&&t<1.6){zapOnce('fire',()=>{tone(1400,.55,'sawtooth',.16,0,90);zapNoise(.6,.35);shake=18});
+    const k=t<1.1?(t-1)/.1:1,tx=eyeX+(cx-eyeX)*k,ty=eyeY+(cy-eyeY)*k,wob=Math.sin(t*80)*3;
+    ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    [[34,'rgba(120,40,255,.25)'],[18,'rgba(170,90,255,.6)'],[8,'rgba(230,200,255,.95)'],[3,'#fff']].forEach(([w,c])=>{ctx.strokeStyle=c;ctx.lineWidth=w+wob;ctx.beginPath();ctx.moveTo(eyeX,eyeY);ctx.lineTo(tx,ty);ctx.stroke()});
+    if(k>=1){const g=ctx.createRadialGradient(cx,cy,0,cx,cy,90);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,'rgba(210,160,255,.8)');g.addColorStop(1,'rgba(120,40,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,90,0,7);ctx.fill()}
+    ctx.globalCompositeOperation='source-over';
+    if(t>1.08&&t<1.2){ctx.fillStyle=`rgba(255,255,255,${.7*(1-(t-1.08)/.12)})`;ctx.fillRect(0,0,W,H)}}
+  // 角色：1.1–1.25 發白閃爍；1.25–2.05 焦黑剪影冒煙；2.05 起碎成灰
+  if(t>=1.1&&t<2.05&&B.img){
+    const jit=t<1.6?(Math.random()-.5)*6:0;
+    if(t<1.25)ctx.drawImage(zapSil(B.img,B.w,B.h,'#ffffff'),B.x+jit,B.y);
+    else{const a=Math.max(0,1-(t-1.25)/.8);ctx.save();ctx.shadowColor=`rgba(255,120,30,${a})`;ctx.shadowBlur=18*a;ctx.drawImage(zapSil(B.img,B.w,B.h,'#15110f'),B.x+jit,B.y);ctx.restore()}
+    // 頭頂冒煙、眼睛眨兩下（卡通）
+    if(t>1.3&&Math.random()<.5)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.5,y:B.y+B.h*.15,vx:(Math.random()-.5)*15,vy:-30-Math.random()*30,r:6+Math.random()*6,life:1.2});
+    if(t>1.45&&t<1.95){const blink=((t-1.45)%.25)<.06;if(!blink){ctx.fillStyle='#fff';[-.09,.09].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx*B.w,B.y+B.h*.17,3.2,0,7);ctx.fill()})}}
+  }
+  if(t>=2.05&&!ZAP.parts.length&&B.img){zapOnce('crumble',()=>{zapNoise(.5,.18);tone(90,.4,'sine',.3)});
+    for(let i=0;i<160;i++){const py=B.y+B.h*(.05+.9*Math.random());ZAP.parts.push({x:B.x+B.w*(.25+.5*Math.random()),y:py,vx:(Math.random()-.5)*40,vy:-Math.random()*20,s:2+Math.random()*4,c:Math.random()<.15?'#5a3a2a':'#1a1614',rest:false})}}
+  // 灰堆
+  if(t>=2.05){const k=Math.min(1,(t-2.05)/.6);ctx.fillStyle='#1e1a18';ctx.beginPath();ctx.ellipse(cx,feet-2,B.w*.32*k+2,14*k+1,0,Math.PI,0);ctx.fill();
+    // 護目鏡掉在灰堆上
+    if(k>=1){ctx.strokeStyle='#b88f45';ctx.lineWidth=2.5;[-9,9].forEach(dx=>{ctx.beginPath();ctx.arc(cx+dx,feet-16,6,0,7);ctx.stroke()});ctx.beginPath();ctx.moveTo(cx-3,feet-16);ctx.lineTo(cx+3,feet-16);ctx.stroke()}}
+  const dt=1/60;
+  ZAP.parts.forEach(p=>{if(!p.rest){p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>feet-4-Math.random()*10){p.y=feet-3-Math.random()*8;p.rest=true}}ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.s,p.s)});
+  ZAP.smoke=ZAP.smoke.filter(s=>(s.life-=dt)>0);ZAP.smoke.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.r+=10*dt;ctx.fillStyle=`rgba(90,85,90,${.5*s.life})`;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()});
+  if(t>2.1&&t<2.6&&Math.random()<.6)ZAP.smoke.push({x:cx+(Math.random()-.5)*B.w*.4,y:feet-10,vx:(Math.random()-.5)*10,vy:-25,r:5,life:1});
+  ctx.restore();
+  if(t>=ZAP_DUR&&ZAP.after){const f=ZAP.after;ZAP.after=null;f()}
+}
+/* ===== /ZAPFX ===== */
+</script>
+</body>
+</html>

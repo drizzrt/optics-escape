@@ -87,14 +87,15 @@ canvas.static{position:absolute;inset:0;width:100%;height:100%;pointer-events:no
 #map{flex-direction:row}
 #mapR{width:330px;flex:none;background:#1a160fee;border-left:2px solid var(--line);display:flex;flex-direction:column;min-height:0;position:relative;z-index:6}
 #mapL{flex:1;position:relative;min-width:0;overflow:hidden;background:#141420}
-#mapL:before{content:"";position:absolute;inset:-6%;background:url(img/map_grey.webp) center/cover;filter:blur(14px) brightness(.55)}
+#mapL:before{content:"";position:absolute;inset:-6%;background:var(--mapbg,url(img/map_grey.webp)) center/cover;filter:blur(14px) brightness(.55)}
 #topbar{position:absolute;left:14px;top:10px;right:14px;display:flex;align-items:center;gap:12px;z-index:5;pointer-events:none}
 #topbar>*{pointer-events:auto}
 #topbar .ttl{font-size:22px;font-weight:900;letter-spacing:.15em;color:#f3e4bf;text-shadow:0 2px 4px #000}
 #topbar .who{color:#d8cfbd;font-size:14px;text-shadow:0 1px 3px #000}
 #topbar .sp{flex:1}
 #topbar .btn{background:#2a2219dd}
-#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#mapBack{border-color:#d9b36a;color:#ffe7a8}
 #world>*{position:absolute;left:0;top:0;width:100%;height:100%}
 #world img.base{-webkit-mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 72%,#0000 100%);mask-image:radial-gradient(ellipse 60% 62% at 50% 50%,#000 72%,#0000 100%)}
 #wsvg{overflow:visible}
@@ -214,7 +215,7 @@ body:not(.onmap) #dev{display:none}
   <div class="dlg" id="dlg"><div class="who" id="who"></div><div class="txt" id="txt"></div><div class="nx">點一下繼續 ▼</div></div>
 </section>
 
-<!-- 3 世界地圖（浮空群島） -->
+<!-- 3 世界地圖（兩層：三片群島 → 各區域的島） -->
 <section id="map" class="screen">
   <div id="mapL">
     <div id="world">
@@ -223,7 +224,7 @@ body:not(.onmap) #dev{display:none}
       <canvas class="static" id="wStatic"></canvas>
     </div>
     <div id="topbar">
-      <span class="ttl">格物境</span><span class="who" id="whoami"></span><span id="netBadge"></span><span class="sp"></span>
+      <button class="btn sm" id="mapBack" style="display:none">← 群島總覽</button><span class="ttl" id="mapTtl">格物境</span><span class="who" id="whoami"></span><span id="netBadge"></span><span class="sp"></span>
       <button class="btn sm" id="replay">重看開場</button>
       <button class="btn sm" id="logout">登出</button>
     </div>
@@ -369,22 +370,58 @@ $('intro').addEventListener('pointerdown',e=>{if(e.target.id==='skip')return;si+
 $('skip').onclick=endIntro;
 function endIntro(){prog.seenIntro=true;saveProg();enterMap()}
 $('replay').onclick=startIntro;
+$('mapBack').onclick=()=>goLayer(null);
 
-/* ===== 世界地圖（浮空群島，見 levels.js GW_MAP / island） ===== */
-const M=GW_MAP,NS='http://www.w3.org/2000/svg';
+/* ===== 世界地圖：兩層「三片群島」（12-29，見 levels.js GW_MAP / GW_ARCHIPELAGOS / island） =====
+   最外層（layer=null）＝總覽：三片群島＋中央核心心臟＋夜鴞；點群島 → 放大轉場進內層（layer=群島 id），內層才是各區域的島，左上「← 群島總覽」返回。 */
+const OV=GW_MAP,AR=window.GW_ARCHIPELAGOS||[],NS='http://www.w3.org/2000/svg';
+let layer=null,M=OV,mapBusy=false;
 function sv(tag,at,par){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(par)par.appendChild(e);return e}
 const pts=p=>p.map(q=>q.join(',')).join(' ');
 const bboxOf=p=>{const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+const archById=id=>AR.find(a=>a.id===id);
+const archOf=r=>AR.find(a=>a.regions.includes(r.id));
+const regsOf=a=>a.regions.map(id=>R.find(r=>r.id===id)).filter(Boolean);
+const archActive=a=>regsOf(a).filter(r=>regionOn(r)&&playable(r).length);
+function archPct(a){const o=archActive(a);return o.length?o.reduce((s,r)=>s+regionPct(r),0)/o.length:0}   // 群島修復比例＝內部平均
+function archDone(a){const o=archActive(a);return o.length>0&&o.every(r=>regionDone(r))}
+const archOn=a=>regsOf(a).some(r=>regionOn(r));
+function archSub(a){if(archActive(a).length)return Math.round(archPct(a)*100)+'%';return NET&&regsOf(a).some(r=>r.open)?'本場未開放':'籌備中'}
+const curRegions=()=>layer?regsOf(archById(layer)):[];
+function defaultRegion(a){const rs=regsOf(a);return(rs.find(r=>regionOn(r)&&playable(r).length)||rs.find(r=>regionOn(r))||rs[0]).id}
 let selRegion=null,lockedPaths=[];
-$('wGrey').src=M.grey;
-const W=$('world');W.style.width=M.w+'px';W.style.height=M.h+'px';
-function fitWorld(){
-  const box=$('mapL'),bw=box.clientWidth,bh=box.clientHeight-40,f=M.focus,fw=f[2]-f[0],fh=f[3]-f[1];
-  if(!bw)return;const k=Math.min(bw/fw,bh/fh),cx=(f[0]+f[2])/2,cy=(f[1]+f[3])/2;
-  W.style.transform=`translate(${bw/2-cx*k}px,${40+bh/2-cy*k}px) scale(${k})`;
+[OV].concat(AR.map(a=>a.map)).forEach(m=>{new Image().src=m.grey;new Image().src=m.color});   // 預載，轉場不閃
+const W=$('world');
+function setLayer(id){
+  layer=id||null;M=layer?archById(layer).map:OV;
+  $('wGrey').src=M.grey;W.style.width=M.w+'px';W.style.height=M.h+'px';$('mapL').style.setProperty('--mapbg',`url(${M.grey})`);
+  $('mapBack').style.display=layer?'':'none';$('mapTtl').textContent=layer?archById(layer).name:'格物境';
 }
+setLayer(null);
+function xfFor(f,mul){
+  const box=$('mapL'),bw=box.clientWidth,bh=box.clientHeight-40,fw=f[2]-f[0],fh=f[3]-f[1];
+  const k=Math.min(bw/fw,bh/fh)*(mul||1),cx=(f[0]+f[2])/2,cy=(f[1]+f[3])/2;
+  return`translate(${bw/2-cx*k}px,${40+bh/2-cy*k}px) scale(${k})`;
+}
+function fitWorld(){if(!$('mapL').clientWidth||mapBusy)return;W.style.transform=xfFor(M.focus,1)}
 addEventListener('resize',fitWorld);
-staticFx($('wStatic'),{w:M.w/4,h:M.h/4,density:90,maxw:5,rate:130,areas:()=>lockedPaths});
+staticFx($('wStatic'),{w:OV.w/4,h:OV.h/4,density:90,maxw:5,rate:130,areas:()=>lockedPaths});
+// 進出群島：舊層放大／縮小淡出 → 換圖 → 新層從反方向淡入
+function goLayer(id){
+  if(mapBusy||id===layer)return;
+  const from=layer,box=$('mapL');
+  const swap=()=>{setLayer(id);if(id){const a=archById(id);selectRegion(selRegion&&a.regions.includes(selRegion)?selRegion:defaultRegion(a))}else selectOverview()};
+  if(!box.clientWidth||matchMedia('(prefers-reduced-motion: reduce)').matches){swap();return}
+  mapBusy=true;
+  const out=id?bboxOf(archById(id).poly):M.focus;
+  W.style.transition='transform .42s ease-in,opacity .42s ease-in';W.style.transform=id?xfFor(out,1):xfFor(M.focus,.55);W.style.opacity='0';
+  setTimeout(()=>{
+    W.style.transition='none';swap();
+    W.style.transform=id?xfFor(M.focus,.6):xfFor(bboxOf(archById(from).poly),1);void W.offsetWidth;
+    W.style.transition='transform .5s ease-out,opacity .5s ease-out';W.style.opacity='1';W.style.transform=xfFor(M.focus,1);
+    setTimeout(()=>{W.style.transition='';mapBusy=false;fitWorld()},520);
+  },430);
+}
 function plate(g,x,y,title,sub,col){
   const p=sv('g',{class:'plate',transform:`translate(${x},${y})`},g);
   const r=sv('rect',{x:-70,y:-24,width:140,height:sub?52:34,rx:8,stroke:col},p);
@@ -401,6 +438,14 @@ function colourLayer(g,id,poly,img){
   sv('polygon',{points:pts(poly),fill:'#fff',filter:'url(#feather)'},m);
   return sv('image',{href:img?img.color:M.color,x:img?img.x:0,y:img?img.y:0,width:img?img.w:M.w,height:img?img.h:M.h,mask:`url(#mk-${id})`,class:'colr',preserveAspectRatio:'none'},g);
 }
+function fogIsle(g,poly){   // 未開放／籌備中：灰霧＋紫色像素干擾
+  const bb=bboxOf(poly),cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,fw=(bb[2]-bb[0]),fh=(bb[3]-bb[1]);
+  const fg=sv('g',{class:'fogc',filter:'url(#fogblur)'},g);
+  sv('ellipse',{cx:cx-fw*.15,cy:cy+fh*.1,rx:fw*.42,ry:fh*.3,fill:'#9a98a6',opacity:.55},fg);
+  sv('ellipse',{cx:cx+fw*.2,cy:cy-fh*.05,rx:fw*.35,ry:fh*.25,fill:'#b2b0bd',opacity:.45},fg);
+  sv('ellipse',{cx:cx,cy:cy+fh*.35,rx:fw*.5,ry:fh*.2,fill:'#8d8b99',opacity:.6},fg);
+  const p=new Path2D();poly.forEach((q,i)=>p[i?'lineTo':'moveTo'](q[0]/4,q[1]/4));p.closePath();lockedPaths.push(p);
+}
 function drawMap(){
   const s=$('wsvg');s.setAttribute('viewBox',`0 0 ${M.w} ${M.h}`);s.innerHTML='';lockedPaths=[];
   sv('defs',{id:'wdefs'},s).innerHTML=
@@ -408,7 +453,33 @@ function drawMap(){
     '<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/><feFlood flood-color="#fff2b0" flood-opacity=".55"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'+
     '<filter id="fogblur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>';
   const top=sv('g',{},s); // 名牌、魔王等放最上層
-  R.forEach(r=>{
+  if(layer)drawRegions(s,top);else drawOverview(s,top);
+  s.appendChild(top);
+  if(!layer)drawNox(s,top);   // 夜鴞只在總覽
+  fitWorld();
+}
+function drawOverview(s,top){
+  AR.forEach(a=>{
+    const on=archOn(a),act=archActive(a).length>0,pct=archPct(a),done=archDone(a);
+    const g=sv('g',{class:'isle arch'+(act?'':' locked')+(done?' done':''),'data-a':a.id},s);
+    if(act){const cl=colourLayer(g,'a-'+a.id,a.poly);cl.setAttribute('opacity',(pct>0?.25+.75*pct:0).toFixed(2));if(done)g.setAttribute('filter','url(#glow)')}
+    else fogIsle(g,a.poly);
+    const hot=sv('polygon',{points:pts(a.poly),class:'hot'},g);hot.addEventListener('pointerdown',()=>goLayer(a.id));
+    plate(top,a.label[0],a.label[1],a.name,archSub(a),act?(pct>0?a.color:'#a3957d'):'#5d566a');
+  });
+  // 核心島：開啟時心臟恢復色彩＋紫光脈動（核心失序留在最外層）
+  const co=coreOpen(),cb=prog.bossBeaten[CORE.id],C=OV.core,mk=C.mark||[C.heart[0],C.heart[1]+95];
+  const cg=sv('g',{class:'isle'+(selRegion==='@core'?' sel':'')},s);
+  if(co||cb){colourLayer(cg,'core',C.poly).setAttribute('opacity',1);sv('circle',{cx:C.heart[0],cy:C.heart[1],r:70,fill:'#b06bff',opacity:.35,class:'heartglow',filter:'url(#fogblur)',style:'pointer-events:none'},cg)}
+  const ch=sv('polygon',{points:pts(C.poly),class:'hot'},cg);ch.addEventListener('pointerdown',()=>selectCore());
+  const c=sv('g',{class:'bossN',transform:`translate(${mk[0]},${mk[1]})`},top);
+  sv('circle',{r:26,fill:co?'#6b2d9c':'#25202b',stroke:co?'#e6c8ff':'#8a8295','stroke-width':4},c);
+  const ct=sv('text',{y:7,'text-anchor':'middle','font-size':20,'font-weight':900,fill:co?'#fff':'#bbb',style:'pointer-events:none'},c);ct.textContent=cb?'✔':(co?'核':'🔒');
+  c.addEventListener('pointerdown',e=>{e.stopPropagation();selectCore()});
+  plate(top,C.label[0],C.label[1]+20,'核心',null,'#7a5aa0');
+}
+function drawRegions(s,top){
+  curRegions().forEach(r=>{
     const is=r.island;if(!is)return;
     const ro=regionOn(r),pct=ro?regionPct(r):0,done=ro&&regionDone(r);
     const g=sv('g',{class:'isle'+(ro?'':' locked')+(done?' done':'')+(selRegion===r.id?' sel':''),'data-r':r.id},s);
@@ -416,42 +487,20 @@ function drawMap(){
     if(ro){
       const cl=colourLayer(g,r.id,is.poly,is.img);cl.setAttribute('opacity',(pct>0?.25+.75*pct:0).toFixed(2));
       if(done)g.setAttribute('filter','url(#glow)');
-    }else{
-      // 未開放：灰霧＋紫色像素干擾
-      const bb=bboxOf(is.poly),cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,fw=(bb[2]-bb[0]),fh=(bb[3]-bb[1]);
-      const fg=sv('g',{class:'fogc',filter:'url(#fogblur)'},g);
-      sv('ellipse',{cx:cx-fw*.15,cy:cy+fh*.1,rx:fw*.42,ry:fh*.3,fill:'#9a98a6',opacity:.55},fg);
-      sv('ellipse',{cx:cx+fw*.2,cy:cy-fh*.05,rx:fw*.35,ry:fh*.25,fill:'#b2b0bd',opacity:.45},fg);
-      sv('ellipse',{cx:cx,cy:cy+fh*.35,rx:fw*.5,ry:fh*.2,fill:'#8d8b99',opacity:.6},fg);
-      const p=new Path2D();is.poly.forEach((q,i)=>p[i?'lineTo':'moveTo'](q[0]/4,q[1]/4));p.closePath();lockedPaths.push(p);
-    }
+    }else fogIsle(g,is.poly);
     const hot=sv('polygon',{points:pts(is.poly),class:'hot'},g);
     hot.addEventListener('pointerdown',()=>selectRegion(r.id));
     // 失序點小點
     if(ro)levelsOf(r).forEach((l,i)=>{const d=is.dots&&is.dots[i];if(!d)return;const c=!!prog.cleared[l.id],pl=l.status==='planned'||!allowed(l.id),as=c&&prog.cleared[l.id].assisted;
       sv('circle',{cx:d[0],cy:d[1],r:pl?6:11,class:'dot',fill:c?(as?'#2a1f3a':'#fff6cf'):(pl?'#0006':'#1a1612'),stroke:c?r.color:'#e6dcc4','stroke-width':pl?2:3.5,'stroke-dasharray':(pl||as)?'4 3':'',filter:c&&!as?'url(#glow)':''},top)});
-    plate(top,is.label[0],is.label[1],r.name,!ro?(NET&&r.open?'本場未開放':'未開放'):(playable(r).length?Math.round(pct*100)+'%':'籌備中'),ro?(pct>0?r.color:'#a3957d'):'#5d566a');
+    plate(top,is.label[0],is.label[1],r.name,r.planned?'籌備中':!ro?(NET&&r.open?'本場未開放':'未開放'):(playable(r).length?Math.round(pct*100)+'%':'籌備中'),ro?(pct>0?r.color:'#a3957d'):'#5d566a');
     // 區域魔王
-    if(r.boss&&is.boss){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id];
+    if(r.boss&&is.boss&&ro){const op=bossOpen(r),bt=prog.bossBeaten[r.boss.id];
       const b=sv('g',{class:'bossN',transform:`translate(${is.boss[0]},${is.boss[1]})`},top);
       sv('polygon',{points:'0,-22 21,0 0,22 -21,0',fill:bt?r.color:(op?'#6b2d9c':'#2a2630'),stroke:op?'#e0c2ff':'#8a8295','stroke-width':3.5},b);
       const bl=sv('text',{y:7,'text-anchor':'middle','font-size':19,'font-weight':900,fill:'#fff',style:'pointer-events:none'},b);bl.textContent=bt?(bt.assisted?'協':'✔'):(op?'魔':'🔒');
       b.addEventListener('pointerdown',e=>{e.stopPropagation();selectRegion(r.id)});}
   });
-  // 核心島：開啟時心臟恢復色彩＋紫光脈動
-  const co=coreOpen(),cb=prog.bossBeaten[CORE.id],C=M.core;
-  const cg=sv('g',{class:'isle'+(selRegion==='@core'?' sel':'')},s);
-  if(co||cb){colourLayer(cg,'core',C.poly).setAttribute('opacity',1);sv('circle',{cx:C.heart[0],cy:C.heart[1],r:90,fill:'#b06bff',opacity:.35,class:'heartglow',filter:'url(#fogblur)',style:'pointer-events:none'},cg)}
-  const ch=sv('polygon',{points:pts(C.poly),class:'hot'},cg);ch.addEventListener('pointerdown',()=>selectCore());
-  s.appendChild(top);
-  const c=sv('g',{class:'bossN',transform:`translate(${C.heart[0]},${C.heart[1]+95})`},top);
-  sv('circle',{r:26,fill:co?'#6b2d9c':'#25202b',stroke:co?'#e6c8ff':'#8a8295','stroke-width':4},c);
-  const ct=sv('text',{y:7,'text-anchor':'middle','font-size':20,'font-weight':900,fill:co?'#fff':'#bbb',style:'pointer-events:none'},c);ct.textContent=cb?'✔':(co?'核':'🔒');
-  c.addEventListener('pointerdown',e=>{e.stopPropagation();selectCore()});
-  plate(top,C.label[0],C.label[1]+20,'核心',null,'#7a5aa0');
-  // 夜鴞：站在左上浮石上（紫光＋像素干擾＋眼睛閃光；點他會嗆聲，氣泡不擋島的點擊）
-  drawNox(s,top);
-  fitWorld();
 }
 const NOX_TAUNTS=['法則？背答案就夠了。','你們修得完嗎？','思考？多餘。','裂得越多，我越開心。'];
 let noxIdx=0,noxTimer=0;
@@ -480,7 +529,7 @@ function noxSay(){
   clearTimeout(noxTimer);noxTimer=setTimeout(()=>{const x=$('noxSay');x&&x.classList.remove('on')},2600);
 }
 setInterval(()=>{ // 夜鴞身邊的紫色像素干擾
-  const g=$('noxPix'),O=M.owl;if(!g||!O.img||document.hidden)return;
+  const g=$('noxPix'),O=OV.owl;if(!g||!O.img||document.hidden)return;
   g.innerHTML='';const n=10+Math.random()*8|0;
   for(let i=0;i<n;i++){const z=2+Math.random()*4|0;
     sv('rect',{x:O.x+O.w*(.18+Math.random()*.7),y:O.y+O.h*(.1+Math.random()*.8),width:z,height:z,fill:Math.random()<.5?'#b06bff':'#d9a8ff',opacity:(.35+Math.random()*.6).toFixed(2)},g)}
@@ -493,9 +542,11 @@ function lvRow(l,r){
   if(!plan&&!na)b.onclick=()=>openLevel(l);return b;
 }
 function selectRegion(id){
-  const r=R.find(x=>x.id===id);selRegion=id;drawMap();
+  const r=R.find(x=>x.id===id),a=archOf(r);if(a&&a.id!==layer)setLayer(a.id);
+  selRegion=id;drawMap();
   $('pName').textContent=r.name;$('pName').style.color=r.open?r.color:'#888';
   const list=$('list');list.innerHTML='';
+  if(r.planned){$('pLaw').textContent=r.law+'　籌備中';$('pBar').style.width='0';list.innerHTML='<div style="color:#8d8676;padding:10px">這座島還在籌備中……失序點還沒有出現。</div>';return}
   if(!regionOn(r)){$('pLaw').textContent=NET&&r.open?'這一堂課沒有開放這個區域':'此區域未開放';$('pBar').style.width='0';list.innerHTML='<div style="color:#8d8676;padding:10px">這片區域還在沉睡……（未開放）</div>';return}
   const p=playable(r),c=p.filter(l=>prog.cleared[l.id]).length;
   $('pLaw').textContent=`${r.law}　已修復 ${c}／${p.length}`+(levelsOf(r).length>p.length?`（另有 ${levelsOf(r).length-p.length} 個籌備中）`:'');
@@ -505,19 +556,38 @@ function selectRegion(id){
     b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${bt?(bt.assisted?'協':'✔'):(op?'魔':'🔒')}</span><span class="t"><b>${r.boss.title}</b><small>${bt?(bt.assisted?'老師協助通過':'已擊敗'):(op?'已開啟':'修復本區所有失序點後開啟')}</small></span>`;
     if(op)b.onclick=()=>openBoss(r.boss,r);list.appendChild(b)}
 }
+function coreRow(){
+  const op=coreOpen(),b=document.createElement('button');
+  b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${prog.bossBeaten[CORE.id]?'✔':(op?'核':'🔒')}</span><span class="t"><b>${CORE.title}</b><small>${op?'已開啟':'擊敗各區域魔王後開啟'}</small></span>`;
+  if(op)b.onclick=()=>openBoss(CORE,null);return b;
+}
+function selectOverview(){   // 總覽：右側列出三片群島（點了進內層）＋核心
+  if(layer)setLayer(null);selRegion=null;drawMap();
+  $('pName').textContent='格物境總覽';$('pName').style.color='';
+  const act=AR.filter(a=>archActive(a).length);
+  $('pLaw').textContent='點一片群島進去，裡面才是各區域的島';$('pBar').style.background='';
+  $('pBar').style.width=Math.round((act.length?act.reduce((s,a)=>s+archPct(a),0)/act.length:0)*100)+'%';
+  const list=$('list');list.innerHTML='';
+  AR.forEach(a=>{const b=document.createElement('button'),on=archActive(a).length>0,pc=Math.round(archPct(a)*100),done=archDone(a);
+    b.className='lv arow'+(done?' done':'')+(on?'':' plan');b.style.setProperty('--rc',a.color);b.style.cursor='pointer';
+    const nm=regsOf(a).map(r=>r.name.replace('域','')).join('・');
+    b.innerHTML=`<span class="n">${done?'✔':on?pc:'…'}</span><span class="t"><b style="color:${on?a.color:''}">${a.name}${on?'':'<span class="tag">'+archSub(a)+'</span>'}</b><small>${nm}</small></span><span style="color:#d9b36a;font-size:20px">›</span>`;
+    b.onclick=()=>goLayer(a.id);list.appendChild(b)});
+  list.appendChild(coreRow());
+}
 function selectCore(){
-  selRegion='@core';drawMap();$('pName').textContent='核心';$('pName').style.color='#c79bff';
+  if(layer)setLayer(null);selRegion='@core';drawMap();$('pName').textContent='核心';$('pName').style.color='#c79bff';
   const done=R.filter(r=>r.open&&playable(r).length).filter(r=>regionDone(r)&&prog.bossBeaten[r.boss.id]).length;
   $('pLaw').textContent=`擊敗各區域魔王後開啟（${done} 區已完成）`;$('pBar').style.width='0';
-  const list=$('list');list.innerHTML='';const op=coreOpen(),b=document.createElement('button');
-  b.className='lv boss'+(op?'':' lock');b.innerHTML=`<span class="n">${prog.bossBeaten[CORE.id]?'✔':(op?'核':'🔒')}</span><span class="t"><b>${CORE.title}</b><small>${op?'已開啟':'尚未開啟'}</small></span>`;
-  if(op)b.onclick=()=>openBoss(CORE,null);list.appendChild(b);
+  const list=$('list');list.innerHTML='';list.appendChild(coreRow());
+  const bk=document.createElement('button');bk.className='lv';bk.innerHTML='<span class="n">‹</span><span class="t"><b>回到群島列表</b></span>';bk.onclick=selectOverview;list.appendChild(bk);
 }
 function drawFrags(){
   const f=$('fragList');if(!prog.fragments.length){f.innerHTML='<div class="empty">修復失序點就能找回博士的記憶碎片。</div>';return}
   f.innerHTML='<ul>'+prog.fragments.map(id=>{const l=L.find(x=>x.id===id);return`<li>${l?l.fragment:id}</li>`}).join('')+'</ul>';
 }
-function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;if(NET)pushSummary({where:'map',timeLeft:-1,state:'map',lvWrongs:0});drawFrags();if(selRegion==='@core')selectCore();else selectRegion(selRegion||'light');requestAnimationFrame(fitWorld)}
+function enterMap(){showScreen('map');$('whoami').textContent=`${me.seat} 號 ${me.name}`;if(NET)pushSummary({where:'map',timeLeft:-1,state:'map',lvWrongs:0});drawFrags();
+  if(layer){const a=archById(layer);selectRegion(selRegion&&a.regions.includes(selRegion)?selRegion:defaultRegion(a))}else if(selRegion==='@core')selectCore();else selectOverview();requestAnimationFrame(fitWorld)}
 
 /* ===== 關卡外殼 ===== */
 let cur=null; // {kind:'level'|'boss', l, boss, id, adj, st, logged}
@@ -545,7 +615,11 @@ function logAttempt(elapsed){
   const el=Math.max(0,(elapsed!=null?elapsed:(st.elapsed||0))-(cur.adj||0));
   a.time=Math.round(((a.time||0)+el)*10)/10;a.hints=(a.hints||0)+(st.hints||0);
 }
-function closePlay(){if(cur&&!cur.logged){logAttempt();saveProg()}$('frame').src='about:blank';$('frame').style.display='';cur=null;enterMap()}
+function closePlay(){if(cur&&!cur.logged){logAttempt();saveProg()}
+  // 回地圖時停在這一關所屬的群島／區域（核心魔王回總覽）
+  if(cur){const rid=cur.kind==='level'?cur.l.region:(cur.r&&cur.r.id),r=rid&&R.find(x=>x.id===rid),a=r&&archOf(r);
+    if(a){setLayer(a.id);selRegion=r.id}else if(cur.kind==='boss'&&!cur.r){setLayer(null);selRegion='@core'}}
+  $('frame').src='about:blank';$('frame').style.display='';cur=null;enterMap()}
 $('back').onclick=closePlay;
 $('markClear').onclick=()=>{if(!cur)return;if(cur.kind==='level')onCleared(cur.l,{test:true});else onBossBeaten(cur.boss);closePlay()};
 function toast(html,ms){const t=$('toast');t.innerHTML=html;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms||2600)}
@@ -645,7 +719,7 @@ setInterval(()=>{if(NET&&cur&&NET.control.focus===me.seat&&NET.control.status!==
 const _mt=document.createElement('canvas'),_mx=_mt.getContext('2d'),_mImg={};
 function _img(src){if(!_mImg[src]){const i=new Image();i.src=src;_mImg[src]=i}return _mImg[src]}
 function _ok(i){return i&&i.complete&&i.naturalWidth>0}
-function mapThumb(big){
+function mapThumb(big){   // 畫目前所在的那一層（總覽或某片群島內層），左上字條標出在哪
   const w=big?640:192,h=big?357:107,x=_mx;_mt.width=w;_mt.height=h;
   const f=M.focus;let fw=f[2]-f[0],fh=f[3]-f[1];const cx=(f[0]+f[2])/2,cy=(f[1]+f[3])/2;if(fw/fh>w/h)fh=fw*h/w;else fw=fh*w/h;
   const sx=fw<=M.w?Math.max(0,Math.min(M.w-fw,cx-fw/2)):(M.w-fw)/2,sy=fh<=M.h?Math.max(0,Math.min(M.h-fh,cy-fh/2)):(M.h-fh)/2,k=w/fw,T=q=>[(q[0]-sx)*k,(q[1]-sy)*k];
@@ -653,20 +727,28 @@ function mapThumb(big){
   const gi=_img(M.grey);if(_ok(gi))x.drawImage(gi,-sx*k,-sy*k,M.w*k,M.h*k);
   const poly=p=>{x.beginPath();p.forEach((q,i)=>{const t=T(q);i?x.lineTo(t[0],t[1]):x.moveTo(t[0],t[1])});x.closePath()};
   const scr=(document.querySelector('.screen.on')||{}).id||'';
-  R.forEach(r=>{const is=r.island;if(!is)return;const ro=regionOn(r),pct=ro?regionPct(r):0,done=ro&&regionDone(r);
+  const colour=(p,pct,img)=>{const ci=_img(img?img.color:M.color);if(!_ok(ci))return;x.save();poly(p);x.clip();x.globalAlpha=.25+.75*pct;
+    if(img){const t=T([img.x,img.y]);x.drawImage(ci,t[0],t[1],img.w*k,img.h*k)}else x.drawImage(ci,-sx*k,-sy*k,M.w*k,M.h*k);x.restore()};
+  if(!layer){   // 總覽：各群島依內部平均修復比例上色
+    AR.forEach(a=>{const act=archActive(a).length>0,pct=archPct(a);
+      if(act&&pct>0)colour(a.poly,pct);
+      if(!act){x.save();poly(a.poly);x.fillStyle='rgba(120,116,135,.45)';x.fill();x.restore()}
+      if(archDone(a)){x.save();poly(a.poly);x.strokeStyle=a.color;x.lineWidth=big?3:1.5;x.stroke();x.restore()}});
+    if(coreOpen()||prog.bossBeaten[CORE.id]){x.save();poly(OV.core.poly);x.strokeStyle='#e6c8ff';x.lineWidth=big?3:1.5;x.stroke();x.restore()}
+  }else curRegions().forEach(r=>{const is=r.island;if(!is)return;const ro=regionOn(r),pct=ro?regionPct(r):0,done=ro&&regionDone(r);
     if(is.img){const g2=_img(is.img.grey);if(_ok(g2)){const t=T([is.img.x,is.img.y]);x.drawImage(g2,t[0],t[1],is.img.w*k,is.img.h*k)}}
-    if(ro&&pct>0){const ci=_img(is.img?is.img.color:M.color);if(_ok(ci)){x.save();poly(is.poly);x.clip();x.globalAlpha=.25+.75*pct;
-      if(is.img){const t=T([is.img.x,is.img.y]);x.drawImage(ci,t[0],t[1],is.img.w*k,is.img.h*k)}else x.drawImage(ci,-sx*k,-sy*k,M.w*k,M.h*k);x.restore()}}
+    if(ro&&pct>0)colour(is.poly,pct,is.img);
     if(!ro){x.save();poly(is.poly);x.fillStyle='rgba(120,116,135,.55)';x.fill();x.restore()}
     if(done||selRegion===r.id){x.save();poly(is.poly);x.strokeStyle=selRegion===r.id?'#fff':r.color;x.lineWidth=big?3:1.5;if(selRegion===r.id&&!done)x.setLineDash(big?[8,5]:[3,2]);x.stroke();x.restore()}
     if(ro)levelsOf(r).forEach((l,i)=>{const d=is.dots&&is.dots[i];if(!d)return;const c=prog.cleared[l.id],pl=l.status==='planned'||!allowed(l.id),t=T(d);
       x.beginPath();x.arc(t[0],t[1],(pl?5:10)*k,0,7);x.fillStyle=c?(c.assisted?'#2a1f3a':'#fff6cf'):(pl?'rgba(0,0,0,.4)':'#1a1612');x.fill();x.lineWidth=Math.max(1,3*k);x.strokeStyle=c?r.color:'#e6dcc4';x.stroke()});
-    if(r.boss&&is.boss){const bt=prog.bossBeaten[r.boss.id],op=bossOpen(r),t=T(is.boss),z=20*k;
+    if(r.boss&&is.boss&&ro){const bt=prog.bossBeaten[r.boss.id],op=bossOpen(r),t=T(is.boss),z=20*k;
       x.beginPath();x.moveTo(t[0],t[1]-z);x.lineTo(t[0]+z,t[1]);x.lineTo(t[0],t[1]+z);x.lineTo(t[0]-z,t[1]);x.closePath();x.fillStyle=bt?r.color:(op?'#6b2d9c':'#2a2630');x.fill();x.strokeStyle=op?'#e0c2ff':'#8a8295';x.lineWidth=Math.max(1,3*k);x.stroke()}
   });
-  // 上方字條：在哪個畫面、目前選的區域與修復數
-  const sel=R.find(r=>r.id===selRegion),n=sel?playable(sel).filter(l=>prog.cleared[l.id]).length:0,m=sel?playable(sel).length:0;
-  const txt=scr==='result'?'本場成績':scr==='map'?('地圖'+(selRegion==='@core'?'・核心':sel?`・${sel.name} ${n}/${m}`:'')):scr==='intro'?'開場劇情':scr==='login'?'登入中':'地圖';
+  // 上方字條：在哪個畫面、哪一層、目前選的區域與修復數（例「地圖・物理群島・光域 2/7」「地圖・總覽」）
+  const sel=layer&&R.find(r=>r.id===selRegion),n=sel?playable(sel).filter(l=>prog.cleared[l.id]).length:0,m=sel?playable(sel).length:0,A=layer&&archById(layer);
+  const where=A?(`・${A.name}`+(sel?`・${sel.name}`+(m?` ${n}/${m}`:'（籌備中）'):'')):(selRegion==='@core'?'・核心':'・總覽');
+  const txt=scr==='result'?'本場成績':scr==='map'?('地圖'+where):scr==='intro'?'開場劇情':scr==='login'?'登入中':'地圖';
   const fs=big?22:11;x.font=`bold ${fs}px "PingFang TC","Noto Sans TC",sans-serif`;const tw=x.measureText(txt).width;
   x.fillStyle='rgba(10,8,14,.8)';x.fillRect(0,0,tw+fs*1.2,fs*1.7);x.fillStyle='#ffe7a8';x.textBaseline='middle';x.fillText(txt,fs*.6,fs*.85);
   return _mt.toDataURL('image/jpeg',big?.6:.5);

@@ -1,0 +1,644 @@
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud" id="hudL"><div class="pill" id="who">—</div><div class="pill">答錯 <b id="wrongs">0</b></div></div>
+    <div class="hud" id="hudC"><div class="pill" id="timerPill">⏱ <span id="timer">5:00</span><span class="dots"><i></i><i class="cur"></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+    <div class="hud" id="hudR"><div class="pill" id="sndPill" title="音效開關">🔊 音效</div><div class="pill" id="hintPill">📜 筆記 <span id="hintTxt">鎖定</span></div></div>
+    <div id="owlPop"><img id="owlImg"><div id="owlTxt"></div></div>
+    <div id="dlg"><img id="dlgPic"><div id="dlgBox"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgNext">▼ 點一下繼續</div></div></div>
+  </div>
+  <div id="tools">
+    <button class="tbtn" id="btnHintNow">⏩ 測試：跳到筆記出現</button>
+    <button class="tbtn" id="btnFast">⏩ 測試：跳到剩 65 秒</button>
+    <button class="tbtn" id="btnSolve">⏩ 測試：自動解開這一段</button>
+  </div>
+</div>
+<div id="penalty">－20 秒</div>
+
+<div class="overlay show" id="login"><div class="card">
+  <h2>⚓ 格物之塔：力域</h2>
+  <p>第 2 關試作：合力拔河。請輸入座號和姓名。</p>
+  <label>座號<input id="seat" inputmode="numeric" maxlength="2" placeholder="例：07"></label>
+  <label>姓名<input id="name" maxlength="8" placeholder="例：王小明"></label>
+  <button class="big" id="btnLogin">進入貨艙</button>
+</div></div>
+
+<div class="overlay" id="hintBox"><div class="card">
+  <h2>📜 林博士的筆記・力 第 2 頁</h2>
+  <canvas id="hintCv" width="600" height="250"></canvas>
+  <p><b>同一直線上的兩力：</b>方向<b>相同</b>→合力＝兩力<b>相加</b>，方向不變；方向<b>相反</b>→合力＝<b>大減小</b>，方向和<b>較大</b>的力相同。</p>
+  <p><b>二力平衡</b>（物體保持靜止）三個條件缺一不可：<b>大小相等、方向相反、作用在同一直線上</b>。合力是 0，但兩條力錯開，物體還是會<b>轉動</b>。</p>
+  <button class="big" id="btnHintClose">收起筆記</button>
+</div></div>
+
+<div class="overlay" id="quiz"><div class="card">
+  <h2>🔓 系統驗證</h2>
+  <canvas id="quizCv" width="600" height="190" style="width:100%;border-radius:10px;background:#0a1214;margin:6px 0"></canvas>
+  <p id="qtext"></p>
+  <div id="opts"></div>
+  <div class="qhint" id="qhint"></div>
+</div></div>
+
+<div class="overlay" id="lock"><div class="card">
+  <h2>⛔ 格式化！</h2>
+  <p>夜鴞：「時間到。纜繩全部鬆開，你就留在海底吧。」</p>
+  <p class="help">試作版直接在本關重來，絞盤的拉力和鎖上的數字都會換新。</p>
+  <button class="big" id="btnRetry">重新挑戰</button>
+</div></div>
+
+<div class="overlay" id="win"><div class="card">
+  <h2>🎉 力域第 2 關突破！</h2>
+  <div class="stat"><span>用時 <b id="wTime"></b></span><span>答錯 <b id="wWrong"></b> 次</span></div>
+  <div class="loot"><span class="ic">📜</span><p>取得「力的筆記」<b>2 / 8</b>　＋　⚓ 核心碎片 <b>2 / 8</b></p></div>
+  <p>下一層：<b>摩擦斜坡</b>（推不動的箱子，力跑去哪了？）。</p>
+  <button class="big" id="btnAgain">再玩一次第 2 關</button>
+</div></div>
+
+<style>#dlg.mem{left:2%;right:auto;width:60%}#dlg.mem #dlgPic{height:9em}#dlg.mem #dlgBox{min-height:5em}#sndPill{cursor:pointer;pointer-events:auto}#sndPill.off{opacity:.6}#qhint b{color:#fff}</style>
+<script>
+/* ==================== 題庫（老師可在這裡加題） ====================
+   單位：全關用 kgw（公斤重）。數值都是 5 的倍數。
+   本局參數（newLayout 隨機）：
+     R1＝右邊生鏽卡死的絞盤（20–40）；鎖1 要的合力 TA（向右 60–90）→ 段A 答案 R2＝TA−R1。
+     段B 夜鴞在左邊掛上自己的絞盤 FL（25–45），鎖2 要的合力 TB（向右 20–40）→ 答案 R2＝TB＋FL−R1。
+       夜鴞陷阱貼紙寫「拉 TB−R1 就好」（把反方向的力當沒看到）；合力計被打破，要自己算。
+     段C 氣墊台：右邊只剩 R1，被夜鴞卡在新拉力 FC（45–80）、掛在某個高度；左邊絞盤交給玩家（力與高度都可調），
+       夜鴞先把左邊勾在不同高度。答案：左＝FC，且高度和右邊同一個勾（同一直線）。
+   BANK_Q：觀念題，每局抽 1 題（函式產生隨機數字）；每題回傳 {text, opts:[[文字,是否正確]×4], hint, art}。
+     build 前用 node 驗證：每題四個選項文字都不同、恰好一個正確（prototype/force2-solvability.txt）。 */
+const rint=(a,b,s=5)=>a+s*Math.floor(Math.random()*((b-a)/s+1));
+const BANK_Q=[
+  ()=>{let a,b;do{a=rint(20,60);b=rint(20,60)}while(a===b);const big=a>b?'東':'西',sm=big==='東'?'西':'東',d=Math.abs(a-b);
+    return{text:`甲向東拉 ${a} kgw、乙向西拉 ${b} kgw，兩力在同一直線上。合力是多少？`,
+      opts:[[`${d} kgw，向${big}`,true],[`${d} kgw，向${sm}`,false],[`${a+b} kgw，向東`,false],[`${a+b} kgw，向西`,false]],
+      hint:`方向相反：合力＝大−小＝${Math.max(a,b)}−${Math.min(a,b)}＝<b>${d} kgw</b>，方向跟較大的力一樣（向${big}）。`,art:{f:[[a,1,0],[b,-1,0]]}}},
+  ()=>{let a,b;do{a=rint(15,50);b=rint(15,50)}while(a===b);const d=Math.abs(a-b);
+    return{text:`兩個人同時向北推一台車，分別出力 ${a} kgw 和 ${b} kgw（同一直線）。合力是多少？`,
+      opts:[[`${a+b} kgw，向北`,true],[`${d} kgw，向北`,false],[`${a+b} kgw，向南`,false],[`${Math.max(a,b)} kgw，向北`,false]],
+      hint:`方向相同：合力＝兩力相加＝${a}＋${b}＝<b>${a+b} kgw</b>，方向不變（向北）。`,art:{f:[[a,1,-1],[b,1,1]],lbl:'北'}}},
+  ()=>{let a,b,c;do{a=rint(15,40);b=rint(15,40);c=rint(20,70)}while(a+b===c||Math.abs(a+b-c)===c||a+b-c===a||a+b-c===b);const n=a+b-c,dir=n>0?'右':'左',od=n>0?'左':'右';
+    return{text:`木箱向右受 ${a} kgw 和 ${b} kgw 兩力、向左受 ${c} kgw，三力都在同一直線上。合力是多少？`,
+      opts:[[`${Math.abs(n)} kgw，向${dir}`,true],[`${Math.abs(n)} kgw，向${od}`,false],[`${a+b+c} kgw，向右`,false],[`${c} kgw，向左`,false]],
+      hint:`先把同向的加起來：向右 ${a}＋${b}＝${a+b}；再和向左的 ${c} 相減：|${a+b}−${c}|＝<b>${Math.abs(n)} kgw</b>，方向跟大的（向${dir}）。`,art:{f:[[a,1,-1],[b,1,1],[c,-1,0]]}}},
+  ()=>{const a=rint(150,400,50);
+    return{text:`拔河比賽中，兩隊各用 ${a} kgw 往自己的方向拉，繩子一動也不動。繩子受到的合力是多少？`,
+      opts:[['0 kgw',true],[`${a} kgw`,false],[`${2*a} kgw`,false],['無法判斷，要看哪隊人多',false]],
+      hint:`兩力大小相等、方向相反、在同一直線上：合力＝${a}−${a}＝<b>0</b>，繩子保持靜止（二力平衡）。`,art:{f:[[a/5,1,0],[a/5,-1,0]],tug:1}}},
+  ()=>({text:'一個物體只受兩個力作用而保持靜止（二力平衡）。這兩個力一定是：',
+      opts:[['大小相等、方向相反、作用在同一直線上',true],['大小相等、方向相同、作用在同一直線上',false],['大小相等、方向相反，作用線可以錯開',false],['方向相反就好，大小不必相等',false]],
+      hint:'二力平衡三條件缺一不可：<b>大小相等、方向相反、同一直線</b>。作用線錯開的話，合力雖然是 0，物體會<b>轉動</b>。',art:{f:[[40,1,-1],[40,-1,1]],spin:1}}),
+  ()=>{const a=rint(20,60);
+    return{text:`一個木箱在光滑地面上受到向東 ${a} kgw 的力。要再施一個力讓木箱受力平衡，這個力應該是：`,
+      opts:[[`向西 ${a} kgw，和原來的力在同一直線上`,true],[`向東 ${a} kgw，和原來的力在同一直線上`,false],[`向西 ${2*a} kgw，和原來的力在同一直線上`,false],[`向西 ${a} kgw，作用在木箱的上緣（和原來的力錯開）`,false]],
+      hint:`平衡力要和原來的力<b>大小相等（${a} kgw）、方向相反（向西）、在同一直線上</b>。錯開的話木箱會轉。`,art:{f:[[a,1,0]],q:1}}},
+  ()=>{let a,n;do{a=rint(35,70);n=rint(5,30)}while(a-n<5||a-n===n);const b=a-n;
+    return{text:`木箱受向右 ${a} kgw 和向左 F 兩力（同一直線），合力是向右 ${n} kgw。F 是多少？`,
+      opts:[[`${b} kgw`,true],[`${a+n} kgw`,false],[`${n} kgw`,false],[`${a} kgw`,false]],
+      hint:`方向相反：合力＝大−小，向右 ${a}−F＝${n}，所以 F＝${a}−${n}＝<b>${b} kgw</b>。`,art:{f:[[a,1,0],[b,-1,0]],unk:1}}},
+];
+/* ==================== /題庫 ==================== */
+
+/*__ASSETS__*/
+const IMG={};let loaded=0;const NEED=Object.keys(ASSETS).length;
+for(const k in ASSETS){const i=new Image();i.onload=()=>loaded++;i.src=ASSETS[k];IMG[k]=i}
+const $=id=>document.getElementById(id);
+$('owlImg').src=ASSETS.owlHead||ASSETS.owl;
+
+/* ========== 場景座標（背景 force2_bg_front.jpg 1376×768 → 1024×571）
+   中央大圓艙門（氣閘門）中心 ≈ (512,285)、半徑 ≈137；兩盞壁燈 (316,180)、(701,180)；地上軌道 y≈485–505。 ========== */
+const W=1024,H=571;
+const CR={x:512,y:433,w:132,h:108};           // 貨艙（靜止時中心）
+const HOOK=[-33,0,33],HNAME=['上','中','下'];  // 段C：貨艙側面三個勾（相對中心的高度）
+const KPX=1.0;                                // 力的箭頭：1 kgw ＝ 1 px
+const BRAKE={x:512,y:532,r:21};               // 煞車／夾具按鈕
+const LOCKP={x:768,y:174,w:240,h:136};        // 氣閘門張力鎖面板
+const METER={x:512,y:338,w:212,h:38};         // 合力計
+const INFO={x:14,y:56,w:236,h:150};
+const POSTER={x:20,y:266,w:42,h:56};
+const SL={R2:{x0:856,x1:976,y:548},L:{x0:124,x1:248,y:548}};   // 滑桿（0–100 kgw）
+const CHX=50,CHB=566,CHH=146;                 // 學生（左下角）
+const LANT=[{x:316,y:180,on:.9},{x:701,y:180,on:1.2}];
+const DOORC={x:512,y:285},HATCH_R=137;
+const HINT_AT=120;
+const cv=$('cv'),ctx=cv.getContext('2d');
+
+/* ========== 本局參數 ========== */
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+let G=null;
+function makeLayout(){
+  for(let k=0;k<999;k++){
+    const R1=rint(20,40),TA=rint(60,90),A=TA-R1;if(A<15||A>70)continue;
+    const FL=rint(25,45),TB=rint(20,40),B=TB+FL-R1,trap=TB-R1;if(B<10||B>95||B===A||trap<5||Math.abs(B-A)<10)continue;
+    const FC=rint(45,80);if(FC===R1)continue;const hR=pick([0,2]),hL0=hR===0?2:0,L0=FC;   // 夜鴞的陷阱：大小相等、方向相反，但勾在不同高度
+    return{R1,TA,A,FL,TB,B,trap,FC,hR,hL0,L0,Q:Math.floor(Math.random()*BANK_Q.length)};
+  }
+}
+let stage='A',win={},testing=null,crX=0,crA=0,crV=0,crW=0,cushion=0,meterBroken=0,stageFails=0,lockOK=[0,0,0],lockFlash=-9,sticker=0,snapT=-9,snapFx=null,owlIn=1;
+let state='login',timeLeft=300,elapsed=0,wrongs=0,doorT=0,doorOpen=0,shake=0,lockT=0,lastBeat=0,hintReady=false,flick=0;
+let charMood='idle',bubble=null,crawl=0,sparks=[],slDrag=null,hDrag=null,sticky=null,clampK=0,lastFxT=0;
+function newLayout(){
+  G=makeLayout();stage='A';testing=null;crX=0;crA=0;crV=0;crW=0;cushion=0;meterBroken=0;stageFails=0;lockOK=[0,0,0];lockFlash=-9;sticker=0;snapT=-9;snapFx=null;clampK=0;crawl=0;
+  win={
+    R1:{x:872,y:CR.y-9,dy:-9,F:G.R1,adj:false,on:true,side:1,col:'#e7a24a',name:'右 1'},
+    R2:{x:952,y:CR.y+9,dy:9,F:0,adj:true,on:true,side:1,col:'#ffd36a',name:'右 2'},
+    L:{x:168,y:CR.y,dy:0,F:0,adj:false,on:false,side:-1,col:'#b48cff',name:'左',owl:true,h:1},
+  };
+  sparks=[];slDrag=null;hDrag=null;
+}
+newLayout();
+const ropes=()=>['R1','R2','L'].map(k=>win[k]).filter(w=>w.on);
+const netF=()=>ropes().reduce((s,w)=>s+w.side*w.F,0);
+const torque=()=>ropes().reduce((s,w)=>s-w.dy*w.side*w.F,0);   // 繩子都水平：τ＝−dy·Fx（畫面 y 向下，正值＝順時針）
+const sameLine=()=>stage!=='C'||win.L.h===win.R1.h;
+
+/* ========== 繪圖小工具 ========== */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+const FONT='"PingFang TC","Noto Sans TC",sans-serif';
+function label(txt,x,y,col='#f6e7c4',bg='rgba(10,16,17,.86)',size=13,align='center'){
+  ctx.font=`bold ${size}px ${FONT}`;const tw=ctx.measureText(txt).width,bx=align==='center'?x-tw/2-7:x-7;
+  ctx.fillStyle=bg;roundRect(bx,y-size-3,tw+14,size+9,6);ctx.fill();ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(txt,bx+7,y+1);
+}
+function rivet(x,y,r=2.2){ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#24211d';ctx.beginPath();ctx.arc(x+.6,y+.6,r*.45,0,7);ctx.fill()}
+function brass(x,y,w,h,r=8){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#7a6234');g.addColorStop(.5,'#4f3f22');g.addColorStop(1,'#2e2514');ctx.fillStyle=g;roundRect(x,y,w,h,r);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=1.5;ctx.stroke()}
+function arrow(x0,y0,x1,y1,col,w=4,head=10){const a=Math.atan2(y1-y0,x1-x0),L=Math.hypot(x1-x0,y1-y0);if(L<2)return;const hh=Math.min(head,L*.6);
+  ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1-Math.cos(a)*hh*.8,y1-Math.sin(a)*hh*.8);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-Math.cos(a-.42)*hh*1.3,y1-Math.sin(a-.42)*hh*1.3);ctx.lineTo(x1-Math.cos(a+.42)*hh*1.3,y1-Math.sin(a+.42)*hh*1.3);ctx.closePath();ctx.fill();ctx.restore()}
+function burst(x,y,n=16,c='255,210,120'){for(let i=0;i<n;i++){const a=Math.random()*7,v=60+Math.random()*180;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,life:.35+Math.random()*.4,c})}}
+function drawSparks(){const dt=1/60;sparks=sparks.filter(s=>(s.life-=dt)>0);ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const s of sparks){s.vy+=260*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;ctx.strokeStyle=`rgba(${s.c},${Math.min(1,s.life*2)})`;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-s.vx*.03,s.y-s.vy*.03);ctx.stroke()}ctx.restore()}
+
+/* ========== 貨艙（可平移 crX、可轉動 crA） ========== */
+function crC(){return[CR.x+crX,CR.y-cushion*6]}
+function hookPt(w){const [cx,cy]=crC(),lx=w.side*CR.w/2,ly=w.dy,c=Math.cos(crA),s=Math.sin(crA);return[cx+lx*c-ly*s,cy+lx*s+ly*c]}
+function drawCushion(t){
+  if(cushion<=0)return;const [cx]=crC(),y=CR.y+CR.h/2;
+  ctx.save();ctx.globalAlpha=cushion;brass(cx-110,y+2,220,12,5);for(let i=0;i<9;i++)rivet(cx-96+i*24,y+8,1.6);
+  ctx.globalCompositeOperation='lighter';for(let i=0;i<16;i++){const px=cx-100+((i*53+t*40)%200),py=y-((t*30+i*17)%10);ctx.fillStyle=`rgba(170,230,255,${.25+.2*Math.sin(t*6+i)})`;ctx.beginPath();ctx.arc(px,py,1.6,0,7);ctx.fill()}
+  ctx.restore();
+}
+function drawCrate(t){
+  const [cx,cy]=crC(),w=CR.w,h=CR.h,strain=testing?0:Math.min(3,Math.abs(netF())/30);
+  ctx.save();ctx.translate(cx+(strain&&state==='play'?(Math.random()-.5)*strain*.6:0),cy);ctx.rotate(crA);
+  ctx.fillStyle='rgba(0,0,0,.35)';if(!cushion)ctx.fillRect(-w/2+4,h/2-2,w-8,6);
+  const g=ctx.createLinearGradient(0,-h/2,0,h/2);g.addColorStop(0,'#5c6b62');g.addColorStop(1,'#2c3631');ctx.fillStyle=g;roundRect(-w/2,-h/2,w,h,8);ctx.fill();ctx.strokeStyle='#141a17';ctx.lineWidth=2.5;ctx.stroke();
+  ctx.strokeStyle='rgba(184,143,69,.9)';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-w/2+5,-h/2+12);ctx.lineTo(w/2-5,-h/2+12);ctx.moveTo(-w/2+5,h/2-12);ctx.lineTo(w/2-5,h/2-12);ctx.stroke();
+  ctx.strokeStyle='rgba(20,26,23,.6)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-w/2+12,-h/2+18);ctx.lineTo(w/2-12,h/2-18);ctx.moveTo(w/2-12,-h/2+18);ctx.lineTo(-w/2+12,h/2-18);ctx.stroke();
+  for(const [x,y] of [[-w/2+7,-h/2+6],[w/2-7,-h/2+6],[-w/2+7,h/2-6],[w/2-7,h/2-6]])rivet(x,y,2.6);
+  ctx.fillStyle='rgba(12,16,14,.8)';roundRect(-34,-13,68,26,5);ctx.fill();ctx.fillStyle='#e9d9b0';ctx.font=`bold 13px ${FONT}`;ctx.textAlign='center';ctx.fillText('補給艙',0,5);
+  // 側面的勾
+  const hs=stage==='C'?HOOK:[-9,9,0];
+  for(const sd of [-1,1])for(const dy of (stage==='C'?HOOK:sd>0?[-9,9]:[0])){ctx.fillStyle='#b88f45';ctx.beginPath();ctx.arc(sd*w/2,dy,4.2,0,7);ctx.fill();ctx.strokeStyle='#2a2010';ctx.lineWidth=1.2;ctx.stroke()}
+  if(stage==='C'&&state==='play'){ctx.font=`bold 9px ${FONT}`;ctx.fillStyle='#e9d9b0';HOOK.forEach((dy,i)=>{ctx.fillText(HNAME[i],-w/2+11,dy+3);ctx.fillText(HNAME[i],w/2-11,dy+3)})}
+  // 中心點（看轉動）
+  ctx.fillStyle='#ffd36a';ctx.beginPath();ctx.arc(0,0,2.5,0,7);ctx.fill();
+  ctx.restore();ctx.textAlign='left';
+  // 段C 夾具：鎖住時兩邊夾上去
+  if(stage==='C'&&['play','quiz'].includes(state)){if(clampK>0){for(const sd of [-1,1]){const x=CR.x+sd*(CR.w/2+40-30*clampK);ctx.fillStyle='#4f3f22';ctx.fillRect(x-(sd>0?0:16),CR.y-CR.h/2-14,16,10);ctx.fillRect(x-(sd>0?0:16),CR.y+CR.h/2+4,16,10)}}}
+}
+/* 繩子＋絞盤 */
+function ropeLine(w,t){
+  const [hx,hy]=hookPt(w),dx=w.x-w.side*16,sag=Math.max(1,14*(1-Math.min(1,w.F/60)));
+  ctx.save();ctx.lineCap='round';
+  ctx.strokeStyle='#2a2216';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(hx,hy);ctx.quadraticCurveTo((hx+dx)/2,(hy+w.y)/2+sag,dx,w.y);ctx.stroke();
+  ctx.strokeStyle=w.F>0?'#c9a36a':'#8b7650';ctx.lineWidth=3;ctx.setLineDash([5,3]);ctx.lineDashOffset=-t*(w.F>0?2:0);ctx.beginPath();ctx.moveTo(hx,hy);ctx.quadraticCurveTo((hx+dx)/2,(hy+w.y)/2+sag,dx,w.y);ctx.stroke();ctx.restore();
+}
+function drawWinch(w,t,key){
+  const x=w.x,y=w.y,floor=498;
+  ctx.fillStyle='#2b2620';ctx.fillRect(x-5,y,10,floor-y);ctx.strokeStyle='#7d6539';ctx.lineWidth=1;ctx.strokeRect(x-5,y,10,floor-y);
+  brass(x-22,floor-6,44,12,4);
+  if(stage==='C'&&key==='L'&&state==='play'){ // 左絞盤的升降柱與三個高度鈕
+    ctx.fillStyle='#1e1a15';ctx.fillRect(x+20,CR.y-44,8,96);HOOK.forEach((dy,i)=>{const by=CR.y+dy,on=w.h===i;ctx.fillStyle=on?'#ffd36a':'#5a4a33';ctx.beginPath();ctx.arc(x+34,by,10,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.stroke();ctx.fillStyle=on?'#22190f':'#e9d9b0';ctx.font=`bold 11px ${FONT}`;ctx.textAlign='center';ctx.fillText(HNAME[i],x+34,by+4);ctx.textAlign='left'})}
+  if(stage==='C'&&key==='R1'){ctx.fillStyle='#1e1a15';ctx.fillRect(x-28,CR.y-44,8,96)}
+  // 絞盤鼓
+  const rot=w.spin||0;ctx.save();ctx.translate(x,y);ctx.fillStyle=w.owl&&!w.adj?'#3b2b55':'#4f3f22';ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.fill();ctx.strokeStyle=w.owl&&!w.adj?'#b48cff':'#b88f45';ctx.lineWidth=2;ctx.stroke();
+  ctx.rotate(rot);ctx.strokeStyle='#d8b56a';ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.rotate(2.094);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(12,0);ctx.stroke()}
+  ctx.fillStyle='#8f8a7e';ctx.beginPath();ctx.arc(14,0,3.5,0,7);ctx.fill();ctx.restore();
+  // 拉力計
+  const gx=x,gy=y-44,gr=21;ctx.fillStyle='#e9dcb8';ctx.beginPath();ctx.arc(gx,gy,gr,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.lineWidth=3;ctx.stroke();
+  ctx.strokeStyle='#3a2a18';ctx.lineWidth=1;for(let i=0;i<=10;i++){const a=Math.PI*.75+Math.PI*1.5*i/10;ctx.beginPath();ctx.moveTo(gx+Math.cos(a)*(gr-3),gy+Math.sin(a)*(gr-3));ctx.lineTo(gx+Math.cos(a)*(gr-(i%5?6:9)),gy+Math.sin(a)*(gr-(i%5?6:9)));ctx.stroke()}
+  const shown=w.shown==null?w.F:w.shown,na=Math.PI*.75+Math.PI*1.5*Math.min(1,shown/100);ctx.strokeStyle='#b0221a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(gx+Math.cos(na)*(gr-5),gy+Math.sin(na)*(gr-5));ctx.stroke();
+  ctx.fillStyle='#3a2a18';ctx.beginPath();ctx.arc(gx,gy,2.5,0,7);ctx.fill();
+  label(`${w.F} kgw`,gx,gy+gr+14,w.owl&&!w.adj?'#d9c2ff':'#ffe9b0','rgba(10,14,16,.9)',12);
+  ctx.font=`bold 10px ${FONT}`;ctx.fillStyle='#cdbb92';ctx.textAlign='center';ctx.fillText(!w.on?`${w.name}（繩斷了）`:w.owl&&!w.adj?'夜鴞的絞盤':w.adj?`絞盤 ${w.name}`:`${w.name}（卡死）`,gx,gy-gr-5);ctx.textAlign='left';
+  if(!w.adj&&!w.owl){ctx.fillStyle='rgba(140,70,30,.55)';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(x-10+i*4,y+6-(i%2)*8,2.3,0,7);ctx.fill()}}
+  if(w.owl&&!w.adj&&IMG.owlHead){const ih=26,iw=IMG.owlHead.width*ih/IMG.owlHead.height;ctx.drawImage(IMG.owlHead,x-iw/2,y+18,iw,ih)}
+}
+function drawSlider(key,t){
+  const w=win[key],s=SL[key];if(!w||!w.on||!w.adj)return;const act=state==='play'&&!testing;
+  brass(s.x0-40,s.y-15,s.x1-s.x0+80,30,10);
+  ctx.fillStyle='#0b0a08';roundRect(s.x0,s.y-4,s.x1-s.x0,8,4);ctx.fill();
+  const fx=s.x0+(s.x1-s.x0)*w.F/100;ctx.fillStyle=key==='L'?'#9de3a0':'#ffd36a';roundRect(s.x0,s.y-4,fx-s.x0,8,4);ctx.fill();
+  ctx.fillStyle=act?'#e9d9b0':'#8b7d60';ctx.beginPath();ctx.arc(fx,s.y,9,0,7);ctx.fill();ctx.strokeStyle='#2a2010';ctx.lineWidth=1.5;ctx.stroke();
+  for(const [bx,tx] of [[s.x0-22,'－'],[s.x1+22,'＋']]){ctx.fillStyle=act?'#3a2f1d':'#2a2418';ctx.beginPath();ctx.arc(bx,s.y,12,0,7);ctx.fill();ctx.strokeStyle='#b88f45';ctx.stroke();ctx.fillStyle=act?'#ffe9b0':'#7e7564';ctx.font=`bold 15px ${FONT}`;ctx.textAlign='center';ctx.fillText(tx,bx,s.y+5)}
+  ctx.textAlign='left';
+  if(act&&!slDrag&&w.F===0&&key==='R2'){const p=.5+.5*Math.sin(t*5);label('拖這裡調拉力',(s.x0+s.x1)/2,s.y-22+p*2,'#ffe08a','rgba(10,14,16,.85)',11)}
+}
+function drawSticker(t){
+  if(!sticker||stage!=='B'||state!=='play')return;const x=884,y=476;
+  ctx.save();ctx.translate(x,y);ctx.rotate(-.05);ctx.fillStyle='#e9e07a';ctx.fillRect(0,0,126,30);ctx.fillStyle='rgba(0,0,0,.15)';ctx.fillRect(0,26,126,4);
+  ctx.fillStyle='#4a2a6a';ctx.font=`bold 11px ${FONT}`;ctx.fillText(`夜鴞建議：右2 拉 ${G.trap} 就好`,5,13);ctx.font=`9px ${FONT}`;ctx.fillText('左邊那台？反方向不用算～',5,25);ctx.restore();
+}
+function drawArrows(t){
+  if(!['play','quiz'].includes(state))return;
+  for(const w of ropes()){if(w.F<=0)continue;const [hx,hy]=hookPt(w),oy=-11;arrow(hx,hy+oy,hx+w.side*w.F*KPX,hy+oy,w.col,3.5,9)}
+  const [cx,cy]=crC(),n=netF();
+  if(stage==='B'&&meterBroken)return;
+  if(n!==0)arrow(cx,cy+CR.h/2+12,cx+n*KPX,cy+CR.h/2+12,'#7dffb0',5,12);
+}
+function drawMeter(t){
+  if(!['play','quiz'].includes(state))return;const {x,y,w,h}=METER,n=netF();
+  brass(x-w/2,y-h/2,w,h,9);ctx.fillStyle='#0b0f0e';roundRect(x-w/2+8,y-h/2+6,w-16,h-12,6);ctx.fill();
+  if(stage==='B'&&meterBroken){ctx.strokeStyle='rgba(220,230,240,.7)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x-60,y-12);ctx.lineTo(x-20,y+2);ctx.lineTo(x+8,y-8);ctx.lineTo(x+52,y+12);ctx.moveTo(x-20,y+2);ctx.lineTo(x-30,y+12);ctx.moveTo(x+8,y-8);ctx.lineTo(x+14,y-14);ctx.stroke();
+    ctx.fillStyle='#ff8a6a';ctx.font=`bold 14px ${FONT}`;ctx.textAlign='center';ctx.fillText('合力計 被打壞 ？？？',x,y+5);ctx.textAlign='left';return}
+  const s=(w-30)/200;ctx.strokeStyle='rgba(200,220,210,.5)';ctx.lineWidth=1;for(let v=-100;v<=100;v+=25){const xx=x+v*s;ctx.beginPath();ctx.moveTo(xx,y+8);ctx.lineTo(xx,y+(v?12:14));ctx.stroke()}
+  const nx=x+Math.max(-100,Math.min(100,n))*s;ctx.fillStyle='#7dffb0';ctx.beginPath();ctx.moveTo(nx,y+7);ctx.lineTo(nx-5,y-1);ctx.lineTo(nx+5,y-1);ctx.fill();
+  ctx.font=`bold 13px ${FONT}`;ctx.textAlign='center';ctx.fillStyle=n===0?'#bfe7ff':'#9dffb5';ctx.fillText(n===0?'合力 0 kgw':`合力 ${Math.abs(n)} kgw ${n>0?'→ 向右':'← 向左'}`,x,y-3);ctx.textAlign='left';
+  ctx.font=`bold 10px ${FONT}`;ctx.fillStyle='#cdbb92';ctx.textAlign='center';ctx.fillText('合力計',x,y-h/2-4);ctx.textAlign='left';
+}
+function drawLockPanel(t){
+  const {x,y,w,h}=LOCKP;brass(x,y,w,h,10);for(const [rx,ry] of [[x+8,y+8],[x+w-8,y+8],[x+8,y+h-8],[x+w-8,y+h-8]])rivet(rx,ry);
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffe08a';ctx.textAlign='center';ctx.fillText('氣閘門・三道張力鎖',x+w/2,y+20);ctx.textAlign='left';
+  const rows=[`鎖1　合力 → 向右 ${G.TA} kgw`,`鎖2　合力 → 向右 ${G.TB} kgw`,'鎖3　貨艙完全靜止（平衡）'],cur={A:0,B:1,C:2}[stage];
+  rows.forEach((r,i)=>{const yy=y+46+i*29,on=i===cur&&state==='play',ok=lockOK[i],fl=on&&nowS-lockFlash<.9;
+    ctx.fillStyle=on?'rgba(40,32,18,.95)':'rgba(15,12,8,.75)';roundRect(x+10,yy-15,w-20,24,6);ctx.fill();if(on){ctx.strokeStyle=`rgba(255,215,120,${.6+.4*Math.sin(t*4)})`;ctx.lineWidth=1.5;ctx.stroke()}
+    ctx.fillStyle=ok?'#5dff8a':fl?'#ff4a3a':i<=cur||state!=='play'?'#7a2018':'#3a2a20';ctx.beginPath();ctx.arc(x+24,yy-3,6,0,7);ctx.fill();
+    if(ok){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(90,255,140,.35)';ctx.beginPath();ctx.arc(x+24,yy-3,12,0,7);ctx.fill();ctx.restore()}
+    ctx.font=`bold 12px ${FONT}`;ctx.fillStyle=i>cur&&state==='play'?'#7e7564':ok?'#b9ffcc':'#f1e6cf';ctx.fillText(i>cur&&state==='play'&&i>0?rows[i].slice(0,3)+'　？？？':r,x+36,yy+1)});
+}
+function drawBrake(t){
+  if(!['play','quiz'].includes(state))return;const {x,y,r}=BRAKE,act=state==='play'&&!testing;
+  brass(x-64,y-28,128,56,10);ctx.fillStyle=act?'#d8442f':'#6a2a20';ctx.beginPath();ctx.arc(x-34,y,r-4,0,7);ctx.fill();ctx.strokeStyle='#2a0d08';ctx.lineWidth=2;ctx.stroke();
+  if(act){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=`rgba(255,120,80,${.15+.15*Math.sin(t*5)})`;ctx.beginPath();ctx.arc(x-34,y,r+4,0,7);ctx.fill();ctx.restore()}
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle=act?'#ffe9b0':'#8b7d60';ctx.fillText(stage==='C'?'鬆開夾具':'鬆開煞車',x-8,y-2);ctx.font=`10px ${FONT}`;ctx.fillStyle='#cdbb92';ctx.fillText(stage==='C'?'看貨艙會不會動':'測試這組拉力',x-8,y+13);
+}
+function drawInfo(){
+  const {x,y,w,h}=INFO;ctx.fillStyle='rgba(12,18,18,.84)';roundRect(x,y,w,h,10);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.55)';ctx.lineWidth=1.5;ctx.stroke();
+  ctx.font=`bold 13px ${FONT}`;ctx.fillStyle='#ffd98a';ctx.fillText('⚓ 貨艙纜繩數據',x+10,y+19);
+  const rows=stage==='A'?[['任務','用合力打開鎖1'],['右 1',`${win.R1.F} kgw 向右（卡死）`],['右 2',`${win.R2.F} kgw 向右（可調）`],['方向','兩條都向右（同向）']]
+    :stage==='B'?[['任務','用合力打開鎖2'],['右 1',`${win.R1.F} kgw 向右`],['右 2',`${win.R2.F} kgw 向右（可調）`],['左',`${win.L.F} kgw 向左（夜鴞）`]]
+    :[['任務','讓貨艙完全靜止'],['右 1',`${win.R1.F} kgw，${HNAME[win.R1.h]}勾`],['左',`${win.L.F} kgw，${HNAME[win.L.h]}勾（可調）`],['合力',`${netF()===0?'0':Math.abs(netF())+' kgw'}`]];
+  rows.forEach((r,i)=>{ctx.font=`13px ${FONT}`;ctx.fillStyle='#a99f8a';ctx.fillText(r[0],x+10,y+42+i*21);ctx.fillStyle='#f1e6cf';ctx.font=`bold 13px ${FONT}`;ctx.fillText(r[1],x+60,y+42+i*21)});
+  ctx.font=`11px ${FONT}`;ctx.fillStyle=stageFails>=2?'#ffd27a':'#9a8f7a';
+  const tip=stageFails>=2?(stage==='A'?'提示：同向 → 合力＝右1＋右2':stage==='B'?'提示：反向 → 合力＝向右的和 − 向左':'提示：大小相等、方向相反、同一直線'):(stage==='C'?'左絞盤旁的「上中下」鈕可換勾':'調好後按下方「鬆開煞車」');
+  ctx.fillText(tip,x+10,y+h-9);
+}
+function drawPoster(t){
+  if(!hintReady)return;const {x,y,w,h}=POSTER,since=elapsed-HINT_AT;let a=1;if(since<1.4)a=(Math.sin(since*40)>0?1:.15);
+  ctx.save();ctx.globalAlpha=a;ctx.fillStyle='#e9dcb8';ctx.fillRect(x,y,w,h);
+  ctx.fillStyle='#3a2a18';ctx.fillRect(x+13,y+26,16,12);ctx.strokeStyle='#b0221a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+29,y+32);ctx.lineTo(x+39,y+32);ctx.moveTo(x+13,y+32);ctx.lineTo(x+3,y+32);ctx.stroke();
+  ctx.fillStyle='#3a2a18';ctx.font='bold 10px sans-serif';ctx.fillText('筆記2',x+6,y+13);
+  ctx.globalCompositeOperation='lighter';const pulse=.5+.5*Math.sin(t*4);ctx.strokeStyle=`rgba(255,215,120,${.5+.5*pulse})`;ctx.lineWidth=2.5;ctx.strokeRect(x-3,y-3,w+6,h+6);
+  const g=ctx.createRadialGradient(x+w/2,y+h/2,10,x+w/2,y+h/2,80);g.addColorStop(0,`rgba(255,210,120,${.25*pulse})`);g.addColorStop(1,'rgba(255,210,120,0)');ctx.fillStyle=g;ctx.fillRect(x-80,y-80,w+160,h+160);ctx.restore();
+}
+function drawSnap(t){                          // 段B→C：右2 的繩子被夜鴞剪斷
+  if(!snapFx)return;const k=(nowS-snapT);if(k>1.6){snapFx=null;return}const {x0,x1,y}=snapFx,m=(x0+x1)/2;
+  ctx.save();ctx.strokeStyle='#c9a36a';ctx.lineWidth=3;ctx.globalAlpha=Math.max(0,1-k/1.6);
+  ctx.beginPath();ctx.moveTo(x0,y);ctx.quadraticCurveTo(x0+(m-x0)*.6,y+k*60,m-10,y+k*140);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(x1,y);ctx.quadraticCurveTo(x1-(x1-m)*.6,y+k*60,m+10,y+k*140);ctx.stroke();ctx.restore();
+}
+function drawChar(t){
+  const img=IMG[charMood],hgt=CHH*(1-crawl*.3),w=img.width*hgt/img.height;
+  let cx=CHX+(DOORC.x-CHX)*crawl,y=CHB-crawl*120-hgt;let x=cx-w/2;
+  if(charMood==='panic')x+=Math.sin(t*40)*1.5;if(charMood==='cheer'&&crawl<=0)y-=Math.abs(Math.sin(t*6))*14;if(charMood==='idle')y+=Math.sin(t*2)*1.2;
+  ctx.save();ctx.globalAlpha=crawl>.8?Math.max(0,1-(crawl-.8)/.2):1;
+  ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(cx,y+hgt,w*.42,8,0,0,7);ctx.fill();ctx.drawImage(img,x,y,w,hgt);ctx.restore();
+  if(bubble&&bubble.until>nowS&&!$('dlg').classList.contains('show')){
+    ctx.font=`bold 15px ${FONT}`;const tw=ctx.measureText(bubble.text).width,bx=14,by=216;
+    ctx.fillStyle='rgba(246,236,214,.96)';roundRect(bx,by,tw+28,34,12);ctx.fill();ctx.strokeStyle='rgba(201,163,90,.8)';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#22190f';ctx.fillText(bubble.text,bx+14,by+22);
+  }
+}
+function drawMood(t){
+  const v=ctx.createRadialGradient(W*.45,H*.55,H*.25,W/2,H*.5,H*.95);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${.5-doorOpen*.25})`);ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  if(flick>0){ctx.fillStyle=`rgba(0,0,0,${Math.random()*.6*flick})`;ctx.fillRect(0,0,W,H)}
+  if(['play','quiz'].includes(state)&&timeLeft<=60){const fast=timeLeft<=10,a=(fast?.32:.2)+(fast?.18:.12)*Math.sin(t*(fast?14:5));
+    const g=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85);g.addColorStop(0,'rgba(255,0,0,0)');g.addColorStop(1,`rgba(230,0,0,${a+.1})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle=`rgba(255,0,0,${a*.25})`;ctx.fillRect(0,0,W,H)}
+  if(state==='lock'||state==='lockShow'){const p=Math.min(1,lockT/.5),hh=H/2*p;
+    for(const dir of [1,-1]){const y=dir>0?0:H-hh;ctx.fillStyle='#2a2f31';ctx.fillRect(0,y,W,hh);ctx.fillStyle='rgba(0,0,0,.35)';for(let i=0;i<hh;i+=18)ctx.fillRect(0,y+i,W,3);
+      ctx.fillStyle='#d1a400';const sy=dir>0?hh-14:H-hh;for(let x=-20;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x+20,sy);ctx.lineTo(x+34,sy+14);ctx.lineTo(x+14,sy+14);ctx.fill()}}}
+}
+/* 艙室的顏色：遊戲中灰暗（灰階＋壓暗、壁燈熄滅）。
+   過關：貨艙滑開 → 圓形氣閘門的轉輪轉開、門往內打開，光從門洞湧出 → 顏色從艙門往外擴散 → 兩盞壁燈依序亮起 → 黃銅管線發金光；3.6 秒後記憶碎片。 */
+let bgGrey=null,bgGold=null,mixC=null,DUST=[],lampSaid={};
+function greyBg(){if(bgGrey)return bgGrey;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const l=a[i]*.3+a[i+1]*.59+a[i+2]*.11;a[i]=l*.52;a[i+1]=l*.56;a[i+2]=l*.62}o.putImageData(im,0,0);return bgGrey=c}
+function goldBg(){if(bgGold)return bgGold;const c=document.createElement('canvas');c.width=IMG.bg.naturalWidth;c.height=IMG.bg.naturalHeight;
+  const o=c.getContext('2d');o.drawImage(IMG.bg,0,0);const im=o.getImageData(0,0,c.width,c.height),a=im.data;
+  for(let i=0;i<a.length;i+=4){const r=a[i]/255,g=a[i+1]/255,b=a[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?((g-b)/(mx-mn))%6:mx===g?(b-r)/(mx-mn)+2:(r-g)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+    const k=(h>18&&h<62&&sat>.28&&mx>.2)?Math.min(1,(sat-.28)*3.5)*Math.min(1,(mx-.2)*3):0;
+    a[i]=255;a[i+1]=196;a[i+2]=96;a[i+3]=k*255}
+  o.putImageData(im,0,0);return bgGold=c}
+function endT(){return state==='door'?doorT:['ending','win'].includes(state)?99:-1}
+function colorSweep(){const T=endT();return T<0?0:Math.min(1,Math.max(0,(T-.8)/2.2))}
+function drawBg(){
+  const k=colorSweep();
+  if(k<=0){ctx.drawImage(greyBg(),0,0,W,H);return}
+  ctx.drawImage(IMG.bg,0,0,W,H);if(k>=1)return;
+  if(!mixC){mixC=document.createElement('canvas');mixC.width=W*2;mixC.height=H*2}
+  const m=mixC.getContext('2d'),Rr=40+k*1250;m.setTransform(2,0,0,2,0,0);m.globalCompositeOperation='source-over';m.clearRect(0,0,W,H);m.drawImage(greyBg(),0,0,W,H);
+  m.globalCompositeOperation='destination-out';const g=m.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,Rr-170),DOORC.x,DOORC.y,Rr);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');m.fillStyle=g;m.fillRect(0,0,W,H);
+  ctx.drawImage(mixC,0,0,W,H);
+  ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(DOORC.x,DOORC.y,Math.max(0,Rr-150),DOORC.x,DOORC.y,Rr);
+  r.addColorStop(0,'rgba(255,200,120,0)');r.addColorStop(.75,'rgba(255,210,130,.28)');r.addColorStop(1,'rgba(255,200,120,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);ctx.restore();
+}
+function drawHatch(t){                         // 氣閘門：過關時轉輪轉、門往左甩開
+  const T=endT();if(T<0)return;const spin=Math.min(1,T/1)*Math.PI*1.5,open=T>=99?1:Math.min(1,Math.max(0,(T-.9)/1.2)),R=HATCH_R;
+  ctx.save();const g=ctx.createRadialGradient(DOORC.x,DOORC.y,5,DOORC.x,DOORC.y,R);const oa=Math.min(1,open*3);g.addColorStop(0,`rgba(255,236,185,${oa})`);g.addColorStop(.55,`rgba(170,110,50,${oa})`);g.addColorStop(1,`rgba(30,18,8,${oa})`);
+  ctx.fillStyle=open>0?g:'rgba(0,0,0,0)';ctx.beginPath();ctx.arc(DOORC.x,DOORC.y,R-6,0,7);ctx.fill();
+  ctx.translate(DOORC.x-R*open*.95,DOORC.y);ctx.scale(Math.max(.08,1-open*.92),1);ctx.rotate(spin*(1-open*.6));
+  if(IMG.hatch){const src=colorSweep()>.05?IMG.hatch:IMG.hatchGrey||IMG.hatch;ctx.drawImage(src,-R,-R,2*R,2*R)}ctx.restore();
+}
+function drawGlow(t){
+  const T=endT();if(T<0)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const ga=T>=99?.38+.08*Math.sin(t*2):Math.min(1,Math.max(0,(T-1.3)/.7))*(.62+.12*Math.sin(t*3));
+  if(ga>0){ctx.globalAlpha=ga;ctx.drawImage(goldBg(),0,0,W,H);ctx.globalAlpha=1}
+  LANT.forEach((L,i)=>{if(T<L.on+.6)return;const s=T-L.on-.6;
+    if(!lampSaid[i]&&state==='door'){lampSaid[i]=1;sfx.lamp()}
+    const amp=(s<.45?(Math.sin(s*70)>-.2?1:.15):1)*(.9+.1*Math.sin(t*11+i*2)),r=150;
+    let g=ctx.createRadialGradient(L.x,L.y,2,L.x,L.y,r);g.addColorStop(0,`rgba(255,210,130,${.75*amp})`);g.addColorStop(.25,`rgba(255,170,80,${.3*amp})`);g.addColorStop(1,'rgba(255,150,60,0)');ctx.fillStyle=g;ctx.fillRect(L.x-r,L.y-r,2*r,2*r);
+    ctx.fillStyle=`rgba(255,226,150,${.85*amp})`;ctx.beginPath();ctx.ellipse(L.x,L.y+8,8,15,0,0,7);ctx.fill()});
+  ctx.restore();
+}
+function drawRays(t){
+  const T=endT();if(T<0)return;const I=T>=99?.55:T<.9?0:Math.min(1,(T-.9)/.4)*(T<1.9?1:Math.max(.6,1-(T-1.9)*.3));
+  if(I<=0)return;const cx=DOORC.x,cy=DOORC.y;
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.filter='blur(4px)';
+  for(let i=0;i<14;i++){const a0=i*.449+Math.sin(t*.4+i)*.05,wdt=.05+.03*Math.sin(t*.7+i*1.7),r0=HATCH_R-20;
+    const g=ctx.createRadialGradient(cx,cy,r0,cx,cy,760);g.addColorStop(0,`rgba(255,222,155,${.3*I})`);g.addColorStop(1,'rgba(255,200,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+Math.cos(a0-.1)*r0,cy+Math.sin(a0-.1)*r0);ctx.lineTo(cx+Math.cos(a0-wdt)*800,cy+Math.sin(a0-wdt)*800);ctx.lineTo(cx+Math.cos(a0+wdt)*800,cy+Math.sin(a0+wdt)*800);ctx.lineTo(cx+Math.cos(a0+.1)*r0,cy+Math.sin(a0+.1)*r0);ctx.closePath();ctx.fill()}
+  ctx.filter='none';
+  if(DUST.length<70&&Math.random()<.8){const a=Math.random()*7,r=Math.random()*HATCH_R*.8;DUST.push({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r,vx:(Math.random()-.5)*40,vy:-6-Math.random()*16,life:3+Math.random()*3,age:0,r:.8+Math.random()*1.8})}
+  const dt=1/60;DUST=DUST.filter(p=>(p.age+=dt)<p.life);DUST.forEach(p=>{p.x+=p.vx*dt+Math.sin(t*2+p.y*.05)*.3;p.y+=p.vy*dt;const al=Math.sin(Math.PI*p.age/p.life)*.85*I;
+    ctx.fillStyle=`rgba(225,245,255,${al})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});
+  ctx.restore();
+}
+function render(t){
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawBg();drawHatch(t);drawGlow(t);drawRays(t);
+  const uiA=['door','ending','win'].includes(state)?Math.max(0,1-doorOpen*1.6):1;
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawInfo();drawPoster(t);drawLockPanel(t);drawMeter(t);
+    for(const k of ['R1','R2','L']){const w=win[k];if(w.on||k==='R2')drawWinch(w,t,k)}
+    drawCushion(t);for(const w of ropes())ropeLine(w,t);drawSnap(t);ctx.restore()}
+  drawCrate(t);
+  if(uiA>0){ctx.save();ctx.globalAlpha=uiA;drawArrows(t);drawSlider('R2',t);drawSlider('L',t);drawSticker(t);drawBrake(t);ctx.restore()}
+  drawChar(t);drawSparks();drawMood(t);ctx.restore();
+}
+
+/* ========== 聲音（全部 Web Audio 合成；右上角 🔊 可靜音） ========== */
+let ac,master,muted=false;try{muted=localStorage.getItem('gw_sfx_mute')==='1'}catch(e){}
+function au(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=muted?0:.8;master.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function sndLab(){$('sndPill').textContent=muted?'🔇 靜音':'🔊 音效';$('sndPill').classList.toggle('off',muted)}sndLab();
+$('sndPill').addEventListener('pointerdown',e=>{e.stopPropagation();au();muted=!muted;sndLab();try{localStorage.setItem('gw_sfx_mute',muted?'1':'0')}catch(err){}if(master)master.gain.setTargetAtTime(muted?0:.8,ac.currentTime,.03)});
+function tone(f,d,type='sine',v=.2,when=0,slide){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.001,t0+d);o.connect(g).connect(master);o.start(t0);o.stop(t0+d+.05)}
+function noise(d,v=.2,freq=400){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(1-i/c.length);const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=freq;g.gain.value=v;s.buffer=b;s.connect(f).connect(g).connect(master);s.start()}
+const sfx={
+  click:()=>tone(700,.05,'square',.05),
+  lamp:()=>{noise(.35,.25,900);tone(220,.4,'sine',.08,0,330)},
+  ratchet:()=>{tone(1300,.02,'square',.04);noise(.03,.15,3000)},
+  creak:()=>{tone(110,.5,'sawtooth',.08,0,70);noise(.4,.15,300)},
+  release:()=>{noise(.3,.4,600);tone(160,.3,'sine',.25,0,80)},
+  clunk:()=>{tone(90,.25,'sine',.4,0,50);noise(.12,.4,1500)},
+  snap:()=>{noise(.25,.6,5000);tone(900,.12,'square',.08,0,200)},
+  crack:()=>{noise(.18,.5,6000);tone(2400,.06,'square',.05,0,600)},
+  hiss:()=>noise(1.2,.12,2500),
+  unlock:()=>{[0,.12,.24].forEach(w=>{noise(.06,.4,2500);tone(400,.08,'square',.08,w)});[659,880,1175].forEach((f,i)=>tone(f,.4,'triangle',.12,.35+i*.09))},
+  wrong:()=>{tone(180,.35,'sawtooth',.18);tone(120,.4,'sawtooth',.12,.05)},
+  beat:()=>{tone(65,.13,'sine',.55);tone(55,.15,'sine',.45,.17)},
+  alarm:()=>{for(let i=0;i<5;i++)tone(900,.25,'square',.1,i*.3,450);noise(.8,.4,250)},
+  hint:()=>{[660,880,1100].forEach((f,i)=>tone(f,.25,'sine',.12,i*.09))},
+  owl:()=>{tone(330,.18,'square',.05,0,220);tone(250,.25,'square',.05,.2,160)},
+  type:()=>tone(1500+Math.random()*300,.02,'square',.015),static:()=>noise(.4,.12,5000),
+  door:()=>{noise(1.6,.3,180);tone(70,1.6,'sawtooth',.1,0,40);[523,659,784,1047].forEach((f,i)=>tone(f,.6,'triangle',.15,1.1+i*.14))},
+};
+
+/* ========== 對話 ========== */
+let dlgQ=[],dlgDone=null,typing=null;
+const WHO={lin:{name:'林博士',pic:'lin',cls:''},linS:{name:'林博士',pic:'linScared',cls:''},owl:{name:'夜鴞',pic:'owl',cls:'owl'},me:{name:'',pic:'idle',cls:''},sys:{name:'',pic:'',cls:'sys'}};
+function playDialog(lines,done){dlgQ=lines.slice();dlgDone=done;nextLine()}
+function nextLine(){
+  if(typing){clearInterval(typing);typing=null;$('dlgText').textContent=$('dlgText').dataset.full;return}
+  const l=dlgQ.shift();if(!l){$('dlg').classList.remove('show');const f=dlgDone;dlgDone=null;f&&f();return}
+  const w=WHO[l.who],dd=$('dlg');dd.className='show '+w.cls+(state==='ending'?' mem':'');
+  $('dlgPic').src=w.pic?ASSETS[w.pic]:'';$('dlgPic').classList.toggle('signal',!!l.signal);
+  if(l.signal)sfx.static();
+  $('dlgName').textContent=l.who==='me'?myName:w.name;const full=l.text.replace('{name}',myName);$('dlgText').dataset.full=full;$('dlgText').textContent='';
+  if(l.who==='owl')sfx.owl();let i=0;typing=setInterval(()=>{i++;$('dlgText').textContent=full.slice(0,i);if(i%2)sfx.type();if(i>=full.length){clearInterval(typing);typing=null}},38);
+}
+$('dlg').addEventListener('pointerdown',e=>{e.stopPropagation();au();nextLine()});
+let owlT;function owlSay(t,sec=4){$('owlTxt').textContent=t;$('owlPop').classList.add('show');sfx.owl();clearTimeout(owlT);owlT=setTimeout(()=>$('owlPop').classList.remove('show'),sec*1000)}
+function say(text,sec=4){bubble={text,until:nowS+sec}}
+const PROLOGUE=[
+  {who:'sys',text:'【力域・深海研究站 B2 貨艙】海水壓在舷窗外嗡嗡作響。一只補給艙卡在軌道中央，擋住了通往下一層的氣閘門。'},
+  {who:'lin',signal:true,text:'{name}，聽得到嗎？氣閘門有三道張力鎖。用絞盤拉補給艙，貨艙受到的「合力」要剛好對上鎖上的數字。'},
+  {who:'linS',signal:true,text:'右邊第一台絞盤生鏽卡死了，只能調第二台……每台絞盤上都有拉力計，單位是 kgw（公斤重）……（訊號雜音）'},
+  {who:'owl',text:'拉繩子誰不會？就看你算不算得出來。呵呵呵。'},
+  {who:'me',text:'先調右邊第二台絞盤，看看合力計怎麼變。'},
+];
+const ENDING=[
+  {who:'sys',text:'【記憶碎片】艙門的轉輪鬆開了，暖黃的燈一盞一盞亮起，繃緊的纜繩在光裡輕輕晃著……'},
+  {who:'lin',text:'小學運動會拔河，我們班和隔壁班僵了好久，繩子中間綁的紅布條一動也不動。我還以為大家都沒力氣了。'},
+  {who:'lin',text:'爸爸在場邊喊：「不是沒用力，是兩邊一樣大！再多一個人，往同一邊拉！」——我衝上去抓住繩尾，紅布條終於往我們這邊動了。'},
+];
+
+/* ========== 操作 ========== */
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+function setF(key,v){const w=win[key];v=Math.max(0,Math.min(100,Math.round(v/5)*5));if(v!==w.F){w.spin=(w.spin||0)+(v-w.F)*.06;w.F=v;sfx.ratchet()}}
+function sliderHit(x,y){for(const k of ['R2','L']){const w=win[k],s=SL[k];if(!w.on||!w.adj)continue;
+  if(Math.abs(y-s.y)<16){if(Math.abs(x-(s.x0-22))<15)return{k,part:'minus'};if(Math.abs(x-(s.x1+22))<15)return{k,part:'plus'};if(x>s.x0-10&&x<s.x1+10)return{k,part:'track'}}}return null}
+const slVal=(k,x)=>{const s=SL[k];return (x-s.x0)/(s.x1-s.x0)*100};
+function heightBtn(x,y){if(stage!=='C')return null;const w=win.L;for(let i=0;i<3;i++)if(Math.hypot(x-(w.x+34),y-(CR.y+HOOK[i]))<14)return i;if(Math.abs(x-w.x)<22&&y>CR.y-50&&y<CR.y+50)return 'drum';return null}
+function setH(i){const w=win.L;if(w.h===i)return;w.h=i;w.dy=HOOK[i];w.y=CR.y+HOOK[i];sfx.clunk();say(`左邊的繩子改勾在「${HNAME[i]}」勾。`,2.4)}
+const brakeHit=(x,y)=>Math.abs(x-BRAKE.x)<66&&Math.abs(y-BRAKE.y)<30;
+cv.addEventListener('pointerdown',e=>{
+  au();const [x,y]=pos(e);
+  // ⚠ 先判斷可互動器材（滑桿、高度鈕、煞車、貨艙），筆記最後：器材疊在筆記上也點得到
+  if(state==='play'&&crawl<=0&&!testing){
+    const s=sliderHit(x,y);
+    if(s){if(s.part==='minus')setF(s.k,win[s.k].F-5);else if(s.part==='plus')setF(s.k,win[s.k].F+5);else{slDrag=s.k;setF(s.k,slVal(s.k,x));cv.setPointerCapture(e.pointerId)}return}
+    const hb=heightBtn(x,y);if(hb!=null){if(hb==='drum'){hDrag=true;cv.setPointerCapture(e.pointerId)}else setH(hb);return}
+    if(brakeHit(x,y)){runTest();return}
+    if(Math.abs(x-CR.x)<CR.w/2&&Math.abs(y-CR.y)<CR.h/2){say(stage==='C'?'貨艙浮在氣墊上，兩邊的繩子勾在哪裡很重要。':'補給艙被煞車卡在軌道上，先調好拉力再鬆開煞車。',3);return}
+    for(const k of ['R1','L']){const w=win[k];if(w.on&&!w.adj&&Math.hypot(x-w.x,y-(w.y-44))<26){say(k==='R1'?`右1 卡死了，一直是 ${w.F} kgw。`:`夜鴞的絞盤：${w.F} kgw 向左拉。`,3);return}}
+  }
+  if(hintReady&&x>POSTER.x-25&&x<POSTER.x+POSTER.w+25&&y>POSTER.y-25&&y<POSTER.y+POSTER.h+25){openHint();return}
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=pos(e);
+  if(slDrag){setF(slDrag,slVal(slDrag,x));return}
+  if(hDrag){let b=0,bd=1e9;HOOK.forEach((dy,i)=>{const d=Math.abs(y-(CR.y+dy));if(d<bd){bd=d;b=i}});setH(b);return}
+});
+function endDrag(){slDrag=null;hDrag=null}
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+
+/* ========== 測試：鬆開煞車／夾具 ==========
+   段A/B：貨艙在軌道上只能左右滑，往合力方向滑一段（距離 ∝ 合力，最多 80 px）後被回收；鎖比對合力。
+   段C：氣墊台上用真的運動算：平移 a＝k·F合−c·v，轉動 α＝k'·τ−c'·ω（τ＝−dy·Fx）。 */
+const OWL_A=['合力不是這樣拉的喔～','差一點點？還是差很多？呵呵。','兩條繩子同一邊……要怎麼算呢？'];
+const OWL_B=['看吧，貨艙被我拉過來了！','反方向的力，你以為不用算？','差的那一截，就是我的拉力喔。'];
+const OWL_C=['大小一樣、方向相反，為什麼還在轉呢？呵呵。','轉吧轉吧～','合力是 0 就平衡？太天真了。'];
+function runTest(){
+  if(lockOK[{A:0,B:1,C:2}[stage]]||state!=='play')return;
+  const n=netF(),tq=torque();testing={t:0,n,tq,dur:stage==='C'?2.8:2.2,x0:crX};sfx.release();charMood='idle';
+  if(stage==='C'){cushion=1;crV=0;crW=0;sfx.hiss()}
+}
+function stepTest(dt){
+  if(!testing)return;const T=testing;T.t+=dt;
+  if(stage==='C'){
+    if(T.t<2.2){const a=4*T.n-1.6*crV,al=.0016*T.tq-1.6*crW;crV+=a*dt;crW+=al*dt;crX+=crV*dt;crA+=crW*dt;
+      if(Math.abs(crX)>150){crX=Math.sign(crX)*150;crV=0}if(Math.abs(crA)>.7){crA=Math.sign(crA)*.7;crW=0}}
+    else{const k=Math.min(1,(T.t-2.2)/.5);crX*=1-k*.25;crA*=1-k*.25;if(T.n===0&&T.tq===0)clampK=Math.min(1,clampK+dt*3)}
+  }else{
+    const d=Math.max(-80,Math.min(80,T.n*.9)),k=T.t<1.1?1-Math.pow(1-T.t/1.1,2):T.t<1.6?1:Math.max(0,1-(T.t-1.6)/.6);crX=d*k;
+  }
+  if(!T.judged&&T.t>(stage==='C'?2.2:1.15)){T.judged=1;judge(T)}
+  if(T.t>=T.dur){if(!T.ok){crX=0;crA=0;crV=0;crW=0}testing=null;if(T.after)T.after()}
+}
+function judge(T){
+  if(state!=='play')return;
+  const i={A:0,B:1,C:2}[stage];
+  const ok=stage==='A'?T.n===G.TA:stage==='B'?T.n===G.TB:(T.n===0&&T.tq===0);
+  if(ok){T.ok=1;lockOK[i]=1;sfx.unlock();charMood='cheer';burst(LOCKP.x+24,LOCKP.y+43+i*29,14,'120,255,160');post('progress',{step:i+1,total:3,label:['鎖1 同向合力','鎖2 反向合力','鎖3 二力平衡'][i]});
+    if(stage==='A'){say(`合力 ${T.n} kgw 向右——鎖1 開了！`,3.2);T.after=()=>{crX=0;toStageB()}}
+    else if(stage==='B'){say(`${win.R1.F}＋${win.R2.F}−${win.L.F}＝${T.n}，鎖2 開了！`,3.4);T.after=()=>{crX=0;toStageC()}}
+    else{sfx.clunk();say('一動也不動！夾具扣上了！',3);T.after=()=>{setTimeout(()=>{if(state==='play'){owlSay('……門後還有一道驗證。答對才放你走。',3.2);setTimeout(()=>{if(state==='play')showQuiz()},1400)}},700)}}
+    return}
+  lockFlash=nowS;stageFails++;sfx.wrong();shake=Math.max(shake,5);charMood='panic';setTimeout(()=>{if(state==='play'&&charMood==='panic'&&timeLeft>60)charMood='idle'},1100);
+  const dir=v=>v>0?'向右':'向左';
+  if(stage==='A'){say(T.n===0?'合力 0，貨艙根本沒動。':`合力 ${T.n} kgw ${dir(T.n)}，鎖1 要 ${G.TA}。${T.n<G.TA?'不夠':'太多'}！`,3.6);owlSay(pick(OWL_A),2.6)}
+  else if(stage==='B'){if(T.n<0){say(`貨艙被往左拉走了！合力 ${-T.n} kgw 向左。`,3.6);owlSay(OWL_B[0],2.6)}else say(T.n===0?'兩邊打平，貨艙不動。鎖2 要向右的合力。':`合力 ${T.n} kgw 向右，鎖2 要 ${G.TB}。${T.n<G.TB?'不夠':'太多'}！`,3.6);
+    if(T.n>=0)owlSay(win.R2.F===G.trap?OWL_B[2]:OWL_B[1],2.8)}
+  else{if(T.n!==0&&T.tq!==0)say(`又滑又轉！合力 ${Math.abs(T.n)} kgw，而且兩條繩子沒對齊。`,3.8);
+    else if(T.n!==0)say(`合力 ${Math.abs(T.n)} kgw ${dir(T.n)}，貨艙滑走了。`,3.6);
+    else{say('合力是 0……可是貨艙在轉！兩條繩子沒有在同一直線上。',4.2)}
+    owlSay(T.n===0?OWL_C[0]:pick(OWL_C.slice(1)),2.8)}
+  if(stageFails===2)setTimeout(()=>{if(state==='play')say('左上的纜繩數據下面多了一行提示……',3.4)},2400);
+}
+function toStageB(){
+  stage='B';stageFails=0;const L=win.L;L.on=true;L.F=G.FL;L.owl=true;L.adj=false;L.dy=0;L.y=CR.y;L.x=-60;L.show=1;owlIn=0;
+  owlSay('我也來拉一把——往我這邊！',3.4);sfx.creak();
+  const t0=performance.now();const iv=setInterval(()=>{const k=Math.min(1,(performance.now()-t0)/900);L.x=-60+(168+60)*(1-Math.pow(1-k,3));if(k>=1){clearInterval(iv);sfx.clunk();
+    setTimeout(()=>{meterBroken=1;sfx.crack();burst(METER.x,METER.y,18,'210,230,255');shake=6;owlSay('合力計？不需要了吧，你會算的嘛。',3.6)},700);
+    setTimeout(()=>{sticker=1;if(state==='play')say('鎖2 要向右的合力……左邊多了一股反方向的力。',4.2)},2200)}},16);
+}
+function toStageC(){
+  stage='C';stageFails=0;sticker=0;meterBroken=0;
+  const R2=win.R2,y=R2.y;snapFx={x0:CR.x+CR.w/2,x1:R2.x-16,y};snapT=nowS;R2.on=false;R2.F=0;sfx.snap();burst((snapFx.x0+snapFx.x1)/2,y,20,'255,210,120');shake=8;
+  owlSay('剪掉一條！右邊只剩一台，我再把它卡死在新的拉力。',3.8);
+  setTimeout(()=>{const R1=win.R1;R1.F=G.FC;R1.h=G.hR;R1.dy=HOOK[G.hR];R1.y=CR.y+R1.dy;sfx.creak();
+    const L=win.L;L.owl=false;L.adj=true;L.col='#9de3a0';L.name='左';L.F=G.L0;L.h=G.hL0;L.dy=HOOK[G.hL0];L.y=CR.y+L.dy;
+    cushion=.01;sfx.hiss();const t0=performance.now();const iv=setInterval(()=>{cushion=Math.min(1,(performance.now()-t0)/700);if(cushion>=1)clearInterval(iv)},16);
+    setTimeout(()=>{if(state!=='play')return;owlSay(`左邊絞盤送你。我幫你勾好了：大小一樣、方向相反，一定平衡～`,4.2);
+      setTimeout(()=>{if(state==='play'&&stage==='C')say('貨艙浮在氣墊台上，能滑也能轉。林博士修好了合力計……',4.5)},2600)},500)},1300);
+}
+function stepAnim(dt){
+  stepTest(dt);
+  for(const k in win){const w=win[k];if(w.spin)w.spin*=.97}
+}
+function openHint(){if(!hintReady)return;hintsOpened++;drawHintArt();$('hintBox').classList.add('show');$('hintPill').classList.remove('ready')}
+$('hintPill').onclick=openHint;$('btnHintClose').onclick=()=>$('hintBox').classList.remove('show');
+/* 小圖：箱子＋力箭頭（筆記、觀念題共用）。f：[[大小, 方向 ±1, 高度 −1/0/1]] */
+function miniBox(c,cx,cy,f,opt={}){
+  const bw=opt.bw||70,bh=opt.bh||56,sc=opt.sc||1.2,dark=opt.dark;c.save();c.translate(cx,cy);if(opt.rot)c.rotate(opt.rot);
+  c.fillStyle=dark?'#3e4b45':'#b9a37a';c.strokeStyle=dark?'#9fb5aa':'#3a2a18';c.lineWidth=2;c.fillRect(-bw/2,-bh/2,bw,bh);c.strokeRect(-bw/2,-bh/2,bw,bh);c.restore();
+  const cols=dark?['#ffb15a','#ffd36a','#b48cff']:['#b0221a','#c26a00','#1a5fb0'];
+  f.forEach(([F,d,h],i)=>{const y=cy+h*bh*.32,x0=cx+d*bw/2,x1=x0+d*F*sc,col=cols[i%3],a=d>0?0:Math.PI;
+    c.strokeStyle=col;c.fillStyle=col;c.lineWidth=3.5;c.beginPath();c.moveTo(x0,y);c.lineTo(x1-d*8,y);c.stroke();c.beginPath();c.moveTo(x1,y);c.lineTo(x1-d*12,y-6);c.lineTo(x1-d*12,y+6);c.fill();
+    c.font='bold 14px sans-serif';c.textAlign='center';c.fillText(opt.unk&&i===1?'F':opt.q&&i===0?`${F}`:`${F}`,x1+d*18,y+5)});
+  c.textAlign='left';
+}
+function drawHintArt(){
+  const c=$('hintCv').getContext('2d'),w=600,h=250;c.fillStyle='#e9dcb8';c.fillRect(0,0,w,h);c.fillStyle='#3a2a18';c.textAlign='center';
+  c.font='bold 15px sans-serif';c.fillText('同向：相加',100,22);c.fillText('反向：大減小',300,22);c.fillText('二力平衡',500,22);
+  miniBox(c,70,80,[[30,1,-1],[20,1,1]],{bw:44,bh:40,sc:1.3});c.font='13px sans-serif';c.fillStyle='#3a2a18';c.textAlign='center';c.fillText('30＋20＝50 →',100,135);
+  miniBox(c,300,80,[[50,1,0],[20,-1,0]],{bw:44,bh:40,sc:1.1});c.fillStyle='#3a2a18';c.textAlign='center';c.fillText('50−20＝30 →',300,135);
+  miniBox(c,500,80,[[40,1,0],[40,-1,0]],{bw:44,bh:40,sc:.9});c.fillStyle='#1a7a2a';c.textAlign='center';c.font='bold 13px sans-serif';c.fillText('✔ 不動',500,135);
+  miniBox(c,500,195,[[40,1,-1],[40,-1,1]],{bw:44,bh:40,sc:.9,rot:.25});c.fillStyle='#b0221a';c.textAlign='center';c.font='bold 13px sans-serif';c.fillText('✘ 錯開 → 會轉',500,240);
+  c.fillStyle='#3a2a18';c.font='13px sans-serif';c.textAlign='left';
+  ['大小相等','方向相反','同一直線','三個都要！'].forEach((s,i)=>c.fillText((i<3?'☐ ':'')+s,40+i*0,170+i*20));
+  c.fillText('合力＝0 只代表不會「滑」，',200,180);c.fillText('兩力錯開還是會「轉」。',200,200);c.textAlign='left';
+}
+
+/* ========== 觀念題（BANK_Q 抽一題） ========== */
+let Q=null,qWrong=0;
+function drawQuizArt(){
+  const c=$('quizCv').getContext('2d'),w=600,h=190;c.fillStyle='#0a1214';c.fillRect(0,0,w,h);const a=Q.art||{f:[]};
+  if(a.tug){c.strokeStyle='#c9a36a';c.lineWidth=5;c.beginPath();c.moveTo(80,95);c.lineTo(520,95);c.stroke();c.fillStyle='#d8442f';c.fillRect(294,85,12,20);
+    c.fillStyle='#cfe6ff';c.font='bold 15px sans-serif';c.textAlign='center';c.fillText('甲隊',60,70);c.fillText('乙隊',540,70);c.fillText('？',300,70);c.textAlign='left';return}
+  miniBox(c,w/2,h/2,a.f,{dark:1,sc:1.6,bw:90,bh:70,unk:a.unk,rot:a.spin?.2:0});
+  if(a.q){c.fillStyle='#ffd27a';c.font='bold 22px sans-serif';c.textAlign='center';c.fillText('？',w/2-120,h/2+8);c.textAlign='left'}
+  if(a.lbl){c.fillStyle='#cfe6ff';c.font='bold 14px sans-serif';c.fillText('→ 北',w-70,30)}
+}
+function showQuiz(){
+  Q=BANK_Q[G.Q]();state='quiz';qWrong=0;$('qhint').style.display='none';$('qhint').innerHTML='📜 '+Q.hint;$('qtext').textContent=Q.text;drawQuizArt();const box=$('opts');box.innerHTML='';
+  [0,1,2,3].sort(()=>Math.random()-.5).forEach((i,k)=>{const b=document.createElement('button');b.className='opt';b.textContent='ABCD'[k]+'. '+Q.opts[i][0];b.dataset.ok=Q.opts[i][1]?'1':'0';b.onclick=()=>answer(b,Q.opts[i][1],i);box.appendChild(b)});
+  $('quiz').classList.add('show');
+}
+function penalty(){timeLeft=Math.max(0,timeLeft-20);const p=$('penalty');p.classList.remove('go');void p.offsetWidth;p.classList.add('go')}
+function answer(b,ok,i){
+  if(ok){sfx.click();$('quiz').classList.remove('show');state='door';doorT=0;charMood='cheer';say('氣閘門開了！！',3);sfx.door();return}
+  wrongs++;qWrong++;$('wrongs').textContent=wrongs;post('wrong',{q:G.Q+1});b.classList.add('bad');b.disabled=true;sfx.wrong();penalty();
+  if(qWrong===1)owlSay(['相反方向也直接加起來？呵呵。','方向看錯了喔～','合力可不是挑最大的那個。'][i%3],3);
+  if(qWrong>=2)$('qhint').style.display='block';
+}
+
+/* ========== 流程 ========== */
+let nowS=0,lastT=0,startedAt=0,panicSaid=false,myName='';
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function timeUp(){state='lock';lockT=0;sfx.alarm();shake=20;charMood='panic';slDrag=null;hDrag=null;['quiz','hintBox'].forEach(i=>$(i).classList.remove('show'))}
+function startLevel(){
+  lampSaid={};DUST=[];
+  timeLeft=300;elapsed=0;wrongs=0;doorOpen=0;doorT=0;hintReady=false;panicSaid=false;charMood='idle';
+  $('wrongs').textContent=0;$('hintTxt').textContent='鎖定';$('hintPill').classList.remove('ready');$('timerPill').classList.remove('danger');
+  startedAt=performance.now();state='play';setTimeout(()=>say('拖右下的滑桿，調「右 2」的拉力',4),600);
+}
+$('btnLogin').onclick=()=>{au();const s=$('seat').value.trim(),n=$('name').value.trim();if(!s||!n){alert('請輸入座號和姓名');return}
+  myName=n;$('who').textContent=`${s.padStart(2,'0')} 號 ${n}`;$('login').classList.remove('show');state='story';flick=1;playDialog(PROLOGUE,startLevel)};
+/* 格物境外殼（web/gw/，見 web/gw/LEVEL_API.md）：#seat=..&name=..&gw=1 → 跳過自己的登入；結果用 postMessage 回報 */
+const EMB=window.parent!==window;
+const post=(event,data)=>{if(EMB)try{parent.postMessage({type:'gw-level',event,level:'force2',data},'*')}catch(e){}};
+let hintsOpened=0,clearedSent=false;
+(function(){const h=new URLSearchParams(location.hash.slice(1));
+  if(h.get('gw')==='1'&&h.get('seat')&&h.get('name')){$('seat').value=h.get('seat').slice(0,2);$('name').value=h.get('name').slice(0,8);$('btnLogin').onclick()}})();
+$('btnRetry').onclick=()=>{$('lock').classList.remove('show');newLayout();startLevel()};
+$('btnAgain').onclick=()=>{clearedSent=false;hintsOpened=0;$('win').classList.remove('show');newLayout();startLevel()};
+$('btnFast').onclick=()=>{if(['play','quiz'].includes(state)){timeLeft=Math.min(timeLeft,65);elapsed=Math.max(elapsed,235)}};
+$('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT-2);timeLeft=Math.min(timeLeft,300-HINT_AT+2)}};
+function answerVals(){return stage==='A'?{R2:G.A}:stage==='B'?{R2:G.B}:{L:G.FC,h:G.hR}}
+$('btnSolve').onclick=()=>{if(state!=='play'||testing)return;const a=answerVals();if(a.R2!=null)setF('R2',a.R2);if(a.L!=null){setF('L',a.L);setH(a.h)}runTest()};
+// 給自動測試用（不影響遊戲）
+window.__f2={get G(){return G},get stage(){return stage},get state(){return state},get testing(){return !!testing},get lockOK(){return lockOK},win:()=>JSON.parse(JSON.stringify(win)),netF,torque,answerVals,BANK_Q,makeLayout,
+  SL,BRAKE,CR,HOOK,slPt:(k,v)=>[SL[k].x0+(SL[k].x1-SL[k].x0)*v/100,SL[k].y],plusPt:k=>[SL[k].x1+22,SL[k].y],minusPt:k=>[SL[k].x0-22,SL[k].y],hPt:i=>[win.L.x+34,CR.y+HOOK[i]],brakePt:()=>[BRAKE.x-34,BRAKE.y],get crX(){return crX},get crA(){return crA},get stageFails(){return stageFails}};
+
+function loop(now){
+  const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
+  if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
+  if(['play','quiz'].includes(state)){
+    timeLeft-=dt;elapsed+=dt;$('timer').textContent=fmt(timeLeft);
+    if(!hintReady&&elapsed>=HINT_AT){hintReady=true;flick=1;sfx.hint();$('hintTxt').textContent='1';$('hintPill').classList.add('ready');if(state==='play')say('左邊牆上有一張紙在發光！',5)}
+    if(timeLeft<=60){$('timerPill').classList.add('danger');
+      if(charMood==='idle'){charMood='panic';if(!panicSaid){say('剩一分鐘了！快快快！',4);owlSay('格式化程序：倒數六十秒。',3);panicSaid=true}}
+      if(t-lastBeat>(timeLeft<=10?.42:1)){sfx.beat();lastBeat=t}if(timeLeft<=10)shake=Math.max(shake,3.5)}
+    if(timeLeft<=0)timeUp();
+  }
+  stepAnim(dt);
+  if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);crX=Math.min(320,crX+dt*260*(doorT<1.3?1:0));crawl=Math.min(1,Math.max(0,(doorT-1.4)/1.8));
+    if(doorT>3.8){state='ending';playDialog(ENDING,()=>{state='win';$('wTime').textContent=fmt((performance.now()-startedAt)/1000);$('wWrong').textContent=wrongs;$('win').classList.add('show');
+      if(!clearedSent){clearedSent=true;post('cleared',{elapsed:Math.round(elapsed*10)/10,wrongs,hints:hintsOpened})}})}}
+  if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show');post('timeout',{elapsed:Math.round(elapsed*10)/10,wrongs})}}
+  flick=Math.max(0,flick-dt*.8);shake*=.9;if(shake<.3)shake=0;
+  render(t);requestAnimationFrame(loop);
+}
+function fit(){
+  const aw=innerWidth-20,ah=innerHeight-70,s=Math.min(aw/W,ah/H);
+  document.documentElement.style.setProperty('--w',Math.floor(W*s)+'px');document.documentElement.style.setProperty('--h',Math.floor(H*s)+'px');
+  const dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);{let _lw=innerWidth,_lh=innerHeight;setInterval(()=>{if(innerWidth!==_lw||innerHeight!==_lh){_lw=innerWidth;_lh=innerHeight;fit()}},400)}document.documentElement.style.touchAction='manipulation';fit();requestAnimationFrame(loop);
+/*__ZAPFX__*/
+</script>
+</body>
+</html>

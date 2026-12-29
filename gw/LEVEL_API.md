@@ -48,7 +48,8 @@ mech1 目前**不送任何訊息**、也不讀 hash，所以外殼暫時顯示�
 
 ## 4. levels.js 欄位
 `id, region, order, title, law, fragment, url, status('ready'|'no-report'|'planned'), proto('gw')`
-區域 `GW_REGIONS`：`id, name, law, color, open, boss{id,title,url}, island{poly,label,boss,dots,img?}`；核心 `GW_CORE`；地圖 `GW_MAP`（見 §9）。
+區域 `GW_REGIONS`：`id, name, law, color, open, planned?, boss{id,title,url}|null, island{poly,label,boss,dots,img?}`（island 座標＝所屬群島的內層地圖）；群島 `GW_ARCHIPELAGOS`；核心 `GW_CORE`；總覽地圖 `GW_MAP`（見 §9）。
+- `planned:true`（搭配 `open:false`、`boss:null`）＝籌備中空位：地圖名牌「籌備中」、不計入群島比例／核心條件，教師端不列（教師端只列 `open:true`）。
 - 區域完成＝該區所有「非 planned」關卡都過關（至少一關）→ 該島全彩＋發光呼吸；過程中依比例上色（有修復就從 25% 起，線性到 100%）。
 - 區域魔王：區域完成才開；核心大魔王：所有開放且有關卡的區域完成＋區域魔王擊敗才開。魔王 url 為 null 時顯示佔位畫面＋「標記過關（測試）」。
 
@@ -80,22 +81,26 @@ mech1 目前**不送任何訊息**、也不讀 hash，所以外殼暫時顯示�
 ## 8. 互動規則
 任何 pointerdown 判斷：**器材／互動物件優先，筆記最後**（12-21 課堂試玩教訓）。外殼本身：每座島的熱區多邊形與魔王節點各自接 pointerdown（魔王節點 stopPropagation），雜訊畫布、霧、名牌都 pointer-events:none；右側清單與筆記不疊在地圖上。
 
-## 9. 世界地圖：浮空群島（12-22 改版，取代大腦 SVG）
-- 底圖兩張、同一構圖 1376×768：`img/map_color.webp`（全彩修復版，原圖 design/map/map_color.png，以 map_concept_B 為參考生成）、`img/map_grey.webp`（由彩色版**用程式去色＋壓暗＋隨機裂痕**產生，保證每個像素對齊；產生程式在本檔最後）。
-- 畫法：最底灰階圖 → 每座「開放」的島疊一層彩色圖，用 SVG `<mask>`（島的多邊形＋高斯模糊羽化，iPad Safari 可用）只露出那座島，透明度依修復比例 → 完成的島加 `glow` 濾鏡＋呼吸。未開放的島：灰霧橢圓（模糊、左右飄）＋紫色像素雜訊（小畫布 1/4 解析度，Path2D clip 在島的多邊形內）。核心島：核心開啟（或 dev 強制開魔王）時整島上色＋紫光脈動。
-- 版面：`GW_MAP.focus` 是一定要露出的範圍，畫面以 `min(寬比,高比)` 縮放置中（`fitWorld()`，resize 時重算），露不到的地方用模糊灰階底圖補滿，圖邊用 radial mask 淡出。
-- 座標全部用底圖像素（x 往右、y 往下）。調整熱區時可以用 PIL 把多邊形畫在 map_color.png 上檢查。
+## 9. 世界地圖：兩層「三片群島」（12-29 改版，取代 12-22 單層浮空群島）
+- **最外層＝總覽**（`GW_MAP`，`img/map_over.webp`／`map_over_grey.webp`）：物理、化學、地科三片群島圍著中央核心心臟；核心失序（`GW_CORE`）與夜鴞只在這層。點群島（熱區或右側清單）→ 放大淡出、換圖、淡入進**內層**（`GW_ARCHIPELAGOS[i].map`），內層才是各區域的島；左上「← 群島總覽」返回（縮小淡出）。從關卡返回時停在該關所屬群島＋區域；核心魔王返回總覽。
+- `GW_ARCHIPELAGOS`：`{id, name, sub, color, poly, label, regions:[區域 id…], map:{w,h,color,grey,focus}}`。`poly/label` 是總覽圖座標；`regions` 決定哪些區域畫在這張內層圖上。
+  - 物理 `phys`：光、聲、機械、運動、電磁、力（`img/map_phys.webp`，以舊 map_color 為參考重畫：移除物質域、力域與運動域融入整張圖，不再用獨立島圖）。
+  - 化學 `chem`：物質域＋籌備中空位 酸鹼域、反應域、有機域、氧化域（`img/map_chem.webp`）。
+  - 地科 `earth`：全部籌備中 天文域（草案 design/astro-ideas.md）、地質域、天氣域、水域（`img/map_earth.webp`；左下另有一座空島沒掛區域，留給之後）。
+- 群島修復比例＝其中「開放且有關卡」（`regionOn && playable>0`）各區域修復比例的**平均**；沒有這種區域 → 名牌「籌備中」（連線模式全沒勾 →「本場未開放」），總覽上灰霧＋紫雜訊，但仍可點進去看籌備中的島。全部完成 → 發光呼吸。
+- 外殼狀態：`layer`（null＝總覽／群島 id）、`M`（目前這層的地圖）；`goLayer(id)` 轉場、`setLayer(id)` 直接換層、`selectOverview()` 總覽右側清單（三群島＋核心）、`selectRegion(id)` 會自動切到該區域所屬的群島。存檔格式、魔王／核心解鎖條件都沒變（coreOpen 仍看所有 `open` 且有關卡的區域）。
+- 畫法（每層相同）：最底灰階圖 → 每座「開放」的島／群島疊一層彩色圖，用 SVG `<mask>`（多邊形＋高斯模糊羽化，iPad Safari 可用）只露出那一塊，透明度依修復比例（有修復就從 25% 起） → 完成的加 `glow` 濾鏡＋呼吸。未開放：灰霧橢圓＋紫色像素雜訊（Path2D clip）。核心開啟時整島上色＋紫光脈動。
+- 版面：每張圖的 `focus` 是一定要露出的範圍，`min(寬比,高比)` 縮放置中（`fitWorld()`），外圍用模糊的同層灰階圖補滿（CSS 變數 `--mapbg`），圖邊 radial mask 淡出。
+- 座標全部用該張底圖像素（1376×768，x 往右、y 往下）。核對多邊形：`work/archi/polys.py`＋`draw.py`（把 poly 畫在原圖上）。原圖 `design/map/archi/archi_over3.png`（總覽，archi_over2 修掉一座誤畫的燒瓶島）、`archi_phys.png`、`archi_chem2.png`、`archi_earth.png`；產生 webp＋灰階：`python3 work/archi/make_grey.py`（在專案根目錄跑）。
+- 教師端小畫面 `mapThumb()`：畫學生目前所在那一層（總覽＝各群島依平均比例上色；內層＝各區域），左上字條「地圖・總覽」「地圖・核心」「地圖・物理群島・光域 2/7」「地圖・地科群島・天文域（籌備中）」。
+- 舊單層圖 `img/map_color.webp`／`map_grey.webp`、`island_force*`、`island_motion*` 保留（開場背景仍用 map_grey），地圖不再使用。
 
-### 新增一個區域（例如「熱域」）
-1. `GW_REGIONS` 加一筆：`{id:'heat', name:'熱域', law:'熱的法則', color:'#ff9a3c', open:false, boss:null, island:{...}}`。
-2. 島的美術有兩種做法：
-   - **重畫整張地圖**（島多時建議）：用 generate_image，參考圖給 `design/map/map_color.png`，要求「同構圖、在 X 處加一座熱域島」→ 存成 map_color，再跑下面的去色程式產生 map_grey，**全部 poly 都要重新對一次**。
-   - **只加一座獨立的島**（不動舊圖）：產生一張透明背景的島圖（彩色），去色得到灰階版，放在天空空白處：`island.img:{color:'img/isle_heat.webp', grey:'img/isle_heat_grey.webp', x, y, w, h}`（x,y,w,h 為底圖座標）。外殼會先畫灰階島，再疊用遮罩露出的彩色島。必要時把 `GW_MAP.focus` 放大到包含它。
-3. `island.poly`（熱區＋彩色遮罩）、`label`（名牌）、`boss`（區域魔王菱形）、`dots`（失序點小點，依關卡 order 對應，多出的關卡不畫點但清單照列）。
-4. 鎖鏈橋要連到核心：若用獨立島，把鏈橋畫在島圖裡伸向核心方向即可。
-5. 開放時把 `open` 改 true；關卡寫進 `GW_LEVELS`（region:'heat'）。沒有 `island` 的區域不會出現在地圖上。
+### 新增一個區域（例如化學群島的「酸鹼域」開工）
+1. 籌備中空位已在 `GW_REGIONS`（`acid`…）：把 `open` 改 true、拿掉 `planned`、補 `boss`、`island.boss`、`island.dots`（依關卡 order，對內層 map_chem 座標）；關卡寫進 `GW_LEVELS`（region:'acid'）。
+2. 全新區域：在 `GW_REGIONS` 加一筆，並把 id 加進對應群島的 `regions`。島的美術：重畫該群島內層圖（generate_image 參考原圖，同構圖加一座島 → 跑 make_grey.py → 該層 poly 重新對一次），或用獨立島圖 `island.img:{color,grey,x,y,w,h}` 放在內層圖的空白天空處（必要時放大該層 `focus`）。
+3. 新群島：`GW_ARCHIPELAGOS` 加一筆（總覽圖也要重畫出它）。
 
-### 去色程式（產生 map_grey）
+### 去色程式（產生 *_grey；群島版整合在 work/archi/make_grey.py）
 ```python
 from PIL import Image, ImageOps, ImageDraw, ImageFilter, ImageEnhance; import random, math
 c=Image.open('map_color.png').convert('RGB'); g=ImageOps.grayscale(c)
