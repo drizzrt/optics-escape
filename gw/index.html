@@ -333,9 +333,9 @@ const allowed=id=>!NET||NET.allowed.has(id);
 
 /* ===== 生命值＋背包（12-30，LEVEL_API.md §13；單機與連線模式都有） =====
    prog.hp（0–100）、prog.pot（回血劑瓶數 0–5）、prog.hpAt（從這個時間點起在地圖上累積回血；在關卡裡＝null）。
-   試錯一次（關卡送 wrong）－15；關卡送 hurt{amount} 扣任意量；過關依本次錯誤次數給回血劑；地圖上每分鐘 ＋5；≥50 才能進關／魔王。
+   試錯一次（關卡送 wrong）－15；關卡送 hurt{amount} 扣任意量；第一次過關依本次錯誤次數給回血劑（重玩不給）；地圖上每分鐘 ＋5；≥50 才能進關／魔王。
    歸零＝死亡：關卡暫停 → 「生命值耗盡」→ 背包清空、回地圖（連線模式老師可設「瞬間回滿」）。 */
-const HPMAX=100,DMG_WRONG=15,POT_HEAL=30,POT_MAX=5,REGEN=5,REGEN_MS=60000,ENTER_MIN=50;
+const HPMAX=100,DMG_WRONG=15,POT_HEAL=30,POT_MAX=5,REGEN=5,REGEN_MS=60000,ENTER_MIN=50,DEATH_HP=25;   // 死亡後從 25 回血，約 5 分鐘回到 50（用戶 12-30）
 let dying=false,hpShown=null,hbUntil=0;
 function hpInit(){if(!(prog.hp>=0))prog.hp=HPMAX;prog.hp=Math.max(0,Math.min(HPMAX,Math.round(prog.hp)));if(!(prog.pot>=0))prog.pot=0;prog.pot=Math.min(POT_MAX,prog.pot|0);if(!(prog.hpAt>0))prog.hpAt=Date.now()}
 function regen(){   // 只在地圖上（不在關卡、不在死亡畫面）累積；回傳是否有變化
@@ -371,8 +371,8 @@ function die(reason){
   if(dying||!cur)return;dying=true;cmdFrame({cmd:'pause',on:true});
   const a=att(cur.id);a.deaths=(a.deaths||0)+1;logAttempt();cur.logged=true;
   const lost=prog.pot,full=!!(NET&&NET.control&&NET.control.deathMode==='full');
-  prog.pot=0;prog.hp=full?HPMAX:0;prog.hpAt=Date.now();saveProg();drawHP();
-  $('deathS').innerHTML=(lost?`背包裡的 ${lost} 瓶回血劑全碎了……<br>`:'')+(full?'老師設定「瞬間回滿」：生命值已經恢復，回地圖重新出發吧。':`你被送回地圖。生命值每分鐘 ＋${REGEN}，回到 ${ENTER_MIN} 才能再挑戰（大約 ${Math.ceil(ENTER_MIN/REGEN)} 分鐘）。`);
+  prog.pot=0;prog.hp=full?HPMAX:DEATH_HP;prog.hpAt=Date.now();saveProg();drawHP();
+  $('deathS').innerHTML=(lost?`背包裡的 ${lost} 瓶回血劑全碎了……<br>`:'')+(full?'老師設定「瞬間回滿」：生命值已經恢復，回地圖重新出發吧。':`你被送回地圖。生命值每分鐘 ＋${REGEN}，大約 ${Math.ceil((ENTER_MIN-DEATH_HP)/REGEN)} 分鐘後可以再挑戰。`);
   $('death').classList.add('on');$('bag').classList.remove('on');
   if(NET)pushSummary({state:'dead',timeLeft:-1});
 }
@@ -777,13 +777,13 @@ addEventListener('message',e=>{
     return}
   if(m.event==='thumb'){if(NET)onThumb(d);return}
   if(cur.kind==='boss'){const b=cur.boss;   // 區域魔王（例：光域 lightboss）
-    if(m.event==='cleared'){const ex=cur.done?'':awardPotions(cur.wr);cur.done=true;onBossBeaten(b,d,ex)}
+    if(m.event==='cleared'){const ex=cur.done?'':prog.bossBeaten[b.id]?'<br><small>（重玩不給回血劑）</small>':awardPotions(cur.wr);cur.done=true;onBossBeaten(b,d,ex)}
     else if(m.event==='timeout')onTimeout(b.id,d);
     else if(m.event==='wrong'){if(cur.done)return;att(b.id).wrongs++;cur.wr++;damage(DMG_WRONG,'wrong');saveProg()}
     else if(m.event==='exit')closePlay();
     return}
   const l=cur.l;
-  if(m.event==='cleared'){const ex=cur.done?'':awardPotions(cur.wr);cur.done=true;onCleared(l,d,ex)}
+  if(m.event==='cleared'){const ex=cur.done?'':prog.cleared[l.id]?'<br><small>（重玩不給回血劑）</small>':awardPotions(cur.wr);cur.done=true;onCleared(l,d,ex)}
   else if(m.event==='timeout')onTimeout(l.id,d);
   else if(m.event==='wrong'){if(cur.done)return;att(l.id).wrongs++;cur.wr++;damage(DMG_WRONG,'wrong');saveProg()}
   else if(m.event==='exit')closePlay();
