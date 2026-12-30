@@ -1,4 +1,4 @@
-# 格物境配音狀態（2026-12-24 每晚補錄：累計 119 句全部錄完，待錄 0）
+# 格物境配音狀態（2026-12-30 每晚補錄後：光域／光域魔王／機械域全部有配音；待錄約 1040 句＝運動域 2–7 關剩餘、聲域、電磁域、物質域、力域）
 
 林博士＝男性（chr_lin_m）。12-22 老師決定換回 12-17 錄的舊男聲（Gemini Sadaltager；linS＝同一聲音＋無線電濾波 highpass400,lowpass3000,acrusher,acompressor,loudnorm）。
 - 原始男聲：prototype/audio/voice/work/old_male/ → 已放回 prototype/audio/voice/（同檔名）；網頁版轉成 48 kbps／24 kHz／單聲道放 web/audio/voice/。
@@ -43,5 +43,16 @@ lin/linS＝Sadaltager（linS 加無線電濾波）；owl/owlS＝Algenib；owlG�
 - gather_missing.py 已擴到 mech2–6、motion1–7、sound1–7、elec1–7（含三元式泡泡、OWL_x 陣列）；12-29 後剩約 717 句（mech4–6 泡泡 78 句，之後運動域、聲域、電磁域）。
 - 流程腳本：work/plan_1229.py（排 id＋批次，用法 python3 work/plan_1229.py mech4,mech5）、work/finish_1229.sh（濾波／loudnorm／48k）。
 
-### 待錄（12-24 已清空）
+### 12-30 補錄（150 句，Gemini 當日第 8 次請求 429；用戶同意超過 Hark 80% 也錄）
+- 光域雷射發射／生命值測試鈕固定提示句 25 句（meB_90–114）：gwcmd.js lzSay（發射中、模擬眼鏡、充好一發、平常不出光…）、「測試失敗……再檢查一次器材。」「啊！光打到監視眼了！」、L1/L2/L4/L7/魔王 badMsg/missMsg 與 gwGate 失敗句（L2、L6、L7、魔王）。含數字的動態句（「能量用完了！N 秒後…」「只亮了 N 個感應器」「光被第 N 片紙板擋住了」「沒打中鎖……雷射能量剩 N 發」「老師幫你多爭取了 N 秒」）無法配音，只顯示字幕。
+- 機械域 mech4/5/6 泡泡 77 句（mech4 24、mech5 24、mech6 29）→ 機械域六關全部有配音。
+- 運動域 motion1 全部 28 句、motion2 與 motion3 開場對話＋記憶碎片（11＋9）；motion2/3 泡泡未錄。
+- id：meB_90–169（不含 130）、owlS_46–85、sys_54–61、lin_50–59、linS_28–30、owl_43–47、me_34–38（new='2026-12-30'）。
+- 修切點：owlS_66/67（「1/3 圈」與下一句開頭）、meB_118（滴、滴、滴）手動重切。'wheel' 是程式參數被誤抓，已加進 gather_missing.py 的 SKIP_B。
+- gather_missing.py 12-30 擴充：物質域 matter1–7、力域 force1–8、gwcmd.js 固定提示句、各關 badMsg/missMsg/gwGate 失敗句（跳過有 '+' 串接的動態句片段）。
+- 流程腳本：prototype/audio/voice/work/plan_1230.py（全部缺句排 id＋批次，優先序光域→機械→運動→聲→電磁→物質→力；寫 pending_1230.json、batches_1230.json）→ run_1230.sh（synth）→ align_1230.sh（對齊切檔移到 work/n1230/）→ finish_1230.sh（濾波／loudnorm／48k）。下次：重跑 gather_missing.py → 改 plan 日期 → 錄。注意未錄成功的 pending 句要從 lines.json 拿掉（只留 work/n1230/ 有音檔的）。
+- sandbox 重開後需 pip install numpy faster-whisper opencc-python-reimplemented playwright（＋playwright install chromium、install-deps）。
+
+### 待錄（12-30 掃描：約 1040 句）
+- 運動域 161（motion2/3 泡泡、motion4–7 全部）、聲域 216、電磁域 214、物質域 209、力域 240。每晚 Gemini 免費約 7–10 次請求 × 每次 11–30 句。
 - 12-24 補錄 meB 19 句（魔王 8、mech1 11），gather_missing.py 回報 0 缺。新增台詞明晚再掃。
