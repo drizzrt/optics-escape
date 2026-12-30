@@ -223,6 +223,9 @@ function tag(d,txt,col){
 function drawBeam(t){
   ctx.save();ctx.setLineDash([5,9]);ctx.strokeStyle='rgba(255,80,70,.22)';ctx.lineWidth=1.5;
   ctx.beginPath();ctx.moveTo(EMIT.x,EMIT.y);ctx.lineTo(wall.x1,EMIT.y);ctx.stroke();ctx.restore();
+  if(!lzOn()){   // gw 模式雷射關著：砲口小指示燈；戴模擬眼鏡畫虛線模擬光路
+    if(LZ.sim&&window.__gwLaser)window.__gwLaser.drawSim(ctx,beam,false,t);
+    ctx.save();ctx.fillStyle='rgba(255,80,60,.35)';ctx.beginPath();ctx.arc(EMIT.x,EMIT.y,4,0,7);ctx.fill();ctx.restore();return}
   ctx.save();ctx.globalCompositeOperation='lighter';
   const fl=.88+Math.sin(t*31)*.06+Math.sin(t*7)*.04;
   for(const [w,a,c] of [[22,.10,'255,30,30'],[11,.25,'255,40,40'],[5,.75,'255,70,60'],[2,1,'255,225,215']]){
@@ -442,6 +445,10 @@ $('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT
 $('btnSolve').onclick=()=>{if(state!=='play'||solved)return;const r=findSolution('L','R');if(r){fire.x=r.fx;fire.lv=r.fl;cold.x=r.cx;cold.lv=r.cl;trace()}};
 
 const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
+// 12-30 雷射發射開關（gwcmd.js __gwLaser）：gw 模式雷射平常不出光，按「發射」才射出；本關沒有監視眼／柵欄，空射只扣能量。單獨開檔／舊模式原樣
+const gwLaser=(k,o)=>window.__gwLaser?window.__gwLaser.frame(k,o):{beam:true,sim:false,ok:!!o.hit,ev:null,gw:false};
+const GWLZ=window.parent!==window&&new URLSearchParams((location.hash||'').replace(/^#/,'')).get('gw')==='1';
+let LZ={beam:!GWLZ,sim:false,gw:GWLZ};const lzOn=()=>!LZ.gw||LZ.beam||solved;
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -454,12 +461,15 @@ function loop(now){
     if(timeLeft<=0)timeUp();
   }
   trace();
+  if(state!=='play'&&!solved&&GWLZ)LZ={beam:false,sim:false,gw:true};
   if(state==='play'&&!solved){
     // 光有被彎到、但還是撞牆：偶爾讓夜鴞嘲諷一句
     const bent=Math.abs(beam[beam.length-1][1]-EMIT.y)>25,blocked=!beamHit&&bent&&!drag;
-    if(blocked&&!prevBlocked&&touched&&wallBumps<OWL_WALL.length&&Math.random()<.5){owlSay(OWL_WALL[wallBumps],2.6);wallBumps++}
+    LZ=gwLaser('lens',{hit:beamHit&&!drag,bad:null,pos:'tl',missMsg:'光還是撞牆，沒打中感光鎖……'});
+    if(LZ.ev==='miss'&&wallBumps<OWL_WALL.length&&Math.random()<.6){setTimeout(()=>owlSay(OWL_WALL[wallBumps++]||'',2.6),700)}
+    if(!LZ.gw&&blocked&&!prevBlocked&&touched&&wallBumps<OWL_WALL.length&&Math.random()<.5){owlSay(OWL_WALL[wallBumps],2.6);wallBumps++}
     prevBlocked=blocked;
-    if(gwGate('lens',beamHit&&!drag,'⚡ 啟動感光鎖','光還是撞牆，沒打中感光鎖……')){hitT+=dt;if(hitT>.9){solved=true;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!beamHit)hitT=0;
+    if(LZ.ok){hitT+=dt;if(hitT>.9){solved=true;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!beamHit)hitT=0;
   }
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}
   if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);

@@ -180,6 +180,9 @@ function drawEye(e,t){                       // 夜鴞之眼：黃銅眼框＋�
 }
 function drawSpot(x,y,t,r=16){ctx.save();ctx.globalCompositeOperation='lighter';const a=.85+Math.sin(t*30)*.08,g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(255,235,225,${a})`);g.addColorStop(.25,`rgba(255,60,50,${a*.8})`);g.addColorStop(1,'rgba(255,0,0,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.restore()}
 function drawBeam(t){
+  if(!lzOn()){   // gw 模式雷射關著：砲口小指示燈；戴模擬眼鏡畫虛線模擬光路（打到眼睛／警報網的那段標紅）
+    if(LZ.sim&&window.__gwLaser)window.__gwLaser.drawSim(ctx,path,endKind==='eye'||endKind==='alarm',t);
+    ctx.save();ctx.fillStyle='rgba(255,80,60,.35)';ctx.beginPath();ctx.arc(EMIT.x,EMIT.y,4,0,7);ctx.fill();ctx.restore();return}
   if(laserOff>0){drawSpot(EMIT.x,EMIT.y,t,10);return}
   ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';ctx.lineJoin='round';
   for(const [w,a,c] of [[18,.10,'255,30,30'],[9,.25,'255,40,40'],[4,.7,'255,70,60'],[1.6,1,'255,225,215']]){
@@ -190,7 +193,7 @@ function drawBeam(t){
 }
 function drawAngles(){
   // 正在轉的鏡子：畫法線與入射角、反射角
-  if(!sel||laserOff>0)return;const h=lastHitInfo.find(k=>mirrors[k.i]===sel);if(!h)return;
+  if(!sel||laserOff>0||(!lzOn()&&!LZ.sim))return;const h=lastHitInfo.find(k=>mirrors[k.i]===sel);if(!h)return;
   const L=62;ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.5;
   ctx.beginPath();ctx.moveTo(h.x-h.n.x*8,h.y-h.n.y*8);ctx.lineTo(h.x+h.n.x*L,h.y+h.n.y*L);ctx.stroke();ctx.setLineDash([]);
   const an=Math.atan2(h.n.y,h.n.x),ai=Math.atan2(-h.dy,-h.dx),ref={x:h.dx-2*(h.dx*h.n.x+h.dy*h.n.y)*h.n.x,y:h.dy-2*(h.dx*h.n.x+h.dy*h.n.y)*h.n.y},ar=Math.atan2(ref.y,ref.x);
@@ -376,6 +379,11 @@ $('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT
 $('btnSolve').onclick=()=>{if(state==='play')mirrors.forEach(m=>m.a=m.sol)};
 
 const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
+// 12-30 雷射發射開關（gwcmd.js __gwLaser）：gw 模式雷射平常不出光，按「發射」才射出；打到夜鴞之眼／警報網＝試錯（扣血），平常碰到也不再麻痺。單獨開檔／舊模式原樣
+const gwLaser=(k,o)=>window.__gwLaser?window.__gwLaser.frame(k,o):{beam:true,sim:false,ok:!!o.hit,ev:null,gw:false};
+const GWLZ=window.parent!==window&&new URLSearchParams((location.hash||'').replace(/^#/,'')).get('gw')==='1';
+let LZ={beam:!GWLZ,sim:false,gw:GWLZ};const lzOn=()=>!LZ.gw||LZ.beam||solved;
+function gwAlarm(){alarmT=1.6;shake=8;sfx.siren();if(alarmCount<OWL_ALARM.length)owlSay(OWL_ALARM[alarmCount],2.6);alarmCount++}
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -388,7 +396,13 @@ function loop(now){
     if(timeLeft<=0)timeUp();
   }
   trace();
-  if(state==='play'&&!solved){
+  if(state!=='play'&&!solved&&GWLZ)LZ={beam:false,sim:false,gw:true};
+  if(state==='play'&&!solved&&GWLZ&&window.__gwLaser){
+    const bad=endKind==='eye'?'eye':endKind==='alarm'?'grate':null;
+    LZ=gwLaser('lens',{hit:lensHit&&!drag,bad,badMsg:bad==='eye'?'啊！光打進夜鴞之眼，被發現了！':'光打到紫色警報網了！',missMsg:endKind==='back'?'光打到鏡子的黃銅背面，被擋住了……':undefined});
+    if(LZ.ev==='bad')gwAlarm();
+    if(LZ.ok){hitT+=dt;if(hitT>.9){solved=true;sel=null;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!lensHit)hitT=0;
+  }else if(state==='play'&&!solved){
     if(laserOff<=0&&(endKind==='alarm'||endKind==='eye')&&prevEnd!==endKind)triggerAlarm();
     prevEnd=laserOff>0?prevEnd:endKind;
     if(gwGate('lens',lensHit&&laserOff<=0&&!drag,'⚡ 啟動感光鎖','光沒有打中感光鎖……再轉轉鏡子。')){hitT+=dt;if(hitT>.9){solved=true;sel=null;sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('……還有最後一道鎖。',3),300);setTimeout(showQuiz,1300)}}else if(!lensHit)hitT=0;

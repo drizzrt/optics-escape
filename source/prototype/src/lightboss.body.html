@@ -89,6 +89,10 @@ const D2R=Math.PI/180;
 const HP0=new URLSearchParams(location.hash.slice(1)),QS=new URLSearchParams(location.search);
 const GW=HP0.get('gw')==='1';
 const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
+// 12-30 雷射發射開關（gwcmd.js __gwLaser）：gw 模式第一段守燈人的杖頭平常不出光，按「發射」才射出；空射（打到紫晶、牆、守燈人）只扣能量。第二段透鏡、第三段色光燈不改。單獨開檔／舊模式原樣
+const gwLaser=(k,o)=>window.__gwLaser?window.__gwLaser.frame(k,o):{beam:true,sim:false,ok:!!o.hit,ev:null,gw:false};
+const GWLZ=window.parent!==window&&new URLSearchParams((location.hash||'').replace(/^#/,'')).get('gw')==='1';
+let LZ={beam:!GWLZ,sim:false,gw:GWLZ};
 let DEVP=false;try{DEVP=window.parent!==window&&new URLSearchParams(parent.location.search).get('dev')==='1'}catch(e){}
 const DEBUG=!GW||HP0.get('debug')==='1'||QS.get('debug')==='1'||QS.get('dev')==='1'||DEVP;
 if(!DEBUG)$('tools').style.display='none';
@@ -516,12 +520,15 @@ function drawP1(t){
       ctx.restore()}});
   P1.crystals.forEach(c=>drawCrystal(c,t));
   if(state==='play'||state==='hitfx'||state==='quiz'){const r=p1Trace();
-    beam(r.path,'rgba(235,210,255,.95)',4.5);
-    if(state==='play'&&prot)drawProtractor(r);
-    if(state==='play'&&gwGate('p1',r.end==='target','⚡ 測試：打中燈罩','紫光還沒反射進燈罩的透鏡……','br')){hitT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(LENS[0].x,LENS[0].y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,hitT/.6)*Math.PI*2);ctx.stroke();ctx.restore()}
+    if(state==='play'&&GWLZ)LZ=gwLaser('p1',{hit:r.end==='target',bad:null,pos:'br',missMsg:r.end==='crystal'?'紫光被吸光紫晶吃掉了……':r.end==='back'?'打到鏡子的黃銅背面，光被擋住了……':'紫光沒射進燈罩的透鏡……'});
+    const on=!GWLZ||!LZ.gw||state!=='play'||LZ.beam;
+    if(on)beam(r.path,'rgba(235,210,255,.95)',4.5);
+    else{if(LZ.sim&&window.__gwLaser)window.__gwLaser.drawSim(ctx,r.path,false,t)}
+    if(state==='play'&&prot&&(on||LZ.sim))drawProtractor(r);
+    if(state==='play'&&(LZ.gw?LZ.ok:gwGate('p1',r.end==='target','⚡ 測試：打中燈罩','紫光還沒反射進燈罩的透鏡……','br'))){hitT+=1/60;ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(LENS[0].x,LENS[0].y,TARGET_R+6,-Math.PI/2,-Math.PI/2+Math.min(1,hitT/.6)*Math.PI*2);ctx.stroke();ctx.restore()}
     else if(state==='play')hitT=0;
-    if(r.end==='back'&&state==='play'&&!backSaid){backSaid=true;say('打到鏡子的黃銅背面，光被擋住了！',3)}
-    if(r.end==='crystal'&&state==='play'&&!crySaid){crySaid=true;popSay('keep','吸光紫晶會吃掉光。想繞過去？別想了，問我答案就好。',4)}
+    if(r.end==='back'&&state==='play'&&on&&!backSaid){backSaid=true;say('打到鏡子的黃銅背面，光被擋住了！',3)}
+    if(r.end==='crystal'&&state==='play'&&on&&!crySaid){crySaid=true;popSay('keep','吸光紫晶會吃掉光。想繞過去？別想了，問我答案就好。',4)}
   }
   ctx.save();ctx.globalCompositeOperation='lighter';const g=ctx.createRadialGradient(STAFF.x,STAFF.y,2,STAFF.x,STAFF.y,STAFF.r*1.8);g.addColorStop(0,'rgba(230,200,255,.8)');g.addColorStop(1,'rgba(150,70,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(STAFF.x,STAFF.y,STAFF.r*1.8,0,7);ctx.fill();ctx.restore();
   mirrors.forEach(m=>drawMirror(m,t,m===selM));

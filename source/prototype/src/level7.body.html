@@ -354,12 +354,15 @@ function drawCage(t){
   if(cageFade>0&&cageFade<1){ctx.save();ctx.globalCompositeOperation='lighter';for(let i=0;i<16;i++){const sx=cx+Math.sin(i*7.3+t*3)*(x1-x0)*.55,sy=bot-((t*70+i*23)%(bot-top));ctx.fillStyle=`rgba(255,230,150,${.8*(1-cageFade)})`;ctx.beginPath();ctx.arc(sx,sy,2,0,7);ctx.fill()}ctx.restore()}
 }
 function drawBeams(t){
+  if(!lzOn()){   // gw 模式雷射關著：砲口小指示燈；戴模擬眼鏡畫虛線模擬光路（打到監視眼的光標紅）
+    if(LZ.sim&&window.__gwLaser)for(const r of rays)window.__gwLaser.drawSim(ctx,r.pts,r.end==='eye',t);
+    ctx.save();ctx.fillStyle='rgba(255,80,60,.35)';for(const k of [-1,0,1]){ctx.beginPath();ctx.arc(256,AY+k*OPT.BS,3,0,7);ctx.fill()}ctx.restore();return}
   if(laserOff>0){for(const k of [-1,0,1])drawSpot(256,AY+k*OPT.BS,t,9);return}
   for(const r of rays){glowLine(r.pts,'255,40,40',[[16,.10],[8,.25],[3.5,.7]]);glowLine(r.pts,'255,225,215',[[1.5,1]])}
   for(const r of rays){drawSpot(256,r.pts[0][1],t,18);for(const e of r.events)drawSpot(e.x,e.y,t,7);drawSpot(r.hit.x,r.hit.y,t,12)}
 }
 function drawNormals(){
-  if(sel!=='holder'||laserOff>0)return;ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.1;
+  if(sel!=='holder'||laserOff>0||(!lzOn()&&!LZ.sim))return;ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.1;
   for(const r of rays)for(const e of r.events){if(e.mirror!==undefined)continue;ctx.beginPath();ctx.moveTo(e.x-e.nx*22,e.y-e.ny*22);ctx.lineTo(e.x+e.nx*22,e.y+e.ny*22);ctx.stroke()}
   ctx.restore();
 }
@@ -678,6 +681,11 @@ $('btnSolve').onclick=()=>{
 };
 
 const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
+// 12-30 雷射發射開關（gwcmd.js __gwLaser）：gw 模式雷射平常不出光，按「發射」才射出；主鎖段光打到夜鴞監視眼＝試錯（扣血），平常不再觸發警報。單獨開檔／舊模式原樣
+const gwLaser=(k,o)=>window.__gwLaser?window.__gwLaser.frame(k,o):{beam:true,sim:false,ok:!!o.hit,ev:null,gw:false};
+const GWLZ=window.parent!==window&&new URLSearchParams((location.hash||'').replace(/^#/,'')).get('gw')==='1';
+let LZ={beam:!GWLZ,sim:false,gw:GWLZ};const lzOn=()=>!LZ.gw||LZ.beam||(phase!==1&&phase!==3);
+function gwAlarm(){alarmT=1.6;shake=8;sfx.siren();if(alarmCount<OWL_ALARM.length)owlSay(OWL_ALARM[alarmCount],2.6);alarmCount++}
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
   if(loaded<NEED){ctx.fillStyle='#0b1112';ctx.fillRect(0,0,W,H);ctx.fillStyle='#c9a35a';ctx.font='20px sans-serif';ctx.fillText('載入中…',460,290);requestAnimationFrame(loop);return}
@@ -691,9 +699,18 @@ function loop(now){
   }
   prisms.forEach(p=>{if(p.fa>0)p.fa=Math.max(0,p.fa-dt*4)});
   rays=traceBeams7(curScene());
+  if(state!=='play'&&(phase===1||phase===3)&&GWLZ)LZ={beam:false,sim:false,gw:true};
   if(state==='play'){
     const holding=drag&&drag.moved;
-    if(phase===1){const prev=lit1;lit1=lock1Lit(rays,L);lit1.forEach((h,k)=>{if(h&&!prev[k])sfx.ding(k)});if(gwGate('lock1',lit1.every(Boolean)&&!holding,'⚡ 測試縮光鎖','三個感應器還沒全亮……')){hitT+=dt;if(hitT>.9)solvedLock(0)}else hitT=0}
+    if(GWLZ&&window.__gwLaser&&phase===1){const prev=lit1,real=lock1Lit(rays,L),n=real.filter(Boolean).length;
+      LZ=gwLaser('lock1',{hit:real.every(Boolean)&&!holding,bad:null,missMsg:n?'只亮了 '+n+' 個感應器……光要縮成一小束、水平射進去。':'三個感應器都沒亮……'});
+      lit1=lzOn()?real:[false,false,false];lit1.forEach((h,k)=>{if(h&&!prev[k])sfx.ding(k)});
+      if(LZ.ok){hitT+=dt;if(hitT>.9)solvedLock(0)}else hitT=0}
+    else if(GWLZ&&window.__gwLaser&&phase===3){const st=lock3State(rays);
+      LZ=gwLaser('lock3',{hit:st.exit&&!st.eye&&!holding,bad:st.eye?'eye':null,badMsg:'啊！光打進夜鴞的監視眼了！',missMsg:'光還沒繞到主鎖……'});
+      if(LZ.ev==='bad')gwAlarm();
+      if(LZ.ok){hitT+=dt;if(hitT>.9)solvedLock(2)}else hitT=0}
+    else if(phase===1){const prev=lit1;lit1=lock1Lit(rays,L);lit1.forEach((h,k)=>{if(h&&!prev[k])sfx.ding(k)});if(gwGate('lock1',lit1.every(Boolean)&&!holding,'⚡ 測試縮光鎖','三個感應器還沒全亮……')){hitT+=dt;if(hitT>.9)solvedLock(0)}else hitT=0}
     else if(phase===3&&laserOff<=0){const st=lock3State(rays);
       if(st.eye&&!prevEye)triggerAlarm();prevEye=st.eye;
       if(gwGate('lock3',st.exit&&!st.eye&&!holding,'⚡ 測試主鎖','光還沒繞到主鎖……')){hitT+=dt;if(hitT>.9)solvedLock(2)}else hitT=0}

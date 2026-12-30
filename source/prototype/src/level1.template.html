@@ -216,7 +216,7 @@ function drawCard(c,i,t){
   ctx.strokeStyle='rgba(255,220,170,.25)';ctx.lineWidth=1;ctx.stroke();
   ctx.restore();
   if(state==='play'&&!stageB){ctx.fillStyle=drag===c?'#ffd27a':'rgba(255,210,122,.55)';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText('▲',x,top-12);ctx.fillText('▼',x,bot+14);ctx.textAlign='left'}
-  const passed=(beamStop===-1||beamStop>i)&&Math.abs(beamY(c.x)-c.hy)<=HOLE_TOL;
+  const passed=lzOn()&&(beamStop===-1||beamStop>i)&&Math.abs(beamY(c.x)-c.hy)<=HOLE_TOL;
   if(passed){ctx.save();ctx.globalCompositeOperation='lighter';const r=ctx.createRadialGradient(x,c.hy,0,x,c.hy,14);r.addColorStop(0,'rgba(255,90,70,.9)');r.addColorStop(1,'rgba(255,0,0,0)');ctx.fillStyle=r;ctx.beginPath();ctx.arc(x,c.hy,14,0,7);ctx.fill();ctx.restore()}
 }
 function drawCannon(){
@@ -231,7 +231,13 @@ function drawSpot(x,y,t,r=16){
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.restore();
 }
 function drawBeam(t){
-  const vis=Math.max(dust*0.9,lensHit&&stageB?1:0,lensHit?Math.min(1,hitT*1.2):0);
+  if(!lzOn()){   // gw 模式雷射關著：只畫砲口小指示燈；戴模擬眼鏡時畫虛線模擬光路
+    if(LZ.sim&&window.__gwLaser)window.__gwLaser.drawSim(ctx,[[EMIT.x,EMIT.y],beamEnd],false,t);
+    ctx.save();ctx.fillStyle='rgba(255,80,60,.35)';ctx.beginPath();ctx.arc(EMIT.x,EMIT.y,4,0,7);ctx.fill();ctx.restore();
+    if(state==='play'&&!stageB){ctx.font='bold 13px "PingFang TC",sans-serif';const tx='↕ 拖曳砲身調角度',tw=ctx.measureText(tx).width+20;ctx.fillStyle=dragAim?'rgba(201,163,90,.95)':'rgba(10,18,19,.85)';roundRect(60,214,tw,24,12);ctx.fill();ctx.strokeStyle='#c9a35a';ctx.lineWidth=1.2;ctx.stroke();ctx.fillStyle=dragAim?'#14100a':'#ffd98a';ctx.fillText(tx,70,231)}
+    if(dust>0.01)for(const p of dustP){ctx.fillStyle=`rgba(220,215,200,${dust*.22*(0.4+p.s)})`;ctx.fillRect(p.x,p.y,1.3,1.3)}
+    return}
+  const vis=Math.max(dust*0.9,lensHit&&stageB?1:0,lensHit?Math.min(1,hitT*1.2):0,LZ.gw&&LZ.beam?.85*Math.max(.3,LZ.fade||1):0);
   if(vis>0.01){
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(const [w,a,c] of [[18,.10,'255,30,30'],[9,.25,'255,40,40'],[4,.7,'255,70,60'],[1.6,1,'255,225,215']]){
@@ -522,6 +528,10 @@ $('btnHintNow').onclick=()=>{if(state==='play'){elapsed=Math.max(elapsed,HINT_AT
 $('btnSolve').onclick=()=>{if(state==='play'&&!stageB){aim=AIM0;cards.forEach(c=>c.hy=lineY(c.x))}};
 
 const gwGate=(k,ok,...a)=>window.__gwGate?window.__gwGate(k,ok,...a):ok;   // 12-30 生命值：gw 模式下拖曳型關卡要按「測試」才判定（gwcmd.js），其他模式原樣
+// 12-30 雷射發射開關（gwcmd.js __gwLaser）：gw 模式雷射砲平常不出光，按「發射」才射出；單獨開檔／舊模式 beam 永遠開（原手感）
+const gwLaser=(k,o)=>window.__gwLaser?window.__gwLaser.frame(k,o):{beam:true,sim:false,ok:!!o.hit,ev:null,gw:false};
+const GWLZ=window.parent!==window&&new URLSearchParams((location.hash||'').replace(/^#/,'')).get('gw')==='1';
+let LZ={beam:!GWLZ,sim:false,gw:GWLZ};const lzOn=()=>!LZ.gw||LZ.beam||stageB;
 let lastStop=-2;
 function loop(now){
   const t=now/1000,dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;nowS=t;
@@ -537,9 +547,11 @@ function loop(now){
     if(timeLeft<=0)timeUp();
   }
   setEmit(aim);computeBeam();
+  if(state!=='play'&&!stageB&&GWLZ)LZ={beam:false,sim:false,gw:true};
   if(state==='play'&&!stageB){
-    if(beamStop!==lastStop){if(lastStop!==-2&&(beamStop===-1||beamStop>lastStop))sfx.pass();lastStop=beamStop}
-    if(gwGate('lens',lensHit,'⚡ 啟動感光鎖','光沒有打中門上的感光鎖……')){hitT+=dt;if(hitT>.9&&!stageB){sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('感光鎖？沒用的，還有密碼鎖。',3.5),400);setTimeout(openCam,1600);stageB=true}}else hitT=0;
+    LZ=gwLaser('lens',{hit:lensHit,bad:null,missMsg:beamStop>=0&&beamStop<9?'光被第 '+(beamStop+1)+' 片紙板擋住了……':'光打在牆上，沒打中感光鎖……'});
+    if(beamStop!==lastStop){if(lzOn()&&lastStop!==-2&&(beamStop===-1||beamStop>lastStop))sfx.pass();lastStop=beamStop}
+    if(LZ.ok){hitT+=dt;if(hitT>.9&&!stageB){sfx.hit();say('感光鎖亮了！',3);setTimeout(()=>owlSay('感光鎖？沒用的，還有密碼鎖。',3.5),400);setTimeout(openCam,1600);stageB=true}}else hitT=0;
   }
   if(state==='lock'){lockT+=dt;if(lockT>1.2){state='lockShow';$('lock').classList.add('show')}}
   if(state==='door'){doorT+=dt;doorOpen=Math.min(1,doorT/1.8);
