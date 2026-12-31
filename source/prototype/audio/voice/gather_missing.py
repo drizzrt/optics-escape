@@ -16,6 +16,7 @@ EXC_SUB=['我被夜鴞關在頂樓的工坊','飄上頂樓','飄上樓梯','我�
 out=[];seen=set()
 def add(area,lv,who,t,kind):
     t=t.replace("\\'","'").replace('\\n','\n')
+    if not re.search(r'[\u4e00-\u9fff]',t): return   # 12-31：沒有中文＝選項標籤/程式參數（4 m/s、early）
     if t.startswith('（') or '${' in t or not t.strip() or any(x in t for x in EXC_SUB): return
     k=(who,t)
     if k in seen: return

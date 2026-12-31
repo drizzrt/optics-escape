@@ -1,4 +1,4 @@
-# 格物境配音狀態（2026-12-30 每晚補錄後：光域／光域魔王／機械域全部有配音；待錄約 1040 句＝運動域 2–7 關剩餘、聲域、電磁域、物質域、力域）
+# 格物境配音狀態（2026-12-31 每晚補錄後：光域／光域魔王／機械域／運動域全部有配音，聲域第1、2關全部、第3、4關泡泡；待錄 745 句＝聲域 95、電磁域 212、物質域 200、力域 238）
 
 林博士＝男性（chr_lin_m）。12-22 老師決定換回 12-17 錄的舊男聲（Gemini Sadaltager；linS＝同一聲音＋無線電濾波 highpass400,lowpass3000,acrusher,acompressor,loudnorm）。
 - 原始男聲：prototype/audio/voice/work/old_male/ → 已放回 prototype/audio/voice/（同檔名）；網頁版轉成 48 kbps／24 kHz／單聲道放 web/audio/voice/。
@@ -53,6 +53,17 @@ lin/linS＝Sadaltager（linS 加無線電濾波）；owl/owlS＝Algenib；owlG�
 - 流程腳本：prototype/audio/voice/work/plan_1230.py（全部缺句排 id＋批次，優先序光域→機械→運動→聲→電磁→物質→力；寫 pending_1230.json、batches_1230.json）→ run_1230.sh（synth）→ align_1230.sh（對齊切檔移到 work/n1230/）→ finish_1230.sh（濾波／loudnorm／48k）。下次：重跑 gather_missing.py → 改 plan 日期 → 錄。注意未錄成功的 pending 句要從 lines.json 拿掉（只留 work/n1230/ 有音檔的）。
 - sandbox 重開後需 pip install numpy faster-whisper opencc-python-reimplemented playwright（＋playwright install chromium、install-deps）。
 
-### 待錄（12-30 掃描：約 1040 句）
+### 12-31 補錄（272 句，Gemini 當日 13 次請求成功、第 14 次 429；用戶同意超過 Hark 80% 也錄）
+- 運動域 motion2–7 剩餘全部（泡泡＋第4–7關對話／記憶碎片，153 句）→ 運動域七關全部有配音。
+- 聲域 sound1、sound2 全部（71 句）；sound3、sound4 只錄泡泡（29＋19）。sound3/4 開場對話＋記憶碎片（批次 d12，16 句）未錄。
+- id：meB_170–291、owlS_86–187、sys_62–73、lin_60–77、linS_31–36、owl_48–53、me_39–44（new='2026-12-31'）。
+- 手動重切：owlS_98／99（「12÷4」被切進上一句）。其他 ASR 低分句聽起來都是同音字誤認（砝碼／法馬等）或夜鴞多笑一聲，未改。
+- gather_missing.py 12-31：沒有中文的字串（選項標籤「4 m/s」「80 m」、程式參數 'early'）一律跳過。
+- 流程腳本：prototype/audio/voice/work/plan_1231.py → batches_1231.txt（每行 tag:ids）逐批 synth.py → align_1231.sh tag…（背景 setsid 跑，每批約 2–3 分鐘）→ finish_1231.sh；flag_1231.py 列出 ASR 低分句；測試 work/voice-nightly/test_voice_1230.py 2026-12-31（playwright 缺 lib：從 deb.debian.org 下 libatk1.0-0t64、libatspi2.0-0t64、libxcomposite1、libxdamage1 解到 /tmp/libs/x，設 LD_LIBRARY_PATH）。
+
+### 待錄（12-31 掃描：745 句）
+- 聲域 95（sound3/4 開場對話＋記憶碎片、sound5–7 全部）、電磁域 212、物質域 200、力域 238。
+
+### 舊紀錄：12-30 掃描約 1040 句
 - 運動域 161（motion2/3 泡泡、motion4–7 全部）、聲域 216、電磁域 214、物質域 209、力域 240。每晚 Gemini 免費約 7–10 次請求 × 每次 11–30 句。
 - 12-24 補錄 meB 19 句（魔王 8、mech1 11），gather_missing.py 回報 0 缺。新增台詞明晚再掃。
