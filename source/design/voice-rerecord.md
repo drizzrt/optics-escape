@@ -1,4 +1,4 @@
-# 格物境配音狀態（2026-12-31 每晚補錄後：光域／光域魔王／機械域／運動域全部有配音，聲域第1、2關全部、第3、4關泡泡；待錄 745 句＝聲域 95、電磁域 212、物質域 200、力域 238）
+# 格物境配音狀態（2027-01-01 每晚補錄後：光域／光域魔王／機械域／運動域／聲域七關全部有配音，電磁域 elec1、elec2 全部；待錄 592 句＝電磁域 154、物質域 200、力域 238）
 
 林博士＝男性（chr_lin_m）。12-22 老師決定換回 12-17 錄的舊男聲（Gemini Sadaltager；linS＝同一聲音＋無線電濾波 highpass400,lowpass3000,acrusher,acompressor,loudnorm）。
 - 原始男聲：prototype/audio/voice/work/old_male/ → 已放回 prototype/audio/voice/（同檔名）；網頁版轉成 48 kbps／24 kHz／單聲道放 web/audio/voice/。
@@ -61,7 +61,12 @@ lin/linS＝Sadaltager（linS 加無線電濾波）；owl/owlS＝Algenib；owlG�
 - gather_missing.py 12-31：沒有中文的字串（選項標籤「4 m/s」「80 m」、程式參數 'early'）一律跳過。
 - 流程腳本：prototype/audio/voice/work/plan_1231.py → batches_1231.txt（每行 tag:ids）逐批 synth.py → align_1231.sh tag…（背景 setsid 跑，每批約 2–3 分鐘）→ finish_1231.sh；flag_1231.py 列出 ASR 低分句；測試 work/voice-nightly/test_voice_1230.py 2026-12-31（playwright 缺 lib：從 deb.debian.org 下 libatk1.0-0t64、libatspi2.0-0t64、libxcomposite1、libxdamage1 解到 /tmp/libs/x，設 LD_LIBRARY_PATH）。
 
-### 待錄（12-31 掃描：745 句）
+### 1-01 補錄（153 句，Gemini 當日 8 批成功、之後 429）
+- 聲域 sound3–7 剩餘全部（95 句）、電磁域 elec1 全部＋elec2 全部（58 句）。id：sys_74–85、lin_78–95、linS_37–42、owl_54–59、me_45–50、meB_292–356、owlS_188–227（new='2027-01-01'）。
+- 流程腳本：work/plan_0101.py → batches_0101.txt → run_0101.sh 起訖行（含 503/429 重試）→ align_0101.sh → finish_0101.sh；重建 build_sound3–7、build_elec1–2。測試 work/voice-nightly/test_voice_1230.py 2027-01-01。
+
+### 待錄（1-01 掃描：592 句＝電磁域 elec3–7 約154、物質域 200、力域 238）
+### 舊：12-31 掃描 745 句
 - 聲域 95（sound3/4 開場對話＋記憶碎片、sound5–7 全部）、電磁域 212、物質域 200、力域 238。
 
 ### 舊紀錄：12-30 掃描約 1040 句
