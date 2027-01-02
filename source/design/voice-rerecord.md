@@ -1,4 +1,4 @@
-# 格物境配音狀態（2027-01-01 每晚補錄後：光域／光域魔王／機械域／運動域／聲域七關全部有配音，電磁域 elec1、elec2 全部；待錄 592 句＝電磁域 154、物質域 200、力域 238）
+# 格物境配音狀態（2027-01-02 每晚補錄後：光／魔王／機械／運動／聲域全部有配音，電磁域全部七關有配音，物質域 matter1–5 全部、matter6 部分；待錄 305 句＝物質域 matter6 剩 21＋matter7 30、力域 force1–8 約 238＋）
 
 林博士＝男性（chr_lin_m）。12-22 老師決定換回 12-17 錄的舊男聲（Gemini Sadaltager；linS＝同一聲音＋無線電濾波 highpass400,lowpass3000,acrusher,acompressor,loudnorm）。
 - 原始男聲：prototype/audio/voice/work/old_male/ → 已放回 prototype/audio/voice/（同檔名）；網頁版轉成 48 kbps／24 kHz／單聲道放 web/audio/voice/。
@@ -72,3 +72,8 @@ lin/linS＝Sadaltager（linS 加無線電濾波）；owl/owlS＝Algenib；owlG�
 ### 舊紀錄：12-30 掃描約 1040 句
 - 運動域 161（motion2/3 泡泡、motion4–7 全部）、聲域 216、電磁域 214、物質域 209、力域 240。每晚 Gemini 免費約 7–10 次請求 × 每次 11–30 句。
 - 12-24 補錄 meB 19 句（魔王 8、mech1 11），gather_missing.py 回報 0 缺。新增台詞明晚再掃。
+
+### 1-02 補錄（287 句，Gemini 當日 14 次請求成功、第 15 次 429）
+- 電磁域 elec2 剩餘、elec3–7 全部；物質域 matter1–5 全部、matter6 開場＋記憶碎片＋部分泡泡。id：meB_357–446（略 447–454 含）…meB_466 內、owlS_228–314、sys_86–110、lin_96–131、linS_43–54、owl_60–71、me_51–62（new='2027-01-02'）。
+- 流程腳本 work/plan_0102.py／run_0102.sh／align_0102.sh／finish_0102.sh。未錄的句子已從 lines.json 移除，明晚 gather_missing 會再抓到。
+- 注意：elec／matter 各關要重跑 build_elecN.py／build_matterN.py 才會帶入 voice map（yesterday 的 test 只測了光域頁面）；測試腳本 work/voice-nightly/test_voice_0102.py。
